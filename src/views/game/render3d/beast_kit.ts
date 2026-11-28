@@ -3,6 +3,7 @@
 // or clawed paws, feathered wings and clawed bat wings. Every shape is cached by its parameters and
 // shared like the other primitives, and they are flat shaded so a beast reads as crisp low-poly facets.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { geo } from './materials.ts';
 import { group, mesh, type Mat, type Parts } from './model_kit.ts';
 import { gem, plate } from './shapes.ts';
@@ -11,10 +12,10 @@ export type V3 = [number, number, number];
 
 const r4 = (n: number) => +n.toFixed(4);
 
+/** Smooth across gentle bends, crisp at sharp edges (the same crease as shapes.ts). */
 function facet(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const out = g.index ? g.toNonIndexed() : g;
+  const out = toCreasedNormals(g, (50 * Math.PI) / 180);
   if (out !== g) g.dispose();
-  out.computeVertexNormals();
   return out;
 }
 
