@@ -467,35 +467,97 @@ function minotaur(team: number): Model {
   return { root, parts, height: top + 0.3 };
 }
 
+/**
+ * The Cyclops: a hulking, hunched giant. Short bowed legs and big bare feet, a heavy gut, huge
+ * shoulders and long arms that hang to its knees, a thick neck thrust forward and a low head with
+ * one great eye under a craggy brow, a wide underbit jaw with tusks. It wears a wolf pelt over one
+ * shoulder, a hide kilt held by a belt in its side's colour, leather wraps on its forearms, and
+ * carries a boulder to throw.
+ */
 function cyclops(team: number): Model {
-  const root = new THREE.Group(), parts: Parts = {}, skin = C.giant(), k = 1.45, bone = C.horn(), fur = mat('#5a4030', { rough: 0.95 });
-  const top = brute(root, parts, k, skin, fur);
-  root.add(rot(mesh(box(0.06 * k, 0.04 * k, 0.24 * k), colour(team), 0.0, 0.36 * k, 0), 0.5, 0, 0)); // a band across the hips
-  // a bone-spiked leather pauldron on the left shoulder, and a necklace of fangs
-  pauldron(parts.armL, k, -1, M.leather(), bone, 3);
-  for (let i = 0; i < 7; i++) {
-    const a = ((i - 3) / 7) * 2.4;
-    root.add(spike(bone, [0.05 * k + Math.cos(a) * 0.06 * k, 0.66 * k, Math.sin(a) * 0.1 * k], [0.4, -1, 0], 0.012 * k, 0.05 * k, 4));
+  const root = new THREE.Group(), parts: Parts = {}, skin = mat('#b08a6a', { rough: 0.8 }), dark = mat('#8a6a50', { rough: 0.85 });
+  const bone = C.horn(), fur = mat('#6a6460', { rough: 0.95 }), hide = mat('#7a5a3a', { rough: 0.9 }), wrap = M.leather();
+  // legs: thick thighs, bowed knees, heavy calves, broad feet with stubby toes
+  for (const [name, s] of [['legL', -1], ['legR', 1]] as const) {
+    const leg = group(0, 0.42, s * 0.13);
+    leg.add(mesh(tube([[0, 0.04, 0], [0.05, -0.14, s * 0.02], [0.01, -0.28, s * 0.01], [0.02, -0.37, 0]], [0.1, 0.085, 0.068, 0.05], 8, 1, 2), skin));
+    leg.add(scl(mesh(gem(0.05, 1, 1, 1), skin, 0.07, -0.15, s * 0.02), 0.8, 1, 1)); // kneecap
+    leg.add(mesh(tube([[-0.02, -0.37, 0], [0.06, -0.4, 0], [0.13, -0.405, 0]], [0.055, 0.055, 0.045], 7, 0.55, 1), skin)); // foot
+    for (let t = -1; t <= 1; t++) leg.add(scl(mesh(gem(0.018), dark, 0.145, -0.405, t * 0.025), 1.2, 0.8, 1)); // toes
+    parts[name] = leg;
+    root.add(leg);
   }
-  // a lumpy head, the one great eye under a heavy ridged brow, tusks and a shock of spiky hair
-  root.add(scl(mesh(gem(0.12, 1, 1, 1, 1), skin, 0.02, top + 0.1, 0), 1, 1.1, 1));
-  root.add(mesh(gem(0.045, 1, 1, 1, 1), C.eye(), 0.11, top + 0.13, 0)); // the one eye
-  root.add(mesh(gem(0.022), C.iris(), 0.15, top + 0.135, 0));
-  root.add(rot(mesh(tube([[0.1, top + 0.19, -0.07], [0.13, top + 0.18, 0], [0.1, top + 0.19, 0.07]], [0.02, 0.025, 0.02], 6, 1, 2), skin), 0, 0, 0)); // the brow ridge
-  root.add(mesh(box(0.03, 0.02, 0.08), M.dark(), 0.12, top + 0.04, 0)); // mouth
-  for (const z of [-1, 1]) root.add(mesh(horn([[0.12, top + 0.035, z * 0.035], [0.15, top + 0.08, z * 0.04], [0.14, top + 0.11, z * 0.05]], 0.014, 4), bone)); // tusks
+  // a hide kilt, ragged at the hem, belted in the side's colour
+  root.add(mesh(tube([[0, 0.34, 0], [0, 0.42, 0], [0, 0.52, 0]], [0.2, 0.19, 0.17], 10, 0.85, 1), hide));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a);
+    root.add(spike(hide, [c * 0.17, 0.36, d * 0.19], [c * 0.3, -1, d * 0.3], 0.04, 0.08 + (i % 3) * 0.02, 3));
+  }
+  root.add(mesh(tube([[0, 0.5, 0], [0, 0.54, 0]], [0.2, 0.2], 12, 0.85, 1), colour(team)));
+  root.add(mesh(gem(0.035, 1, 1, 1), M.iron(), 0.17, 0.52, 0)); // buckle
+  // the body: a heavy gut, a broad barrel chest, hunched shoulders thrust forward
+  root.add(mesh(tube([[0, 0.48, 0], [0.04, 0.6, 0], [0.05, 0.72, 0], [0.02, 0.86, 0], [-0.01, 0.97, 0], [0.03, 1.03, 0]], [0.17, 0.2, 0.21, 0.23, 0.2, 0.09], 10, 0.78), skin));
+  root.add(scl(mesh(gem(0.12, 1, 1, 1, 1), skin, 0.1, 0.64, 0), 0.8, 1, 1.35)); // gut
+  for (const s of [-1, 1]) root.add(scl(mesh(gem(0.09, 1, 1, 1, 1), skin, 0.1, 0.86, s * 0.08), 0.6, 0.75, 1)); // pecs
+  root.add(scl(mesh(gem(0.12, 1, 1, 1, 1), skin, -0.04, 0.98, 0), 0.9, 0.7, 2.2)); // hunched trapezius
+  for (let i = 0; i < 3; i++) root.add(rot(mesh(box(0.008, 0.1, 0.008), mat('#d8a890', { rough: 0.8 }), 0.17 - i * 0.01, 0.76 + i * 0.03, -0.05 + i * 0.05), 0.4, 0, 0.1)); // old claw scars
+  // a wolf pelt slung over its left shoulder and down across the chest, the head on the shoulder
+  root.add(mesh(tube([[-0.06, 1.0, -0.22], [0.12, 0.86, -0.1], [0.17, 0.68, 0.06], [0.1, 0.54, 0.16]], [0.12, 0.11, 0.1, 0.08], 7, 0.35, 2), fur));
   for (let i = 0; i < 9; i++) {
-    const a = ((i - 4) / 9) * 2.6;
-    root.add(spike(M.hair(), [-0.01, top + 0.2, Math.sin(a) * 0.07], [-0.6, 1, Math.sin(a) * 0.8], 0.022, 0.08 + (i % 2) * 0.03, 4));
+    const u = i / 8, x = lerp(0.0, 0.14, u), y = lerp(0.98, 0.58, u), z = lerp(-0.2, 0.13, u);
+    root.add(spike(fur, [x + 0.05, y, z + 0.06], [0.5, -0.4, 0.5], 0.03, 0.08, 3));
+    root.add(spike(fur, [x + 0.05, y, z - 0.07], [0.5, -0.5, -0.5], 0.028, 0.07, 3));
   }
-  root.add(spike(bone, [0.06, top + 0.2, 0], [0.4, 1, 0], 0.02, 0.08, 4)); // a stubby horn above the eye
+  root.add(scl(mesh(gem(0.075, 1, 1, 1, 1), fur, -0.02, 1.08, -0.25), 1.3, 0.85, 0.9)); // the wolf's head
+  for (const dz of [-0.03, 0.03]) root.add(mesh(gem(0.01), mat('#e0c040', { emissive: '#806010', emissiveIntensity: 0.4 }), 0.07, 1.1, -0.25 + dz)); // its dead glass eyes
+  root.add(mesh(tube([[0.03, 1.06, -0.25], [0.1, 1.04, -0.26]], [0.045, 0.022], 6, 0.8, 1), fur));
+  root.add(mesh(horn([[0.1, 1.03, -0.26], [0.11, 1.0, -0.26]], 0.008, 3), bone));
+  for (const dz of [-0.03, 0.03]) root.add(spike(fur, [-0.03, 1.11, -0.25 + dz], [-0.2, 1, dz * 8], 0.015, 0.05, 3));
+  // a necklace of fangs
+  for (let i = 0; i < 7; i++) {
+    const a = ((i - 3) / 7) * 2.2;
+    root.add(mesh(horn([[0.07 + Math.cos(a) * 0.06, 1.0, Math.sin(a) * 0.12], [0.1 + Math.cos(a) * 0.06, 0.95, Math.sin(a) * 0.12]], 0.012, 4), bone));
+  }
+  // long, heavy arms: big shoulders, thick forearms bound in leather, huge hands
+  for (const [name, s] of [['armL', -1], ['armR', 1]] as const) {
+    const arm = group(0, 0.94, s * 0.27);
+    arm.add(scl(mesh(gem(0.1, 1, 1, 1, 1), skin), 1, 0.9, 1)); // shoulder
+    arm.add(mesh(tube([[0, 0, 0], [-0.01, -0.18, s * 0.02], [0.02, -0.34, s * 0.01]], [0.085, 0.072, 0.06], 8, 1, 2), skin)); // upper arm
+    arm.add(mesh(tube([[0.02, -0.34, s * 0.01], [0.05, -0.48, 0], [0.06, -0.6, 0]], [0.068, 0.066, 0.048], 8, 1, 2), skin)); // forearm
+    arm.add(mesh(tube([[0.045, -0.44, 0], [0.06, -0.57, 0]], [0.072, 0.056], 8, 1, 1), wrap)); // leather wrap
+    arm.add(scl(mesh(gem(0.065, 1, 1, 1, 1), skin, 0.07, -0.66, 0), 1, 1.1, 0.85)); // hand
+    claws(arm, dark, [0.11, -0.66, 0], 0.045, 4, 0.45); // thick fingers
+    parts[name] = arm;
+    root.add(arm);
+  }
+  // the neck thrust forward, and a low, broad head
+  root.add(mesh(tube([[0.0, 0.98, 0], [0.08, 1.06, 0]], [0.1, 0.085], 8, 1, 1), skin));
+  const hx = 0.13, hy = 1.11;
+  root.add(scl(mesh(gem(0.11, 1, 1, 1, 1), skin, hx, hy + 0.02, 0), 1, 1.05, 0.95)); // skull
+  root.add(mesh(tube([[hx - 0.03, hy - 0.06, 0], [hx + 0.08, hy - 0.07, 0]], [0.095, 0.08], 9, 0.65, 1), skin)); // a wide underbit jaw
+  root.add(mesh(box(0.012, 0.012, 0.11), mat('#3a1a14', { rough: 0.8 }), hx + 0.105, hy - 0.05, 0)); // mouth
+  for (const s of [-1, 1]) {
+    root.add(mesh(horn([[hx + 0.09, hy - 0.07, s * 0.045], [hx + 0.11, hy - 0.02, s * 0.05], [hx + 0.1, hy + 0.01, s * 0.055]], 0.016, 5), bone)); // tusks
+    root.add(scl(mesh(gem(0.03, 1, 1, 1), skin, hx - 0.02, hy + 0.01, s * 0.105), 0.6, 1, 0.5)); // ears
+  }
+  // the one great eye, sunk deep under a craggy brow, and a broad flat nose below it
+  root.add(scl(mesh(gem(0.055, 1, 1, 1, 1), mat('#4a2a20', { rough: 0.9 }), hx + 0.08, hy + 0.04, 0), 0.6, 0.9, 1.2)); // the socket
+  root.add(scl(mesh(gem(0.045, 1, 1, 1, 1), C.eye(), hx + 0.09, hy + 0.04, 0), 0.8, 0.95, 1.1));
+  root.add(mesh(gem(0.024, 1, 1, 1), C.iris(), hx + 0.125, hy + 0.04, 0));
+  root.add(mesh(gem(0.011), M.dark(), hx + 0.143, hy + 0.04, 0));
+  root.add(mesh(tube([[hx + 0.08, hy + 0.1, -0.09], [hx + 0.12, hy + 0.09, -0.04], [hx + 0.13, hy + 0.1, 0], [hx + 0.12, hy + 0.09, 0.04], [hx + 0.08, hy + 0.1, 0.09]], [0.025, 0.03, 0.034, 0.03, 0.025], 6, 1, 2), skin)); // brow
+  root.add(mesh(tube([[hx + 0.12, hy, 0], [hx + 0.14, hy - 0.025, 0]], [0.02, 0.028], 6, 0.8, 1), skin)); // nose
+  // bald and scarred, a tied-back knot of coarse hair at the back of the head
+  root.add(scl(mesh(gem(0.035, 1, 1, 1), M.hair(), hx - 0.1, hy + 0.08, 0), 1, 1, 0.9));
+  for (const d of [[-1, 0.5, 0], [-1, 0.1, 0.4], [-1, 0.1, -0.4], [-0.8, -0.4, 0]] as V3[]) root.add(spike(M.hair(), [hx - 0.12, hy + 0.08, 0], d, 0.022, 0.1, 4));
+  root.add(rot(mesh(box(0.008, 0.07, 0.008), mat('#d8a890', { rough: 0.8 }), hx + 0.04, hy + 0.11, 0.05), 0.6, 0, 0)); // a scar over the crown
   // a boulder in the right hand, ready to throw
-  const rock = mesh(gem(0.1, 1, 1, 1, 1), C.stone(), 0, -0.44, 0);
+  const rock = mesh(gem(0.13, 1, 1, 1, 1), C.stone(), 0.07, -0.78, 0);
   rock.name = 'rock';
   parts.rock = rock;
   parts.armR.add(rock);
   parts.armR.rotation.z = 0.5;
-  return { root, parts, height: top + 0.3 };
+  return { root, parts, height: 1.35 };
 }
 
 function satyr(team: number): Model {
