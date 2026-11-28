@@ -3,16 +3,21 @@
 // gems. They are flat shaded, so a model reads as a set of clean polygons rather than smooth
 // balls and blocks. Every shape is cached by its parameters and shared like the primitives.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { geo } from './materials.ts';
 
 /** A cross-section: [position along the axis, size along x, size along z, x offset, z offset]. */
 export type Section = [number, number, number, number?, number?];
 
-/** Turn smooth shared normals into one normal per face: crisp facets. */
-function facet(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const out = g.index ? g.toNonIndexed() : g;
+/**
+ * Shade a shape smoothly across its gentle bends and keep its real edges sharp: a loft's sides
+ * blend into one rounded surface while caps, hull chines and blade edges stay crisp. (Fully
+ * faceted shading made every unit look carved out of blocks.)
+ */
+export const CREASE = (50 * Math.PI) / 180;
+function facet(g: THREE.BufferGeometry, crease = CREASE): THREE.BufferGeometry {
+  const out = toCreasedNormals(g, crease);
   if (out !== g) g.dispose();
-  out.computeVertexNormals();
   return out;
 }
 

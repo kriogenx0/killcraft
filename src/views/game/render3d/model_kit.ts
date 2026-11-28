@@ -57,3 +57,58 @@ export function rod(a: [number, number, number], b: [number, number, number], r:
   return me;
 }
 
+
+// ---------------------------------------------------------------- foot soldier proportions
+
+/**
+ * Foot soldiers and casters are modelled on a short, big-headed frame (hips at 0.21, neck at
+ * about 0.44) and then given realistic proportions by `proportion`: legs `LIFT` longer, everything
+ * above the hips raised by `LIFT`, and the head and whatever sits on it shrunk to `HEAD` around the
+ * neck. Anything pinned to a soldier from outside (armour kits, rage eyes) goes through `framePoint`.
+ */
+export const FRAME = { hip: 0.21, neck: 0.44, lift: 0.075, head: 0.82, legLen: 0.18 };
+
+/** Where a point on the short frame ends up on the proportioned soldier. */
+export function framePoint(x: number, y: number, z: number, neck = FRAME.neck): [number, number, number] {
+  if (y < neck) return [x, y + FRAME.lift, z];
+  const k = FRAME.head;
+  return [0.005 + (x - 0.005) * k, neck + (y - neck) * k + FRAME.lift, z * k];
+}
+
+const tmpBox = new THREE.Box3(), tmpInv = new THREE.Matrix4();
+
+/** Give a soldier built on the short frame its real proportions (see FRAME). Returns the rise in height. */
+export function proportion(body: THREE.Object3D, legs: THREE.Object3D[], neck = FRAME.neck): number {
+  const { lift, head: k } = FRAME, stretch = (FRAME.legLen + lift) / FRAME.legLen;
+  body.updateMatrixWorld(true);
+  tmpInv.copy(body.matrixWorld).invert();
+  for (const c of [...body.children]) {
+    if (legs.includes(c)) {
+      c.position.y += lift;
+      for (const p of c.children) {
+        let mid = p.position.y;
+        if (p instanceof THREE.Mesh) {
+          if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
+          const bb = p.geometry.boundingBox!;
+          mid += ((bb.min.y + bb.max.y) / 2) * p.scale.y;
+        }
+        if (mid < -0.14) p.position.y -= lift; // the boot drops to the new ankle
+        else { p.position.y *= stretch; p.scale.y *= stretch; } // the leg itself gets longer
+      }
+      continue;
+    }
+    tmpBox.setFromObject(c).applyMatrix4(tmpInv);
+    if (tmpBox.min.y < 0.06 && tmpBox.max.y > 0.1) {
+      // a long robe or coat down to the ground grows with the legs
+      const f = (tmpBox.max.y + lift) / tmpBox.max.y;
+      c.position.y *= f;
+      c.scale.y *= f;
+    } else if (tmpBox.min.y >= neck - 0.016) {
+      // scale about the neck (the object's own origin may sit anywhere, even at the feet)
+      const p = c.position;
+      p.set(0.005 + (p.x - 0.005) * k, neck + (p.y - neck) * k + lift, p.z * k);
+      c.scale.multiplyScalar(k);
+    } else c.position.y += lift;
+  }
+  return lift;
+}

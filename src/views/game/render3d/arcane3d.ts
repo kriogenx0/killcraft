@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { G, type Ent } from '../../../game/state.ts';
 import type { UnitType } from '../../../data/unit.ts';
 import { lerp } from '../../../util/math.ts';
-import { along, group, limb, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
+import { along, group, limb, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, octa, sph, teamMat, torus } from './materials.ts';
 import { gem, loft, slab, turned } from './shapes.ts';
 
@@ -355,7 +355,15 @@ function titan(team: number): Model {
 }
 
 /** A spellcaster's or cyborg's model, or null if the type is neither. */
+/** The casters, built on caster() and given realistic proportions (model_kit.ts FRAME). */
+const CASTERS = new Set<UnitType>(['mage', 'stormcaller', 'archmage', 'tidecaller', 'plaguewitch', 'sludgewarlock']);
 export function arcaneModel(type: UnitType, team: number): Model | null {
+  const m = arcaneBody(type, team);
+  if (m && CASTERS.has(type)) m.height += proportion(m.root, [m.parts.legL, m.parts.legR], 0.455);
+  return m;
+}
+
+function arcaneBody(type: UnitType, team: number): Model | null {
   switch (type) {
     case 'mage': return mage(team);
     case 'stormcaller': return stormcaller(team);

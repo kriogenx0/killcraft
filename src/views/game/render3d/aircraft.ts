@@ -4,7 +4,7 @@
 // flying height); structures face +z, like the rest. Named parts are animated by entities3d.ts.
 import * as THREE from 'three';
 import { across, along, group, mesh, rod, rot, scl, type Model, type Parts } from './model_kit.ts';
-import { M, box, cone, cyl, mat, prism, teamMat, torus } from './materials.ts';
+import { M, box, cone, cyl, mat, prism, teamMat, teamPaint, torus } from './materials.ts';
 import { ball } from './shapes.ts';
 
 // ---------------------------------------------------------------- aircraft
@@ -12,7 +12,7 @@ import { ball } from './shapes.ts';
 /** Modern age: a quadcopter with a sensor ball, a light gun under the body and four spinning props. */
 export function drone(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team, 'm', 0.3), td = teamMat(team, 'd', 0.3);
+  const tm = teamPaint(team), td = teamMat(team, 'd', 0.3);
   root.add(scl(mesh(ball(0.08), tm, 0, 0.1, 0), 1.4, 0.55, 1));
   root.add(mesh(box(0.12, 0.02, 0.08), td, 0, 0.13, 0));
   root.add(mesh(ball(0.03), M.glass(), 0.1, 0.08, 0)); // sensor ball
@@ -120,7 +120,7 @@ export function biplane(team: number): Model {
 /** Modern age: a steel gunship with a glass canopy, missile pods on stub wings and spinning rotors. */
 export function helicopter(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team, 'm', 0.4), td = teamMat(team, 'd', 0.4);
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), mark = teamMat(team, 'm', 0.4);
   // fuselage, nose and stepped tandem canopy
   root.add(scl(mesh(ball(0.15), tm, 0.02, 0.2, 0), 1.6, 0.85, 0.75));
   root.add(scl(mesh(ball(0.1), M.glass(), 0.15, 0.25, 0), 1.3, 0.8, 0.8));
@@ -137,7 +137,8 @@ export function helicopter(team: number): Model {
   }
   // tail boom, fin and tailplane
   root.add(along(mesh(cyl(0.035, 0.06, 0.5, 10), tm, -0.4, 0.24, 0)));
-  root.add(rot(mesh(box(0.12, 0.16, 0.012), td, -0.64, 0.32, 0), 0, 0, -0.35));
+  root.add(rot(mesh(box(0.12, 0.16, 0.012), mark, -0.64, 0.32, 0), 0, 0, -0.35)); // fin in team colour
+  for (const z of [-0.088, 0.088]) root.add(mesh(box(0.14, 0.03, 0.004), mark, -0.02, 0.22, z)); // team flash on the doors
   root.add(mesh(box(0.08, 0.01, 0.2), td, -0.56, 0.24, 0));
   const tailRotor = group(-0.66, 0.34, 0.025,
     mesh(box(0.012, 0.16, 0.02), M.dark(), 0, 0, 0),
@@ -196,18 +197,18 @@ function nozzle(x: number, y: number, z: number, r: number, parts: Parts, key: s
 /** Modern age: a single-seat jet fighter with a bubble canopy, swept wings, twin fins and wingtip missiles. */
 export function fighter(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team, 'm', 0.45), td = teamMat(team, 'd', 0.45), grey = mat('#8a929c', { rough: 0.4, metal: 0.6 });
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), mark = teamMat(team, 'm', 0.45), grey = mat('#8a929c', { rough: 0.4, metal: 0.6 });
   // fuselage: a slim body with a pointed radome and intakes either side of the cockpit
   root.add(scl(mesh(ball(0.1), grey, 0, 0.14, 0), 4.2, 0.75, 0.85));
   root.add(along(mesh(cone(0.06, 0.24, 12), M.darkSteel(), 0.52, 0.14, 0)));
   root.add(scl(mesh(ball(0.06), M.glass(), 0.2, 0.2, 0), 2.2, 0.9, 0.85));
   for (const z of [-0.075, 0.075]) root.add(mesh(box(0.22, 0.07, 0.05), td, 0.05, 0.13, z));
-  // swept wings in team colour, with a darker leading edge
+  // swept wings in the team's paint, with a darker leading edge
   root.add(pair([[0.12, 0.04], [-0.18, 0.46], [-0.27, 0.46], [-0.26, 0.04]], 0.018, tm, 0.12));
   root.add(pair([[0.12, 0.04], [0.06, 0.12], [-0.17, 0.44], [-0.18, 0.46]], 0.022, td, 0.12));
   // tailplanes and twin canted fins
   root.add(pair([[-0.3, 0.05], [-0.42, 0.2], [-0.47, 0.2], [-0.46, 0.05]], 0.014, td, 0.13));
-  for (const z of [-0.07, 0.07]) root.add(rot(group(0, 0.17, z, plate([[-0.26, 0], [-0.44, 0.2], [-0.5, 0.2], [-0.47, 0]], 0.012, tm).rotateX(-Math.PI / 2)), Math.sign(z) * -0.25, 0, 0));
+  for (const z of [-0.07, 0.07]) root.add(rot(group(0, 0.17, z, plate([[-0.26, 0], [-0.44, 0.2], [-0.5, 0.2], [-0.47, 0]], 0.012, mark).rotateX(-Math.PI / 2)), Math.sign(z) * -0.25, 0, 0));
   // twin missiles on the wingtips, and a gun port by the nose
   for (const z of [-0.47, 0.47]) {
     root.add(along(mesh(cyl(0.014, 0.014, 0.2, 8), M.white(), -0.18, 0.11, z)));

@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { G } from '../../../game/state.ts';
 import { M, box, dome, teamMat } from './materials.ts';
+import { FRAME, framePoint } from './model_kit.ts';
 
 type V3 = [number, number, number];
 type Mat = THREE.Material;
@@ -93,6 +94,16 @@ function soldier(level: number, spiky: boolean, helmTop = 0, crest = helmTop || 
     if (spiky) p.push(...both((s) => [spike([0.06, 0.27, s * 0.06], [1, 0.3, s * 0.5], 0.045)])); // studs on the breastplate
   }
   return p;
+}
+
+/** Move a foot soldier's pieces from the short frame they're placed on to the proportioned soldier (model_kit.ts FRAME). */
+function onFrame(pieces: Piece[]): Piece[] {
+  return pieces.map((p) => {
+    const at = framePoint(...p.at);
+    if (p.at[1] < FRAME.neck) return { ...p, at };
+    const [x, y, z] = p.scale ?? [1, 1, 1], k = FRAME.head;
+    return { ...p, at, scale: [x * k, y * k, z * k] };
+  });
 }
 
 /** A knight on horseback (rider's shoulders at 0.83, horse's chest at x 0.3). */
@@ -201,9 +212,9 @@ export function armorKit(type: UnitType, team: number, level: number): ArmorKit 
     style = { ...ERA_SPIKE[Math.min(ERA_SPIKE.length - 1, UNIT[look]?.era ?? 0)] };
     style.grow = 1 + SPIKE_GROW * level;
     switch (look) {
-      case 'swordsman': pieces = soldier(level, true); break;
-      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': pieces = soldier(level, false, 0.565); break;
-      case 'crossbowman': pieces = soldier(level, false); break;
+      case 'swordsman': pieces = onFrame(soldier(level, true)); break;
+      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': pieces = onFrame(soldier(level, false, 0.565)); break;
+      case 'crossbowman': pieces = onFrame(soldier(level, false)); break;
       case 'knight': pieces = knight(level); break;
       case 'tank': case 'heavy': ({ hull: pieces, turret } = tank(level, team)); scale = look === 'heavy' ? 1.22 : 1; break;
       case 'artillery': pieces = tank(level, team).hull; break; // the same tracks and hull; its gun house wears none
