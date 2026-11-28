@@ -23,7 +23,7 @@ import { CHOPPERS_PER_MILL } from '../data/economy.ts';
 import { orderFix, orderHarvest, orderMove, setStance, orderHaul, setOrder } from './order.ts';
 import { deposits, holderOf } from './aether.ts';
 import { wildBeasts } from './creatures.ts';
-import { canAttack } from './combat.ts';
+import { canAttack, hitBy } from './combat.ts';
 import { canRefit, refitPrice, toggleRefit } from './refit.ts';
 import { CAPTURE_REACH } from '../data/creatures.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY } from '../data/aether.ts';
@@ -1346,18 +1346,30 @@ const CAMP_CALM = 30;
 
 /**
  * A mission's scattered enemy camps (G.camps, no AI running them) come to each other's help: an idle
- * enemy trooper within G.camps tiles of the player's troops marches on the nearest of them.
+ * enemy trooper within G.camps tiles of the player's troops marches on the nearest of them, and one
+ * that hears a fight (a camp friend hit within G.camps tiles) runs over to it. A trooper hit by
+ * something it can't strike back at (a ground creature under a Griffin or a Dragon) doesn't just
+ * stand there and take it: it goes for the nearest of the player's troops it can hurt, from twice as far.
  */
 export function campAlarm(): void {
-  if (!G.camps || G.gameT < CAMP_CALM) return;
+  if (!G.camps) return;
   const ours = G.ents.filter((e) => !e.dead && e.kind === 'unit' && allied(e.team, 0) && !escort(e));
   if (!ours.length) return;
-  const R = G.camps * TS;
-  for (const u of G.ents) {
-    if (u.dead || u.kind !== 'unit' || u.order || allied(u.team, 0) || !unitDef(u).weapon || isHarvester(u) || u.wild) continue;
-    let near: Ent | null = null, nd = R;
+  const R = G.camps * TS, calm = G.gameT < CAMP_CALM;
+  const camp = G.ents.filter((u) => !u.dead && u.kind === 'unit' && !allied(u.team, 0) && u.team >= 0 && !!unitDef(u).weapon && !isHarvester(u) && !u.wild && !escort(u));
+  const fighting = camp.filter((u) => hitBy(u));
+  for (const u of camp) {
+    if (u.order) continue;
+    const by = hitBy(u), helpless = !!by && !canAttack(u, by);
+    if (calm && !by) continue;
+    let near: Ent | null = null, nd = helpless ? 2 * R : R;
     for (const p of ours) { const d = Math.hypot(p.x - u.x, p.y - u.y); if (d < nd && canAttack(u, p)) { nd = d; near = p; } }
-    if (near) advance(u, tileOf(near.x), tileOf(near.y));
+    if (near) { advance(u, tileOf(near.x), tileOf(near.y)); continue; }
+    if (calm || by) continue;
+    // a friend nearby is in a fight: go and help
+    let pal: Ent | null = null, pd = R;
+    for (const f of fighting) { const d = Math.hypot(f.x - u.x, f.y - u.y); if (f !== u && d < pd) { pd = d; pal = f; } }
+    if (pal) advance(u, tileOf(pal.x), tileOf(pal.y));
   }
 }
 
