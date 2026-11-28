@@ -76,19 +76,24 @@ describe('formation', () => {
     for (const u of us) expect(Math.hypot(tileOf(u.x) - 45, tileOf(u.y) - 31)).toBeLessThan(3);
   });
 
-  it('puts tanks and melee in front, ranged behind, siege at the back, whichever way the group is heading', () => {
+  it('ranks by reach: melee in front, long range in the middle, very long range at the back, whichever way it heads', () => {
     openField();
     const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
-    // tanks in the middle of the block, footmen on the west side, riflemen on the east
-    const swords = col('swordsman', 12.5), tanks = col('tank', 15.5), rifles = col('rifleman', 18.5);
-    expect([tanks[0], col('heavy', 30.5)[0], col('guardian', 33.5)[0], col('stormcaller', 36.5)[0], col('jeep', 39.5)[0], col('catapult', 42.5)[0], col('artillery', 45.5)[0]].map(formRank)).toEqual([0, 0, 0, 1, 1, 2, 2]);
-    const all = [...swords, ...tanks, ...rifles];
+    // jumbled: riflemen on the west side, catapults in the middle, footmen on the east
+    const rifles = col('rifleman', 12.5), cats = col('catapult', 15.5), swords = col('swordsman', 18.5);
+    expect([col('guardian', 30.5)[0], col('knight', 33.5)[0], col('tank', 36.5)[0], col('stormcaller', 39.5)[0], col('artillery', 42.5)[0], col('archmage', 45.5)[0]].map(formRank)).toEqual([0, 0, 1, 1, 2, 2]);
+    const all = [...rifles, ...cats, ...swords];
     G.ents.filter((e) => e.kind === 'unit' && !all.includes(e) && e.type !== 'harvester').forEach((e) => { e.dead = true; });
     const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);
-    groupMove(all, 45, 31, false, true); // east: tanks and footmen lead, riflemen behind
-    expect(Math.min(...tanks.map(gx), ...swords.map(gx))).toBeGreaterThan(Math.max(...rifles.map(gx)));
+    const inOrder = (front: Ent[], mid: Ent[], back: Ent[], east: boolean) => {
+      const f = (us: Ent[]) => (east ? Math.min(...us.map(gx)) : -Math.max(...us.map(gx))), r = (us: Ent[]) => (east ? Math.max(...us.map(gx)) : -Math.min(...us.map(gx)));
+      expect(f(front)).toBeGreaterThan(r(mid));
+      expect(f(mid)).toBeGreaterThan(r(back));
+    };
+    groupMove(all, 45, 31, false, true); // east
+    inOrder(swords, rifles, cats, true);
     groupMove(all, 2, 31, false, true); // west: the same, facing the other way
-    expect(Math.max(...tanks.map(gx), ...swords.map(gx))).toBeLessThan(Math.min(...rifles.map(gx)));
+    inOrder(swords, rifles, cats, false);
   });
 
   it('puts the front line in front, then ranged troops, and medics at the back', () => {
@@ -172,7 +177,6 @@ describe('formation', () => {
     const rifles = [0, 1, 2, 3].map((i) => addUnit('rifleman', 0, 16.5 * TS, (28.5 + i) * TS));
     const far = addUnit('rifleman', 0, 16.5 * TS, 40.5 * TS); // 10 tiles off to the side
     groupMove([...rifles, far], 45, 30, false, true);
-    expect(far.order?.t === 'move' && far.order.fu).toBeTruthy();
     const y0 = far.y;
     run(3);
     expect(y0 - far.y).toBeGreaterThan(UNIT.rifleman.spd * 3 * TS * 0.8); // full speed, not the group's pace held back

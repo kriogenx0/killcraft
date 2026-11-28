@@ -11,6 +11,7 @@ import { slowFactor } from './aether.ts';
 import { spellSpeed } from './spells.ts';
 import { canBreach, wallInWay } from './breach.ts';
 import { isWall } from '../data/building.ts';
+import { formStep, inForm } from './formation.ts';
 
 /** Turn an angle toward a target angle by at most `max` radians. */
 export function turnToward(a: number, target: number, max: number): number {
@@ -210,8 +211,7 @@ function markOf(fid: number): { left: number; dx: number; dy: number } | undefin
     const left = new Map<number, { l: number[]; pace: number; dx: number; dy: number }>();
     for (const e of G.ents) {
       const o = e.order;
-      // (a unit still on its way to its place in the block isn't marching yet)
-      if (e.dead || o?.t !== 'move' || o.fid == null || !o.pace || o.fu) continue;
+      if (e.dead || o?.t !== 'move' || o.fid == null || !o.pace) continue;
       const g = left.get(o.fid) ?? { l: [], pace: o.pace, dx: 0, dy: 0 };
       g.l.push(toGo(e, o));
       g.dx += (o.gx + 0.5) * TS - e.x; g.dy += (o.gy + 0.5) * TS - e.y;
@@ -256,7 +256,7 @@ function waitsForFront(u: Ent): boolean {
     const groups = new Map<number, Ent[]>();
     for (const e of G.ents) {
       const o = e.order;
-      if (e.dead || o?.t !== 'move' || o.fid == null || o.sub || o.fu) continue;
+      if (e.dead || o?.t !== 'move' || o.fid == null || o.sub) continue;
       const g = groups.get(o.fid) ?? [];
       g.push(e);
       groups.set(o.fid, g);
@@ -285,17 +285,19 @@ function waitsForFront(u: Ent): boolean {
   return waiting.has(u);
 }
 
+/** In a narrow place: blocked ground on both sides of it within two tiles (a gap, a bridge, a lane). */
+function squeezed(u: Ent): boolean {
+  const x = tileOf(u.x), y = tileOf(u.y);
+  const side = (dx: number, dy: number) => blkAt((x + dx + 0.5) * TS, (y + dy + 0.5) * TS) || blkAt((x + 2 * dx + 0.5) * TS, (y + 2 * dy + 0.5) * TS);
+  return (side(1, 0) && side(-1, 0)) || (side(0, 1) && side(0, -1));
+}
+
 /** In formation: the group's pace, faster for a unit fallen behind, slower for one out in front. */
 function formationPace(u: Ent): number {
   const o = u.order;
-  if (o?.t !== 'move' || o.sub || !o.pace) return Infinity;
-  // on its way to its place in the block: hurry there, then march with the rest
-  if (o.fu) {
-    // (until it's there, or its path no longer goes there: pushed past it in a crowd, or sent round)
-    const [fx, fy] = o.fu;
-    if (Math.hypot((fx + 0.5) * TS - u.x, (fy + 0.5) * TS - u.y) > 1.5 * TS && u.path?.some((t) => t[0] === fx && t[1] === fy)) return Infinity;
-    o.fu = undefined;
-  }
+  if (o?.t !== 'move' || o.sub || !o.pace || inForm(u)) return Infinity;
+  // threading a gap (between cliffs, woods, walls): file through at full speed, form up beyond it
+  if (squeezed(u)) return Infinity;
   if (waitsForFront(u)) return 0;
   const m = o.fid != null ? markOf(o.fid) : undefined;
   if (!m) return o.pace;
@@ -310,7 +312,10 @@ function formationPace(u: Ent): number {
 }
 
 /** Standing still on purpose: in formation, waiting for the units in front to move off (not stuck). */
-export const holdingFormation = (u: Ent): boolean => formationPace(u) === 0;
+export const holdingFormation = (u: Ent): boolean => inForm(u) || formationPace(u) === 0;
+
+/** How far a unit may move this step at its own full speed (px), whatever its formation's pace. */
+const fullStep = (u: Ent, dt: number): number => unitDef(u).spd * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
 
 export const stepOf = (u: Ent, dt: number): number => Math.min(unitDef(u).spd, formationPace(u)) * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
 
@@ -336,6 +341,14 @@ function blockedShort(u: Ent, gx: number, gy: number): boolean {
 
 /** Step along the unit's path. Returns true when the path is finished. */
 export function followPath(u: Ent, dt: number): boolean {
+  // marching in a formation block: it heads for its place in the block (formation.ts)
+  if (formStep(u, dt, fullStep(u, dt), (tx, ty, max) => { steer(u, tx, ty, max, dt, false); }) === false) return false;
+  const done = walkPath(u, dt);
+  // on its own way to its place in the block: getting there isn't the end of the march
+  return done && !inForm(u);
+}
+
+function walkPath(u: Ent, dt: number): boolean {
   if (!u.path || !u.path.length) return true;
   const repath = () => {
     const path = u.path ?? [];

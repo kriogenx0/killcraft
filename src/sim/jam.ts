@@ -142,6 +142,10 @@ export const SCENARIOS: Record<string, (seed: number) => JamResult> = {
   big: () => { openField(); const us = block(40, 14, 32, ['cyclops', 'hydra', 'heavy', 'minotaur', 'tank', 'centaur']); groupMove(us, 46, 32); return play('big', us, 80); },
   /** 48 units squeezing through a two-tile gap in a wall */
   choke: () => { openField(); ridge(30, 31, 2); const us = block(48, 18, 32); groupMove(us, 44, 32); return play('choke', us, 120); },
+  /** the same in formation: the block files through the gap and draws up again beyond it */
+  formchoke: () => { openField(); ridge(30, 31, 2); const us = block(48, 18, 32); groupMove(us, 44, 32, false, true); return play('formchoke', us, 120); },
+  /** 16 in formation through a three-tile gap */
+  formgap: () => { openField(); ridge(30, 30, 3); const us = block(16, 18, 32); groupMove(us, 44, 31, false, true); return play('formgap', us, 90); },
   /** every new unit is ordered to the same rally tile, one every half second */
   rally: () => {
     openField();

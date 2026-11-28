@@ -96,11 +96,11 @@ describe('medics on the march', () => {
     const s = addUnit('swordsman', 0, p.x + TS, p.y), r = addUnit('rifleman', 0, p.x, p.y + TS);
     s.hp = 20;
     r.hp = 20;
-    const tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS) + 10;
+    const tx = Math.floor(p.x / TS) + 10, ty = Math.floor(p.y / TS); // east, over dry land (south is the sea)
     applyCommand(0, { c: 'move', ids: [m.id, s.id, r.id], tx, ty, form: true });
     run(3);
     expect(m.order?.t).toBe('move'); // still marching
-    expect(m.y).toBeGreaterThan(p.y + TS);
+    expect(Math.hypot(m.x - p.x, m.y - p.y)).toBeGreaterThan(2 * TS); // on its way (round by the route the block takes)
     expect(s.hp + r.hp).toBeGreaterThan(40 + 10);
   });
 });

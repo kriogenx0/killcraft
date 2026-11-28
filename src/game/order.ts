@@ -1,9 +1,10 @@
 // Giving orders to units. Every order goes through setOrder so stale paths are dropped.
-import { G, isAir, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
+import { G, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { clamp } from '../util/math.ts';
 import { WEAPON } from '../data/weapon.ts';
-import { findPath, nearestFree, pathFor, smoothPath } from './path.ts';
+import { nearestFree, pathFor } from './path.ts';
+import { startForm } from './formation.ts';
 
 /** How far (tiles) a passive unit runs from a threat. */
 const FLEE_DIST = 6;
@@ -131,6 +132,7 @@ export function orderReturn(u: Ent): void {
 export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, form = false): void {
   const n = us.length;
   if (!n) return;
+  gx = clamp(gx, 0, MW - 1); gy = clamp(gy, 0, MH - 1);
   const pace = form && n > 1 ? Math.min(...us.map((u) => unitDef(u).spd)) : undefined, fid = pace ? G.nextId++ : undefined;
   const send = (u: Ent, t: Tile) => {
     const from: Tile = [tileOf(u.x), tileOf(u.y)];
@@ -155,7 +157,7 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   if (form) {
     const slots = formationSlots(us, gx, gy, cx, cy, tiles);
     slots.forEach((t, i) => send(us[i], t));
-    formUp(us, slots, cx, cy);
+    if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace);
     return;
   }
   // keep the group's shape: sort units and slots along the axis across the direction of travel
@@ -165,46 +167,21 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   su.forEach((u, i) => send(u, st[i] ?? st[st.length - 1] ?? [gx, gy]));
 }
 
-/** How far (tiles) a unit may stand from its place in the block before it goes there first. */
-const FORM_UP = 1.5;
-
-/**
- * Units well out of their place in the formation (a Medic up front when it belongs at the back, a
- * straggler off to one side) first hurry to their place in the block where the group stands now, then
- * march with it (Alex, 2026-11-28: "units should hurry to their designated spot").
- */
-function formUp(us: Ent[], slots: Tile[], cx: number, cy: number): void {
-  const n = us.length, sx = slots.reduce((s, t) => s + t[0], 0) / n, sy = slots.reduce((s, t) => s + t[1], 0) / n;
-  const taken = new Set<number>();
-  us.forEach((u, i) => {
-    const o = u.order;
-    if (o?.t !== 'move' || !o.pace || isAir(u)) return;
-    const fx = Math.round(cx / TS - 0.5 + slots[i][0] - sx), fy = Math.round(cy / TS - 0.5 + slots[i][1] - sy), k = fy * MW + fx;
-    if (Math.hypot((fx + 0.5) * TS - u.x, (fy + 0.5) * TS - u.y) <= FORM_UP * TS) return;
-    if (fx < 0 || fy < 0 || fx >= MW || fy >= MH || G.blk[k] || !walkable(G.terr[k]) || taken.has(k)) return;
-    taken.add(k);
-    const first = findPath(tileOf(u.x), tileOf(u.y), fx, fy, u.team), then = findPath(fx, fy, o.gx, o.gy, u.team);
-    if (!first.length || !then.length) return;
-    o.fu = [fx, fy];
-    u.path = [...smoothPath(u.x, u.y, first), ...smoothPath((fx + 0.5) * TS, (fy + 0.5) * TS, then)];
-  });
-}
-
-/** Reach (tiles) below which a unit fights up close, and from which a lightly built vehicle is siege. */
+/** Reach (tiles): below MELEE a unit fights up close; from SIEGE on it shoots from very long range. */
 const MELEE = 2.5, SIEGE = 7;
 
 /**
- * Where a unit belongs in a formation, front to back (Alex, 2026-11-28): 0 the front line, anything
- * heavily armoured or fighting up close (tanks, Cyborg Juggernauts, Footmen, Guardians, Knights,
- * Flamethrowers, claws and axes); 1 the ranged troops (riflemen, crossbows, rockets, mages, jeeps);
- * 2 siege (Catapults, Artillery Tanks); 3 Medics and anyone unarmed.
+ * Where a unit belongs in a formation, front to back, by how far it attacks (Alex, 2026-11-28:
+ * "melee attackers in the front, long range in the mid, very long range in the back"):
+ * 0 melee (Footmen, Knights, Guardians, Flamethrowers, claws and axes); 1 long range (riflemen,
+ * crossbows, rockets, most mages, tanks, jeeps); 2 very long range (Catapults, Artillery Tanks,
+ * the Archmage, anti-tank missiles); 3 Medics and anyone unarmed, behind them all.
  */
 export function formRank(u: Ent): number {
-  const d = unitDef(u), w = d.weapon;
+  const w = unitDef(u).weapon;
   if (u.type === 'medic' || !w) return 3;
   const r = WEAPON[w].range;
-  if (d.armor === 'heavy' || r < MELEE) return 0;
-  return d.cls === 'vehicle' && r >= SIEGE ? 2 : 1;
+  return r < MELEE ? 0 : r < SIEGE ? 1 : 2;
 }
 
 /**
