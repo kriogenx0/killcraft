@@ -3,7 +3,7 @@
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
-import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isWeatherMode, matchOf, type Difficulty, type GameSetup } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isWeatherMode, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
 import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, missionWorld, nextMission } from '../../data/campaign.ts';
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
 import type { LockedMap } from '../../game/map_lock.ts';
@@ -273,12 +273,15 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const startSolo = (demo: boolean, s: GameSetup = DEFAULT_SETUP, locked: LockedMap | null = null) => {
     setOffline(false);
     closeModal(startModal);
-    const { teams, ally, absent, levels } = matchOf(s, demo);
     const mission = demo ? null : missionById(s.mission);
+    // against the computer you get a random colour and corner each game (a campaign mission keeps its own)
+    const teamOf = demo || mission ? undefined : seatTeams(s.mode, s.side);
+    const me = teamOf?.[0] ?? 0;
+    const { teams, ally, absent, levels } = matchOf(s, demo, teamOf);
     initWorld(s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
-    Object.assign(G, { demo, visualOnly: false, viewer: 0, human: Array.from({ length: teams }, (_, t) => t === 0 && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
+    Object.assign(G, { demo, visualOnly: false, viewer: me, human: Array.from({ length: teams }, (_, t) => t === me && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
     ais.forEach((a, t) => {
       const level = levels[t];
       // a mission's scattered enemies have no town to run: they just stand their ground
@@ -293,10 +296,10 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     enterGameUrl(root.dataset.gameId ?? '');
     // a campaign mission keeps the player's own choice from the New game screen
     setupWorldView(mission ? savedDayNight() : s.daynight);
-    makeIcons(0);
-    Object.assign(V, { team: 0, online: false, sel: [], mode: null, markers: [], pings: [], paused: false, speed: s.speed, started: true });
+    makeIcons(me);
+    Object.assign(V, { team: me, online: false, sel: [], mode: null, markers: [], pings: [], paused: false, speed: s.speed, started: true });
     (document.activeElement as HTMLElement | null)?.blur?.(); // keys go to the game, not a closed dialog's field
-    home(0);
+    home(me);
     setSelection([]);
     saveNow();
     void pruneGames().catch(() => {});
@@ -754,7 +757,7 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?storm=hail|meteor a storm forms right away (and ?rain pours now).
+ * ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now).
  */
 function testSetup(q: URLSearchParams): GameSetup {
   const s: GameSetup = { ...DEFAULT_SETUP, seed: null };
@@ -773,6 +776,9 @@ function testSetup(q: URLSearchParams): GameSetup {
   if (isDayNightMode(daynight)) s.daynight = daynight;
   if (q.has('speed')) s.speed = Number(q.get('speed')) || 1;
   if (q.has('seed')) s.seed = Number(q.get('seed')) || null;
+  // test pages play as Blue in the first corner unless ?side=N (0..3) or ?side=random asks otherwise
+  const side = q.get('side');
+  s.side = side === 'random' ? undefined : Number(side) || 0;
   return s;
 }
 

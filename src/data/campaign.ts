@@ -178,7 +178,7 @@ export const MISSIONS: Mission[] = [
     // Alex: "Between mission 9 and 10 add a mission where player only has creatures and goes against random creatures"
     id: 'beast-war', name: 'Beast War', maxEra: 2, small: 68,
     army: [...rep('centaur', 3), ...rep('minotaur', 2), ...rep('cyclops', 2), ...rep('harpy', 2), ...rep('griffin', 2), 'medusa', 'nemean', 'dragon'],
-    scatter: randomBeasts(9505, 18), camps: 8, patches: 6, // Alex: easier missions: only packs close by come running (was 12)
+    scatter: randomBeasts(9505, 18), camps: 12, patches: 6, // Alex: "Beast War is too easy" (2026-11-28): packs come running from 12 tiles again
     brief: 'No town, no soldiers: you lead a band of 14 creatures of myth. Creatures of every kind roam the land against you, more of them than you, and packs nearby come running when they hear a fight. Hunt them all down.',
     setup: game({ mode: '1v1', seats: vs('normal'), resources: 'standard', army: 'workers', seed: 9505 }),
   },

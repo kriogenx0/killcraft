@@ -135,6 +135,24 @@ export function teamMat(team: number, shade: 'm' | 'd' | 'l' = 'm', metal = 0.2)
 }
 
 /**
+ * A vehicle's paint: the team's colour knocked back toward a field grey with a satin finish, the
+ * way real armour and aircraft are painted. Bright teamMat colours are kept for markings.
+ */
+export function teamPaint(team: number, shade: 'm' | 'd' | 'l' = 'm'): THREE.MeshStandardMaterial {
+  // mixed as written (sRGB), so the hue fades evenly for every team colour
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const a = hex(teamColors(team)[shade].replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')), b = hex('#5a5d50'), t = shade === 'l' ? 0.6 : 0.55;
+  const m = mat(`#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`, { rough: 0.62, metal: 0.35 });
+  if (!tintOf.has(m)) {
+    const key = 'tint|paint';
+    let base = mats.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!base) { base = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0.35 }); mats.set(key, base); }
+    tintOf.set(m, { base, color: m.color });
+  }
+  return m;
+}
+
+/**
  * Team colours are the same white material tinted: the batches (instancer.ts) draw every team's
  * copies of a part together, each with its own colour.
  */

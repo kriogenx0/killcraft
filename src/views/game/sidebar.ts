@@ -9,7 +9,7 @@ import { dispatch } from './dispatch.ts';
 import { buildCellHtml } from './components/build_cell.ts';
 import { ICON } from './render/icon.ts';
 import { V, ownSelected, spectating } from './view_state.ts';
-import { hotkeyProducers, groupForKey, groupsOf, groupOfType, hotkeyOf, itemsForKey, producerOfType } from './hotkeys.ts';
+import { hotkeyProducers, groupForKey, linesOf, groupsOf, groupOfType, hotkeyOf, itemsForKey, producerOfType } from './hotkeys.ts';
 import { buildingIcon } from './render3d/icon3d.ts';
 import { eraOf } from '../../game/production.ts';
 import { isTechType, techLevel } from '../../data/era.ts';
@@ -86,6 +86,8 @@ function rebuild(structures: Buildable[], units: Buildable[]): void {
 /** The buildings whose production hotkeys are live, first claim first (see hotkeyProducers). */
 export function liveProducers(): BldType[] {
   const owned = new Set<string>(G.ents.filter((e) => !e.dead && e.team === V.team && e.kind === 'bld' && e.done).map((e) => e.type));
+  // a side that lost its Town Hall still has the key to lay out a new one
+  if (available(V.team, 'structure').includes('yard')) owned.add('yard');
   return hotkeyProducers(ownSelected(), owned, tab === 'unit' && !onSel);
 }
 
@@ -106,7 +108,8 @@ export function productionHotkey(key: string): boolean {
   }
   for (const b of producers) {
     const g = groupForKey(b, key);
-    if (g) { V.keyGroup = g; return true; }
+    // a group opens only with something in it on offer (with the Town Hall lost, just Expand)
+    if (g && linesOf(b).some((l) => available(V.team, l).some((t) => groupOfType(t) === g))) { V.keyGroup = g; return true; }
     const type = itemsForKey(b, key).find((t) => available(V.team, lineOf(t)).includes(t));
     if (type) { activate(type); return true; }
   }

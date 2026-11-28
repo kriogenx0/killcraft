@@ -149,15 +149,46 @@ export interface GameSetup {
   daynight: DayNightMode;
   /** a campaign mission (data/campaign.ts): caps the ages and records a win */
   mission?: string;
+  /** the team (colour and corner) you play as; left out, a game against the computer picks one at random */
+  side?: number;
 }
 
 export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle' };
 export const SPEEDS = [0.5, 1, 2];
 
-/** The match a setup makes: how many teams, each one's side, which seats are empty, and each computer's difficulty. */
-export function matchOf(s: GameSetup, watch: boolean): { teams: number; ally: number[]; absent: boolean[]; levels: (Difficulty | null)[] } {
+/**
+ * Which team (colour and start corner) each setup seat plays as (Alex, 2026-11-28: games against the
+ * computer pick your colour and corner at random). `side` pins your team; leave it out for a random one.
+ * Seat 0 is you; in 2v2 seat 2 is your ally, so it always gets your partner's corner (same side of the map),
+ * and the other two seats are shuffled between the other side's corners. In FFA every seat is shuffled.
+ */
+export function seatTeams(mode: Mode, side?: number, rnd: () => number = Math.random): number[] {
+  const m = MODES[mode], pick = <T>(a: T[]): T => a.splice(Math.floor(rnd() * a.length), 1)[0];
+  const free = Array.from({ length: m.teams }, (_, t) => t);
+  const me = side !== undefined && side >= 0 && side < m.teams ? free.splice(side, 1)[0] : pick(free);
+  if (mode === '2v2') {
+    const partner = free.find((t) => m.ally[t] === m.ally[me])!;
+    const foes = free.filter((t) => t !== partner);
+    const a = pick(foes);
+    return [me, a, partner, foes[0]];
+  }
+  const rest: number[] = [];
+  while (free.length) rest.push(pick(free));
+  return [me, ...rest];
+}
+
+/**
+ * The match a setup makes: how many teams, each one's side, which seats are empty, and each computer's
+ * difficulty, all by team. `teamOf[seat]` is the team a seat plays as (seatTeams); by default seat = team.
+ */
+export function matchOf(s: GameSetup, watch: boolean, teamOf?: readonly number[]): { teams: number; ally: number[]; absent: boolean[]; levels: (Difficulty | null)[] } {
   const m = MODES[s.mode];
-  const absent = Array.from({ length: m.teams }, (_, t) => (t > 0 || watch) && s.seats[t] === 'closed');
-  const levels = Array.from({ length: m.teams }, (_, t) => (t === 0 && !watch) || absent[t] ? null : (s.seats[t] === 'closed' ? 'normal' : s.seats[t]));
+  const seat = Array.from({ length: m.teams }, (_, t) => t);
+  if (teamOf) teamOf.forEach((team, k) => { seat[team] = k; });
+  const absent = Array.from({ length: m.teams }, (_, t) => (seat[t] > 0 || watch) && s.seats[seat[t]] === 'closed');
+  const levels = Array.from({ length: m.teams }, (_, t): Difficulty | null => {
+    const pick = s.seats[seat[t]];
+    return (seat[t] === 0 && !watch) || absent[t] ? null : pick === 'closed' ? 'normal' : pick;
+  });
   return { teams: m.teams, ally: [...m.ally], absent, levels };
 }

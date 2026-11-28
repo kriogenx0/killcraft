@@ -178,6 +178,12 @@ function otherFoesInReach(s: Ent, t: Ent, wt: WeaponType, n: number, arc = Math.
 const FOE_MEMORY = 4;
 
 /** The enemy that is attacking this unit, if it hit lately and can be fought back. */
+/** Whoever hit `u` lately, whether or not `u` can answer it (a Minotaur hit by a Griffin can't). */
+export function hitBy(u: Ent): Ent | null {
+  const f = valid(u.foe);
+  return f && G.gameT - u.foeT <= FOE_MEMORY && isFoe(u, f) ? f : null;
+}
+
 export function attacker(u: Ent): Ent | null {
   const f = valid(u.foe);
   // a dug-in gun can't answer an attacker inside its minimum range (it backs off from one it's already fighting)

@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { isAetherBld, type AetherBld, type BldType } from '../../../data/building.ts';
 import { aetherBuilding } from './aether3d.ts';
-import { across, along, group, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
+import { across, along, group, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { infirmary, medievalBuilding, smithy } from './medieval.ts';
 import { bertha, missileTurret, pillbox, wallModel } from './defenses.ts';
 import { airfield, balloon, biplane, carrier, drone, fighter, flak, helicopter, hornet, striker } from './aircraft.ts';
@@ -21,7 +21,7 @@ import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
 import { ball, cap, gem, loft, loftX, slab, taper, turned } from './shapes.ts';
-import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, torus } from './materials.ts';
+import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
 export type { Model } from './model_kit.ts';
 
@@ -128,14 +128,14 @@ function torsoAt(y: number): [number, number] {
 /** A layer worn over the torso from y0 to y1, `out` thick: vests, tabards, belts, sashes. */
 function shell(y0: number, y1: number, out: number): THREE.BufferGeometry {
   const ys = [y0, ...TORSO.map(([y]) => y).filter((y) => y > y0 && y < y1), y1];
-  return loft(ys.map((y) => { const [x, z] = torsoAt(y); return [+y.toFixed(4), +(x + out * 2).toFixed(4), +(z + out * 2).toFixed(4)]; }), 8, 2.6);
+  return loft(ys.map((y) => { const [x, z] = torsoAt(y); return [+y.toFixed(4), +(x + out * 2).toFixed(4), +(z + out * 2).toFixed(4)]; }), 10, 2.2);
 }
 /** How far the front of the torso (or a layer `out` thick on it) stands at height y. */
 const chest = (y: number, out = 0) => +(torsoAt(y)[0] / 2 + out).toFixed(4);
 /** A skirt flaring from the waist down to y0. */
 const skirt = (y0: number, y1: number, flare: number, out = 0.006) => {
   const [x, z] = torsoAt(y1);
-  return loft([[y0, x + flare * 0.8, z + flare], [y1, x + out * 2, z + out * 2]], 8, 2.6);
+  return loft([[y0, x + flare * 0.8, z + flare], [y1, x + out * 2, z + out * 2]], 10, 2.2);
 };
 
 /** A soldier about 0.62 tall: legs and arms swing from hip and shoulder pivots. */
@@ -143,13 +143,13 @@ function soldier(look: SoldierLook): Model {
   const root = new THREE.Group(), parts: Parts = {};
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
-    const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.078, 0.056, 6, 1.05), look.legs));
+    const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
     // a boot with a toe, a heel and a turned-down cuff
     leg.add(mesh(slab([[-0.036, -0.222], [0.06, -0.222], [0.078, -0.21], [0.07, -0.196], [0.03, -0.184], [0.032, -0.15], [-0.034, -0.15]], 0.072, 0.008), look.boots));
     parts[name] = leg;
     root.add(leg);
   }
-  root.add(mesh(loft(TORSO, 8, 2.6), look.torso));
+  root.add(mesh(loft(TORSO, 10, 2.2), look.torso));
   root.add(mesh(shell(0.222, 0.25, 0.006), M.leather())); // belt
   root.add(mesh(box(0.01, 0.024, 0.03), M.brass(), chest(0.236, 0.009), 0.236, 0)); // buckle
   root.add(mesh(loft([[0.41, 0.05, 0.05], [0.44, 0.045, 0.045]], 6), M.skin(), 0.004, 0, 0)); // neck
@@ -157,9 +157,9 @@ function soldier(look: SoldierLook): Model {
   root.add(mesh(slab([[0, 0.012], [0.018, -0.01], [0, -0.014]], 0.018), M.skin(), 0.056, 0.478, 0)); // nose
   for (const z of [-0.022, 0.022]) root.add(mesh(box(0.008, 0.01, 0.012), M.dark(), 0.057, 0.486, z)); // eyes
   for (const [name, side] of [['armL', -1], ['armR', 1]] as const) {
-    const arm = group(0, 0.39, side * 0.12, mesh(taper(0.16, 0.06, 0.044, 6), look.arms));
-    arm.add(mesh(gem(0.04, 1, 0.8, 1), look.arms, 0, 0.004, 0)); // shoulder
-    arm.add(mesh(gem(0.03, 1, 1.15, 0.9), hands, 0, -0.175, 0));
+    const arm = group(0, 0.39, side * 0.118, mesh(taper(0.178, 0.056, 0.04, 8), look.arms));
+    arm.add(mesh(gem(0.036, 1, 0.8, 1, 1), look.arms, 0, 0.002, 0)); // shoulder
+    arm.add(mesh(gem(0.027, 1, 1.2, 0.85, 1), hands, 0, -0.19, 0));
     parts[name] = arm;
     root.add(arm);
   }
@@ -560,7 +560,7 @@ function wheel(root: THREE.Object3D, x: number, z: number, r: number, w: number,
 
 function jeep(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team), td = teamMat(team, 'd');
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), mark = teamMat(team);
   for (const [x, z] of [[0.2, 0.17], [0.2, -0.17], [-0.2, 0.17], [-0.2, -0.17]]) wheel(root, x, z, 0.1, 0.07);
   root.add(mesh(box(0.64, 0.05, 0.22), M.darkSteel(), 0, 0.12, 0)); // chassis
   root.add(mesh(slab([[-0.31, 0.15], [0.29, 0.15], [0.315, 0.2], [0.31, 0.25], [-0.3, 0.26], [-0.315, 0.2]], 0.3, 0.012), tm)); // tub
@@ -569,6 +569,9 @@ function jeep(team: number): Model {
   for (let z = -0.09; z <= 0.091; z += 0.03) root.add(mesh(box(0.01, 0.08, 0.012), M.gun(), 0.315, 0.21, z)); // grille
   for (const z of [-0.11, 0.11]) root.add(along(mesh(cyl(0.025, 0.025, 0.02, 8), M.lamp(), 0.31, 0.23, z)));
   root.add(mesh(box(0.06, 0.04, 0.32), M.gun(), 0.33, 0.14, 0)); // bumper
+  // team markings: a panel on the hood and a stripe down each side of the tub
+  root.add(rot(mesh(box(0.11, 0.004, 0.11), mark, 0.21, 0.303, 0), 0, 0, 0.1));
+  for (const z of [-0.152, 0.152]) root.add(mesh(box(0.44, 0.026, 0.004), mark, -0.04, 0.215, z));
   // windshield frame and glass
   root.add(mesh(box(0.02, 0.11, 0.28), M.glass(), 0.09, 0.32, 0));
   root.add(mesh(box(0.024, 0.014, 0.3), td, 0.09, 0.38, 0));
@@ -631,7 +634,7 @@ function track(root: THREE.Object3D, len: number, h: number, w: number, z: numbe
 
 function tank(team: number, heavy: boolean): Model {
   const k = heavy ? 1.22 : 1, root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team), td = teamMat(team, 'd'), tl = teamMat(team, 'l');
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), tl = teamPaint(team, 'l'), mark = teamMat(team);
   const hull = new THREE.Group();
   for (const side of [-1, 1]) {
     track(hull, 0.9, 0.17, 0.14, side * 0.19, heavy ? 6 : 5, td);
@@ -668,6 +671,7 @@ function tank(team: number, heavy: boolean): Model {
   const tt = new THREE.Group();
   tt.add(mesh(loft([[-0.055, 0.36, 0.34, -0.02], [-0.01, 0.4, 0.37, -0.025], [0.045, 0.36, 0.32, -0.035], [0.07, 0.28, 0.25, -0.045]], 8, 2.3), tl)); // cast turret
   tt.add(mesh(slab([[0.13, -0.055], [0.2, -0.042], [0.215, 0], [0.2, 0.042], [0.13, 0.055]], 0.17, 0.01), tm)); // mantlet
+  tt.add(mesh(loft([[0.003, 0.398, 0.366, -0.025], [0.03, 0.382, 0.344, -0.03]], 8, 2.3), mark)); // team band round the turret
   tt.add(mesh(turned([[0, 0], [0.056, 0], [0.05, 0.05], [0.054, 0.05], [0.054, 0.062], [0, 0.062]], 8), td, -0.06, 0.055, 0.07)); // cupola
   for (let a = 0; a < 5; a++) tt.add(mesh(box(0.012, 0.016, 0.018), M.glass(), -0.06 + Math.cos(a * 1.26) * 0.05, 0.09, 0.07 + Math.sin(a * 1.26) * 0.05));
   tt.add(mesh(box(0.03, 0.025, 0.03), M.darkSteel(), 0.04, 0.075, -0.07)); // periscope
@@ -703,7 +707,7 @@ function tank(team: number, heavy: boolean): Model {
  */
 function artillery(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team), td = teamMat(team, 'd'), tl = teamMat(team, 'l');
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), tl = teamPaint(team, 'l');
   for (const side of [-1, 1]) {
     track(root, 0.94, 0.16, 0.13, side * 0.19, 6, td);
     root.add(mesh(box(0.14, 0.05, 0.07), M.darkSteel(), 0.22, 0.215, side * 0.2)); // tool box on the fender
@@ -733,6 +737,7 @@ function artillery(team: number): Model {
   const turret = group(-0.1, 0.29, 0);
   turret.add(mesh(loft([[0, 0.44, 0.32], [0.12, 0.44, 0.32], [0.19, 0.38, 0.28, -0.01]], 8, 4), tl));
   turret.add(mesh(loft([[0.18, 0.395, 0.29, -0.01], [0.205, 0.37, 0.27, -0.01]], 8, 4), td)); // roof edge
+  turret.add(mesh(loft([[0.126, 0.444, 0.324, -0.002], [0.152, 0.426, 0.314, -0.004]], 8, 4), teamMat(team))); // team band
   for (const z of [-0.163, 0.163]) {
     turret.add(mesh(box(0.3, 0.035, 0.004), M.hazard(), -0.02, 0.12, z)); // stripe down each side
     turret.add(mesh(box(0.1, 0.08, 0.004), M.darkSteel(), -0.13, 0.08, z * 1.01)); // side door
@@ -825,7 +830,7 @@ function worker(team: number): Model {
 
 function harvester(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team), td = teamMat(team, 'd');
+  const tm = teamPaint(team), td = teamPaint(team, 'd'), mark = teamMat(team);
   for (const side of [-1, 1]) track(root, 0.94, 0.17, 0.14, side * 0.22, 5, null);
   root.add(mesh(slab([[-0.43, 0.15], [0.4, 0.15], [0.43, 0.2], [0.43, 0.27], [-0.43, 0.27]], 0.42, 0.01), M.darkSteel()));
   root.add(mesh(box(0.86, 0.04, 0.43), td, 0, 0.28, 0));
@@ -848,8 +853,8 @@ function harvester(team: number): Model {
   root.add(mesh(slab([[-0.39, 0.27], [0.09, 0.27], [0.1, 0.47], [-0.4, 0.47]], 0.4, 0.008), M.metalRoof()));
   for (const x of [-0.36, -0.24, -0.12, 0, 0.08]) root.add(mesh(box(0.025, 0.21, 0.41), M.darkSteel(), x, 0.37, 0));
   root.add(mesh(box(0.51, 0.025, 0.41), td, -0.15, 0.48, 0));
-  root.add(mesh(box(0.12, 0.06, 0.003), tm, -0.15, 0.37, 0.206));
-  root.add(mesh(box(0.12, 0.06, 0.003), tm, -0.15, 0.37, -0.206));
+  root.add(mesh(box(0.12, 0.06, 0.003), mark, -0.15, 0.37, 0.206));
+  root.add(mesh(box(0.12, 0.06, 0.003), mark, -0.15, 0.37, -0.206));
   const heap = mesh(gem(0.21, 1, 1, 1, 1), M.ore(), -0.15, 0.47, 0);
   heap.scale.set(1.05, 0.5, 0.85);
   parts.heap = heap;
@@ -950,7 +955,19 @@ function aetherUnit(type: UnitType, team: number): Model {
   return m;
 }
 
+/** Units built on soldier(): they get realistic proportions once dressed (model_kit.ts FRAME). */
+export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
+
 function makeUnit(type: UnitType, team: number): Model {
+  const m = buildUnit(type, team);
+  if (FOOT_SOLDIERS.has(type)) {
+    const body = type === 'guardian' ? m.parts.body : m.root, k = body === m.root ? 1 : GUARDIAN_SCALE;
+    m.height += proportion(body, [m.parts.legL, m.parts.legR]) * k;
+  }
+  return m;
+}
+
+function buildUnit(type: UnitType, team: number): Model {
   if (UNIT[type].beast) return creatureModel(type, team) ?? rifleman(team);
   if (UNIT[type].demon) return demonModel(type) ?? rifleman(team);
   if (UNIT[type].magic || UNIT[type].cyborg) return arcaneModel(type, team) ?? rifleman(team);

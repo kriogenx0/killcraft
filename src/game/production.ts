@@ -186,12 +186,21 @@ const underLimit = (team: number, t: UnitType): boolean => {
 };
 export const atLimit = (team: number, t: Buildable): boolean => isUnitType(t) && !underLimit(team, t);
 
+/**
+ * A side whose Town Hall has fallen (none standing, none going up) but that still has a Worker to
+ * build one: the Town Hall is all it can lay out, until a new one stands.
+ */
+const lostHall = (team: number): boolean =>
+  countOf(team, 'yard') === 0 && revealed(team, 'yard') && G.ents.some((e) => !e.dead && e.team === team && e.type === 'worker');
+
 /** What a team can build right now on a production line. */
 export function available(team: number, line: ProductionLine): Buildable[] {
+  if (line === 'structure' && !producerOf(team, line)) return lostHall(team) ? ['yard'] : [];
   if (!producerOf(team, line)) return [];
   const era = eraOf(team);
   if (line === 'structure') {
-    return BLD_TYPES.filter((t) => BUILDING[t].era <= era && revealed(team, t) && BUILDING[t].requires.every((r) => hasBuilding(team, r)) && !spentAdvance(team, t) &&
+    // one Town Hall a side (Alex, 2026-11-28): it's only on offer once the side has none (lostHall)
+    return BLD_TYPES.filter((t) => t !== 'yard' && BUILDING[t].era <= era && revealed(team, t) && BUILDING[t].requires.every((r) => hasBuilding(team, r)) && !spentAdvance(team, t) &&
       (t !== 'waygate' || countOf(team, 'waygate') < MAX_WAYGATES));
   }
   // research: what's queued (so it can be watched and called off) and what can queue next, in data order

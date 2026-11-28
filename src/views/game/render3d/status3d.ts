@@ -8,7 +8,7 @@ import { part } from '../../../game/fx.ts';
 import { burning, frozen, lusting, cursed, poisoned, shielded, sludged, wet } from '../../../game/spells.ts';
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { SHIELD_HP } from '../../../data/spells.ts';
-import type { Model } from './model_kit.ts';
+import { framePoint, type Model } from './model_kit.ts';
 
 const COL = {
   frozen: new THREE.Color('#9ae8ff'),
@@ -114,7 +114,7 @@ const SOLDIERS = new Set(['rifleman', 'gunner', 'flamer', 'medic', 'rocket', 'sw
 /** Glowing red eyes on a foot soldier's face (soldier heads all sit at the same spot: models.ts). */
 function rageEyes(): THREE.Group {
   const g = new THREE.Group();
-  for (const z of [-0.04, 0.04]) g.add(new THREE.Mesh(eyeGeo, eyeMat).translateX(0.112).translateY(0.476).translateZ(z));
+  for (const z of [-0.04, 0.04]) g.add(new THREE.Mesh(eyeGeo, eyeMat).translateX(0.112).translateY(framePoint(0, 0.476, 0)[1]).translateZ(z));
   return g;
 }
 

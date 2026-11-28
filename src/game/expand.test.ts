@@ -1,4 +1,4 @@
-// Expanding: a second Town Hall or a Resource Drop goes up by far ore, and gatherers drop their loads
+// Expanding: a Resource Drop goes up by far ore (one Town Hall a side), and gatherers drop their loads
 // at whichever drop-off is nearest, so the far field doesn't mean a walk all the way home.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { G } from './state.ts';
@@ -44,14 +44,46 @@ describe('expanding', () => {
     ais[1].on = true;
   });
 
-  it('can put a Town Hall or Resource Drop anywhere away from the enemy, but other structures only by the base', () => {
+  it('can put a Resource Drop anywhere away from the enemy, but other structures only by the base', () => {
     emptyMap();
-    expect(available(0, 'structure')).toEqual(expect.arrayContaining(['yard', 'camp']));
+    expect(available(0, 'structure')).toContain('camp');
     expect(canPlaceType('camp', 30, 20, 0)).toBe(true);
-    expect(canPlaceType('yard', 30, 20, 0)).toBe(true);
     expect(canPlaceType('power', 30, 20, 0)).toBe(false);
     // not up against the enemy's base
     expect(canPlaceType('camp', 50, 52, 0)).toBe(false);
+  });
+
+  it('offers the Town Hall only once the side has none (Alex, 2026-11-28)', () => {
+    emptyMap();
+    const hall = G.ents.find((e) => e.team === 0 && e.type === 'yard');
+    if (!hall) throw new Error('no Town Hall');
+    expect(available(0, 'structure')).not.toContain('yard');
+    // lost: with a Worker left, the Town Hall is all it can lay out, and it can go anywhere away from the enemy
+    hall.dead = true;
+    G.ents = G.ents.filter((e) => !e.dead);
+    addUnit('worker', 0, 10 * TS, 10 * TS);
+    rebuildBlk();
+    expect(available(0, 'structure')).toEqual(['yard']);
+    expect(canPlaceType('yard', 30, 20, 0)).toBe(true);
+    // a new one going up: not on offer again
+    addBuilding('yard', 0, 30, 20, true);
+    expect(available(0, 'structure')).toEqual([]);
+  });
+
+  it('a computer that lost its Town Hall puts one back up', () => {
+    emptyMap();
+    const hall = G.ents.find((e) => e.team === 1 && e.type === 'yard');
+    if (!hall) throw new Error('no Town Hall');
+    addBuilding('barracks', 1, 50, 56, false);
+    hall.dead = true;
+    G.ents = G.ents.filter((e) => !e.dead);
+    addUnit('worker', 1, 54 * TS, 54 * TS);
+    rebuildBlk();
+    G.credits[1] = 5000;
+    G.wood[1] = 1000;
+    ais[1].on = true;
+    for (let i = 0; i < 20 / STEP; i++) update(STEP);
+    expect(G.ents.some((e) => !e.dead && e.team === 1 && e.type === 'yard')).toBe(true);
   });
 
   it('Workers mining a far field unload at the Resource Drop beside it, not back at the Town Hall', () => {

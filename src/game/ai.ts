@@ -23,7 +23,7 @@ import { CHOPPERS_PER_MILL } from '../data/economy.ts';
 import { orderFix, orderHarvest, orderMove, setStance, orderHaul, setOrder } from './order.ts';
 import { deposits, holderOf } from './aether.ts';
 import { wildBeasts } from './creatures.ts';
-import { canAttack } from './combat.ts';
+import { canAttack, hitBy } from './combat.ts';
 import { canRefit, refitPrice, toggleRefit } from './refit.ts';
 import { CAPTURE_REACH } from '../data/creatures.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY } from '../data/aether.ts';
@@ -166,6 +166,8 @@ function foeOf(team: number): number {
 
 function nextStructure(team: number, walling: boolean): BldType | null {
   const p = power(team), can = available(team, 'structure');
+  // the Town Hall is only on offer once it has fallen: putting it back up comes before anything else
+  if (can.includes('yard')) return 'yard';
   // count what the sites going up will make and use once they're done
   for (const e of sitesOf(team)) { const w = BUILDING[e.type as BldType].power; if (w > 0) p.made += w; else p.used -= w; }
   if (p.used + 20 > p.made && can.includes('power')) return 'power';
@@ -396,10 +398,12 @@ let sealBase: { t: number; yard: Ent | null; n: number } = { t: -1, yard: null, 
 
 export function findSite(team: number, type: BldType): Tile | null {
   const s = BUILDING[type].size, own = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'bld');
-  const yard = own.find((e) => e.type === 'yard') ?? own[0];
+  // a lost Town Hall goes back up by what's left of the base (or by a Worker, with nothing left)
+  const rebuild = type === 'yard' && !own.some((e) => e.type === 'yard');
+  const yard = own.find((e) => e.type === 'yard') ?? own[0] ?? (rebuild ? G.ents.find((e) => !e.dead && e.team === team && e.type === 'worker') : undefined);
   if (!yard) return null;
   if (type === 'derrick') return wellSite(team, s, yard);
-  if (isExpansion(type)) {
+  if (isExpansion(type) && !rebuild) {
     const look = scouted[team];
     const at = (look?.drop && type !== 'camp' ? null : look?.site) ?? expandSite(team, BUILDING.yard.size, yard);
     if (look?.drop && type === 'camp') dropT[team] = G.gameT;
@@ -415,7 +419,7 @@ export function findSite(team: number, type: BldType): Tile | null {
     const a = def && foe ? Math.atan2(foe.y - yard.y, foe.x - yard.x) + (Math.random() - 0.5) * 1.8 : Math.random() * Math.PI * 2;
     const rad = (def ? 4 : 2.5) + Math.random() * (4 + k / 25);
     const tx = Math.round(yard.x / TS + Math.cos(a) * rad - s / 2), ty = Math.round(yard.y / TS + Math.sin(a) * rad - s / 2);
-    if (!canPlace(tx, ty, s, team, true) || sealsIn(team, yard, footprint(tx, ty, s))) continue;
+    if (!canPlace(tx, ty, s, team, true, false, rebuild ? 'far' : 'base') || (yard.kind === 'bld' && sealsIn(team, yard, footprint(tx, ty, s)))) continue;
     if (type !== 'mill') return [tx, ty];
     const n = treesNear(tx, ty, s);
     if (n > bestTrees) { bestTrees = n; best = [tx, ty]; }
@@ -469,8 +473,8 @@ const SAFE_GAP = EXPAND_GAP + 4;
 const HOME_REACH = 22;
 
 /**
- * A new drop-off by far ore once the fields by the current ones run low: a Resource Drop, or a second
- * Town Hall once well off in a later age. One at a time.
+ * A new drop-off by far ore once the fields by the current ones run low: a Resource Drop (one Town
+ * Hall a side since 2026-11-28). One at a time.
  */
 function expansion(team: number, can: readonly string[]): BldType | null {
   if (!can.includes('camp') || countOf(team, 'barracks') < 1) return null;
@@ -490,8 +494,7 @@ function expansion(team: number, can: readonly string[]): BldType | null {
   const look = scouted[team];
   if (!look || G.gameT - look.t > EXPAND_LOOK) scouted[team] = { t: G.gameT, site: expandSite(team, BUILDING.yard.size, yard) };
   if (!scouted[team]?.site) return null;
-  const hall = can.includes('yard') && countOf(team, 'yard') < 2 && G.era[team] >= 1 && G.credits[team] > costOf('yard') + 2500;
-  return hall ? 'yard' : G.credits[team] > costOf('camp') + 400 ? 'camp' : null;
+  return G.credits[team] > costOf('camp') + 400 ? 'camp' : null;
 }
 
 /** Tiles of walking from a Worker's job (ore, tree or Oil Derrick) back to the nearest drop-off that count as far. */
@@ -1346,18 +1349,30 @@ const CAMP_CALM = 30;
 
 /**
  * A mission's scattered enemy camps (G.camps, no AI running them) come to each other's help: an idle
- * enemy trooper within G.camps tiles of the player's troops marches on the nearest of them.
+ * enemy trooper within G.camps tiles of the player's troops marches on the nearest of them, and one
+ * that hears a fight (a camp friend hit within G.camps tiles) runs over to it. A trooper hit by
+ * something it can't strike back at (a ground creature under a Griffin or a Dragon) doesn't just
+ * stand there and take it: it goes for the nearest of the player's troops it can hurt, from twice as far.
  */
 export function campAlarm(): void {
-  if (!G.camps || G.gameT < CAMP_CALM) return;
+  if (!G.camps) return;
   const ours = G.ents.filter((e) => !e.dead && e.kind === 'unit' && allied(e.team, 0) && !escort(e));
   if (!ours.length) return;
-  const R = G.camps * TS;
-  for (const u of G.ents) {
-    if (u.dead || u.kind !== 'unit' || u.order || allied(u.team, 0) || !unitDef(u).weapon || isHarvester(u) || u.wild) continue;
-    let near: Ent | null = null, nd = R;
+  const R = G.camps * TS, calm = G.gameT < CAMP_CALM;
+  const camp = G.ents.filter((u) => !u.dead && u.kind === 'unit' && !allied(u.team, 0) && u.team >= 0 && !!unitDef(u).weapon && !isHarvester(u) && !u.wild && !escort(u));
+  const fighting = camp.filter((u) => hitBy(u));
+  for (const u of camp) {
+    if (u.order) continue;
+    const by = hitBy(u), helpless = !!by && !canAttack(u, by);
+    if (calm && !by) continue;
+    let near: Ent | null = null, nd = helpless ? 2 * R : R;
     for (const p of ours) { const d = Math.hypot(p.x - u.x, p.y - u.y); if (d < nd && canAttack(u, p)) { nd = d; near = p; } }
-    if (near) advance(u, tileOf(near.x), tileOf(near.y));
+    if (near) { advance(u, tileOf(near.x), tileOf(near.y)); continue; }
+    if (calm || by) continue;
+    // a friend nearby is in a fight: go and help
+    let pal: Ent | null = null, pd = R;
+    for (const f of fighting) { const d = Math.hypot(f.x - u.x, f.y - u.y); if (f !== u && d < pd) { pd = d; pal = f; } }
+    if (pal) advance(u, tileOf(pal.x), tileOf(pal.y));
   }
 }
 
