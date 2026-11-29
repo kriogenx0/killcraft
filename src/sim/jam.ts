@@ -3,13 +3,13 @@
 // and reports how many are still trying to get somewhere long after they should have arrived.
 // Used by jam.test.ts and by `node src/sim/jam.ts [scenario]`.
 import { G, isAir, unitDef, type Ent } from '../game/state.ts';
-import { GRASS, MW, ROCK, STEP, TS } from '../game/const.ts';
+import { GRASS, MW, ROCK, STEP, TREE, TS, WATER } from '../game/const.ts';
 import { ais } from '../game/ai.ts';
 import { initWorld, update } from '../game/world.ts';
 import { addBuilding, addUnit } from '../game/entity.ts';
 import { rebuildBlk } from '../game/map.ts';
 import { nearestFree } from '../game/path.ts';
-import { groupMove, orderAttack, orderMove } from '../game/order.ts';
+import { formRank, groupMove, orderAttack, orderMove } from '../game/order.ts';
 import { mulberry32 } from '../util/math.ts';
 import type { UnitType } from '../data/unit.ts';
 
@@ -67,7 +67,7 @@ export function asciiMap(x0: number, y0: number, x1: number, y1: number): string
   return rows.map((r) => r.join('')).join('\n');
 }
 
-export interface JamResult { name: string; units: number; still: number; walking: number; slow: number; done: number; t: number; far: number; idleStuck: number; late: number }
+export interface JamResult { name: string; units: number; still: number; walking: number; slow: number; done: number; t: number; far: number; idleStuck: number; late: number; mixed: number }
 
 /** Run until every unit has finished its order or `limit` seconds pass. */
 function play(name: string, us: Ent[], limit: number, spawn?: ((t: number) => Ent | null) | null, fight = false): JamResult {
@@ -84,13 +84,31 @@ function play(name: string, us: Ent[], limit: number, spawn?: ((t: number) => En
   const fired = new Map<Ent, number>();
   const stall = new Map<Ent, [number, number, number]>(), stalled = new Set<Ent>();
   const last = new Map<Ent, [number, number, number]>();
-  let slow = 0;
+  let slow = 0, pairs = 0, wrong = 0;
   for (let i = 0; i < limit / STEP; i++) {
+    // how often a unit marches more than a tile ahead of someone from a rank that belongs before it
+    if (i % 30 === 0) {
+      const m = all.filter((u) => !u.dead && u.order?.t === 'move' && u.order.fid != null && !u.order.sub && !isAir(u));
+      for (const a of m) for (const b of m) {
+        if (formRank(a) >= formRank(b)) continue;
+        const [gx, gy] = [(a.order as { gx: number }).gx, (a.order as { gy: number }).gy];
+        pairs++;
+        // a should be ahead of b: nearer the goal along its path... use straight distance to goal
+        if (Math.hypot(a.x - (gx + 0.5) * TS, a.y - (gy + 0.5) * TS) > Math.hypot(b.x - (gx + 0.5) * TS, b.y - (gy + 0.5) * TS) + 3 * TS) wrong++;
+      }
+    }
     const s = spawn?.(G.gameT);
     if (s) { all.push(s); note(s); }
     update(STEP);
     const snap = process.env.JAM_SNAP?.split(',').map(Number);
-    if (snap && Math.abs(G.gameT - snap[0]) < STEP / 2) console.log(asciiMap(snap[1], snap[2], snap[3], snap[4]));
+    if (snap && Math.abs(G.gameT - snap[0]) < STEP / 2) {
+      console.log(asciiMap(snap[1], snap[2], snap[3], snap[4]));
+      if (process.env.JAM_ORDER) console.log(all.filter((u) => !u.dead && u.order).sort((a, b) => b.x - a.x).map((u) => `${u.type[0]}${formRank(u)}@${(u.x / TS).toFixed(0)},${(u.y / TS).toFixed(0)}${u.moving ? '' : '.'}${u.path && u.path.length > 1 ? 'P' : ''}`).join(' '));
+    }
+    if (process.env.JAM_BOX && i % 600 === 0) {
+      const m = all.filter((u) => !u.dead && u.order);
+      if (m.length) console.log(`  t=${G.gameT.toFixed(0)} ${m.length} busy, x ${Math.min(...m.map((u) => u.x / TS)).toFixed(0)}..${Math.max(...m.map((u) => u.x / TS)).toFixed(0)} y ${Math.min(...m.map((u) => u.y / TS)).toFixed(0)}..${Math.max(...m.map((u) => u.y / TS)).toFixed(0)} moving ${m.filter((u) => u.moving).length}`);
+    }
     const tr = Number(process.env.JAM_TRACE ?? 0);
     if (tr && i % 15 === 0) {
       const u = G.byId.get(tr);
@@ -130,7 +148,27 @@ function play(name: string, us: Ent[], limit: number, spawn?: ((t: number) => En
   let lost = 0;
   for (const u of live) lost += Math.max(0, (arrived.get(u) ?? G.gameT) - (ideal.get(u) ?? G.gameT));
   const late = Math.round((lost / Math.max(1, live.length)) * 10) / 10;
-  return { name, units: live.length, far, late, idleStuck: stalled.size, still: busy.filter((u) => !u.moving).length, walking: busy.filter((u) => u.moving).length, slow, done, t: Math.round(G.gameT) };
+  return { name, units: live.length, far, late, mixed: Math.round((wrong / Math.max(1, pairs)) * 1000) / 10, idleStuck: stalled.size, still: busy.filter((u) => !u.moving).length, walking: busy.filter((u) => u.moving).length, slow, done, t: Math.round(G.gameT) };
+}
+
+/** 50 troops told to hold fire march from one corner base to the other on a real map, through its chokes. */
+function march(seed: number, form: boolean): JamResult {
+  G.demo = true; G.headless = true; G.viewer = -1; G.human = [];
+  initWorld(seed, 2);
+  for (const a of ais) a.on = false;
+  const home = G.ents.find((e) => e.team === 0 && e.type === 'yard') as Ent, foe = G.ents.find((e) => e.team === 1 && e.type === 'yard') as Ent;
+  const us: Ent[] = [];
+  for (let r = 3; us.length < 50 && r < 12; r++)
+    for (let y = home.ty - r; y <= home.ty + 2 + r && us.length < 50; y++)
+      for (let x = home.tx - r; x <= home.tx + 2 + r && us.length < 50; x++) {
+        if (Math.max(Math.abs(x - home.tx - 1), Math.abs(y - home.ty - 1)) !== r || x < 0 || y < 0 || x >= MW || y >= MW || G.blk[y * MW + x]) continue;
+        const u = addUnit(MIX[us.length % MIX.length], 0, (x + 0.5) * TS, (y + 0.5) * TS);
+        u.stance = 'passive';
+        us.push(u);
+      }
+  const t = nearestFree(foe.tx + 1 + Math.sign(home.tx - foe.tx) * 6, foe.ty + 1 + Math.sign(home.ty - foe.ty) * 6) as [number, number];
+  groupMove(us, t[0], t[1], false, form);
+  return play(form ? 'formmarch' : 'march', us, 150);
 }
 
 export const SCENARIOS: Record<string, (seed: number) => JamResult> = {
@@ -146,6 +184,39 @@ export const SCENARIOS: Record<string, (seed: number) => JamResult> = {
   formchoke: () => { openField(); ridge(30, 31, 2); const us = block(48, 18, 32); groupMove(us, 44, 32, false, true); return play('formchoke', us, 120); },
   /** 16 in formation through a three-tile gap */
   formgap: () => { openField(); ridge(30, 30, 3); const us = block(16, 18, 32); groupMove(us, 44, 31, false, true); return play('formgap', us, 90); },
+  /** 48 in formation over a long bridge two tiles wide, water either side */
+  formbridge: () => {
+    openField();
+    for (let y = 0; y < 96; y++) for (let x = 26; x < 40; x++) if (y < 31 || y > 32) G.terr[y * MW + x] = WATER;
+    rebuildBlk();
+    const us = block(48, 16, 32); groupMove(us, 50, 32, false, !process.env.JAM_NOFORM); return play('formbridge', us, 150);
+  },
+  /** 36 in formation down a winding canyon three tiles wide */
+  formcanyon: () => {
+    openField();
+    for (let y = 10; y < 60; y++) for (let x = 22; x < 50; x++) G.terr[y * MW + x] = ROCK;
+    const cut = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G.terr[y * MW + x] = GRASS; };
+    cut(22, 30, 32, 32); cut(30, 18, 32, 32); cut(30, 18, 42, 20); cut(40, 18, 42, 44); cut(40, 42, 49, 44);
+    rebuildBlk();
+    const us = block(36, 14, 31); groupMove(us, 56, 43, false, !process.env.JAM_NOFORM); return play('formcanyon', us, 150);
+  },
+  /** 40 in formation through a forest with narrow gaps between the trees */
+  formforest: () => {
+    openField();
+    for (let y = 16; y < 48; y++) for (let x = 24; x < 38; x++) if (Math.random() < 0.45) G.terr[y * MW + x] = TREE;
+    for (let x = 24; x < 38; x++) G.terr[32 * MW + x] = GRASS; // one winding-free trail
+    rebuildBlk();
+    const us = block(40, 14, 32); groupMove(us, 48, 32, false, !process.env.JAM_NOFORM); return play('formforest', us, 150);
+  },
+  /** 30 in formation through a one-tile slit in a wall */
+  formslit: () => { openField(); ridge(30, 32, 1); const us = block(30, 18, 32); groupMove(us, 44, 32, false, !process.env.JAM_NOFORM); return play('formslit', us, 150); },
+  /** 40 in formation through the lanes of a town: buildings in rows, one-tile lanes between them */
+  formtown: () => {
+    openField();
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) addBuilding('power', 1, 26 + r * 3, 20 + c * 4, false);
+    rebuildBlk();
+    const us = block(40, 14, 32); groupMove(us, 50, 32, false, !process.env.JAM_NOFORM); return play('formtown', us, 150);
+  },
   /** every new unit is ordered to the same rally tile, one every half second */
   rally: () => {
     openField();
@@ -208,24 +279,9 @@ export const SCENARIOS: Record<string, (seed: number) => JamResult> = {
     return r;
   },
   /** 50 troops told to hold fire march from one corner base to the other on a real map, through its chokes */
-  march: (seed) => {
-    G.demo = true; G.headless = true; G.viewer = -1; G.human = [];
-    initWorld(seed, 2);
-    for (const a of ais) a.on = false;
-    const home = G.ents.find((e) => e.team === 0 && e.type === 'yard') as Ent, foe = G.ents.find((e) => e.team === 1 && e.type === 'yard') as Ent;
-    const us: Ent[] = [];
-    for (let r = 3; us.length < 50 && r < 12; r++)
-      for (let y = home.ty - r; y <= home.ty + 2 + r && us.length < 50; y++)
-        for (let x = home.tx - r; x <= home.tx + 2 + r && us.length < 50; x++) {
-          if (Math.max(Math.abs(x - home.tx - 1), Math.abs(y - home.ty - 1)) !== r || x < 0 || y < 0 || x >= MW || y >= MW || G.blk[y * MW + x]) continue;
-          const u = addUnit(MIX[us.length % MIX.length], 0, (x + 0.5) * TS, (y + 0.5) * TS);
-          u.stance = 'passive';
-          us.push(u);
-        }
-    const t = nearestFree(foe.tx + 1 + Math.sign(home.tx - foe.tx) * 6, foe.ty + 1 + Math.sign(home.ty - foe.ty) * 6) as [number, number];
-    groupMove(us, t[0], t[1]);
-    return play('march', us, 150);
-  },
+  march: (seed) => march(seed, false),
+  /** the same march in formation */
+  formmarch: (seed) => march(seed, true),
   /** two armies of the same side crossing head on */
   cross: () => {
     openField();
@@ -249,13 +305,14 @@ export function runAll(seed = 7, only?: string): JamResult[] {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const only = process.argv[2], seeds = (process.env.JAM_SEEDS ?? '3').split(',').map(Number);
-  const sum = new Map<string, { n: number; late: number; slow: number; t: number; busy: number }>();
+  const sum = new Map<string, { n: number; late: number; slow: number; t: number; busy: number; mixed: number }>();
   for (const seed of seeds)
     for (const r of runAll(seed, only)) {
       if (seeds.length === 1) console.log(`${r.name.padEnd(10)} ${r.units} units: ${r.done} done, ${r.still} standing with an order, ${r.walking} still walking, ${r.slow} six-second stalls, ${r.far} stopped far off, ${r.idleStuck} stalled 8s, ${r.late}s lost each, after ${r.t}s`);
-      const a = sum.get(r.name) ?? { n: 0, late: 0, slow: 0, t: 0, busy: 0 };
+      const a = sum.get(r.name) ?? { n: 0, late: 0, slow: 0, t: 0, busy: 0, mixed: 0 };
+      a.mixed += r.mixed;
       a.n++; a.late += r.late; a.slow += r.slow; a.t += r.t; a.busy += r.still + r.walking;
       sum.set(r.name, a);
     }
-  if (seeds.length > 1) for (const [k, a] of sum) console.log(`${k.padEnd(10)} lost ${(a.late / a.n).toFixed(1)}s each, ${(a.slow / a.n).toFixed(1)} stalls, ${(a.busy / a.n).toFixed(1)} unfinished, ${(a.t / a.n).toFixed(0)}s`);
+  if (seeds.length > 1) for (const [k, a] of sum) console.log(`${k.padEnd(10)} lost ${(a.late / a.n).toFixed(1)}s each, ${(a.slow / a.n).toFixed(1)} stalls, ${(a.busy / a.n).toFixed(1)} unfinished, ${(a.t / a.n).toFixed(0)}s, ${(a.mixed / a.n).toFixed(1)}% out of rank order`);
 }
