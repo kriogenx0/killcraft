@@ -1,4 +1,4 @@
-// The train menu: every unit that costs Aether sits together at the end of its building's list.
+// The train menu: every unit that costs Aether sits together at the end of its building's list (the Aether section).
 import { expect, it } from 'vitest';
 import { G } from './state.ts';
 import { initWorld } from './world.ts';

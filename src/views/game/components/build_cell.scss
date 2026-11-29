@@ -228,3 +228,85 @@
     filter: grayscale(0.5) brightness(0.75);
   }
 }
+
+// The Units tab's sections: a heading across the grid, then its units. Tapping the heading folds
+// the section away (the count and a dot for anything training stay on the heading).
+.build-section {
+  display: contents;
+
+  &--folded .build-cell {
+    display: none;
+  }
+}
+
+.build-section-head {
+  position: relative;
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 6px;
+  align-items: center;
+  min-height: 20px;
+  padding: 2px 2px 0;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--color-rim-hover);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  background: none;
+  border: 0;
+
+  // the rule out to the right edge, and a chevron that turns when folded
+  &::after {
+    flex: 1;
+    height: 1px;
+    content: '';
+    background: var(--color-rim);
+    opacity: 0.6;
+    order: 3;
+  }
+
+  &::before {
+    font-size: 9px;
+    content: '▾';
+    transition: transform 0.15s;
+  }
+
+  .build-section--folded > &::before {
+    transform: rotate(-90deg);
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-gold);
+  }
+
+  .build-section-count {
+    display: none;
+    font-weight: normal;
+    opacity: 0.8;
+    order: 2;
+  }
+
+  .build-section--folded > & .build-section-count {
+    display: inline;
+  }
+
+  .build-section-busy {
+    order: 4;
+    width: 7px;
+    height: 7px;
+    background: var(--color-gold);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #000;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+}
+
+.build-section-name {
+  order: 1;
+}
