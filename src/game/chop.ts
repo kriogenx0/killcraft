@@ -86,7 +86,7 @@ export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: En
   // a gatherer on Evade passes over trees with an enemy at them (a creature by its lair, say): it'd
   // only walk up, run off and come back to the same tree over and over
   const foes = evades(u) ? G.ents.filter((e) => e.kind === 'unit' && !e.dead && e.team !== u.team && Math.hypot(e.x - (cx + 0.5) * TS, e.y - (cy + 0.5) * TS) < (r + EVADE_NEAR + 3) * TS) : [];
-  const risky = (x: number, y: number) => foes.some((e) => Math.hypot(e.x - (x + 0.5) * TS, e.y - (y + 0.5) * TS) < (EVADE_NEAR + 3) * TS) && !!threatNear(u, EVADE_NEAR, (x + 0.5) * TS, (y + 0.5) * TS);
+  const risky = (x: number, y: number) => foes.some((e) => Math.hypot(e.x - (x + 0.5) * TS, e.y - (y + 0.5) * TS) < (EVADE_NEAR + 3) * TS) && !!threatNear(u, EVADE_NEAR, (x + 0.5) * TS, (y + 0.5) * TS, true);
   for (let y = Math.max(0, cy - r); y <= Math.min(MH - 1, cy + r); y++)
     for (let x = Math.max(0, cx - r); x <= Math.min(MW - 1, cx + r); x++) {
       const i = y * MW + x;
