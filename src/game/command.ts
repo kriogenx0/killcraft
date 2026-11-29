@@ -5,7 +5,7 @@ import { MW, MH, TREE, TS } from './const.ts';
 import { UNIT_TYPES } from '../data/unit.ts';
 import { BLD_TYPES, type BldType } from '../data/building.ts';
 import { TECH_TYPES } from '../data/era.ts';
-import { canBeEscorted, groupMove, orderAttack, orderEscort, orderChop, orderFix, orderHarvest, orderHaul, orderReturn, orderStop, setReact, setStance } from './order.ts';
+import { canBeEscorted, groupMove, orderAttack, orderEscort, orderChop, orderFix, orderHarvest, orderHaul, orderReturn, orderStop, setOrder, setReact, setStance } from './order.ts';
 import { cancel, enqueue, startSite, toggleHold, type Buildable } from './production.ts';
 import { scrap, toggleRepair } from './building.ts';
 import { toggleRefit } from './refit.ts';
@@ -132,7 +132,7 @@ export function applyCommand(team: number, cmd: Command): void {
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether' && ownUnits(team, cmd.ids).some((u) => u.aeRun))
     say(team, 'Carrying Aether home first. Turn off Return Aether to send them now');
   // a Medic ordered along with other units looks after them (game/ward.ts)
-  if ('ids' in cmd && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && cmd.c !== 'tend') setWards(ownUnits(team, cmd.ids));
+  if ('ids' in cmd && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && cmd.c !== 'tend') setWards(ownUnits(team, cmd.ids), cmd.c === 'attack' ? cmd.target : undefined);
   switch (cmd.c) {
     case 'aether':
       for (const u of ownUnits(team, cmd.ids)) u.aeKeep = cmd.on ? undefined : true;
@@ -184,9 +184,13 @@ export function applyCommand(team: number, cmd: Command): void {
       break;
     }
     case 'attack': {
-      // armed units go for that enemy and stay on it; Workers and Medics carry on with their jobs
+      // armed units go for that enemy and stay on it; Workers carry on with their jobs. Medics sent
+      // with them stop where they're going and hang back behind the group (game/ward.ts backSpot)
       const t = valid(cmd.target);
-      if (t && targetable(team, t)) for (const u of ownUnits(team, cmd.ids)) if (unitDef(u).weapon && !isHarvester(u)) orderAttack(u, t);
+      if (t && targetable(team, t)) for (const u of ownUnits(team, cmd.ids)) {
+        if (unitDef(u).weapon && !isHarvester(u)) orderAttack(u, t);
+        else if (u.type === 'medic' && u.shy != null && u.order?.t !== 'heal') { setOrder(u, null); u.scan = 0; }
+      }
       break;
     }
     case 'escort': {

@@ -139,6 +139,36 @@ describe('creatures of myth', () => {
     expect(Math.hypot(b.x - MID.x, b.y - MID.y)).toBeLessThan(7 * TS);
   });
 
+  it('wakes the moment it is hit and goes after a shooter far beyond its guard', () => {
+    const b = beast();
+    const s = addUnit('crossbowman', 0, b.x + 9 * TS, b.y);
+    s.stance = 'passive';
+    dealDamage(b, 5, s);
+    run(0.1);
+    expect(b.order?.t).toBe('attack');
+    run(8);
+    expect(s.hp).toBeLessThan(s.maxhp);
+    // it gives up once the shooter leaves and the anger wears off, and goes home
+    s.dead = true; G.byId.delete(s.id); G.ents = G.ents.filter((e) => !e.dead);
+    run(20);
+    expect(Math.hypot(b.x - MID.x, b.y - MID.y)).toBeLessThan(2 * TS);
+  });
+
+  it("goes for the side of a flyer it can't reach, and wakes the creatures near it", () => {
+    const b = beast('minotaur'), mate = beast('cyclops');
+    mate.x += 5 * TS;
+    const harpy = addUnit('harpy', 0, b.x, b.y - 2 * TS);
+    harpy.stance = 'passive';
+    const s = addUnit('swordsman', 0, b.x - 8 * TS, b.y);
+    s.stance = 'passive';
+    dealDamage(b, 5, harpy);
+    run(0.1);
+    expect(b.order?.t === 'attack' && b.order.tgt).toBe(s.id);
+    expect(mate.order?.t).toBe('attack');
+    run(8);
+    expect(s.hp).toBeLessThan(s.maxhp);
+  });
+
   it('can be beaten down and captured by an army that walks up to it', () => {
     const b = beast('centaur');
     for (let i = 0; i < 6; i++) addUnit('knight', 0, MID.x - 7 * TS, MID.y + (i - 3) * 14).face = 0;

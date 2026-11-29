@@ -7,13 +7,14 @@ import { isWall } from '../data/building.ts';
 import { G, allied, altOf, haulOf, hooks, loadOf, oreLoadOf, isAir, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type AttackOrder, type HarvestOrder, type HealOrder, type MoveOrder, type EscortOrder, type Tile } from './state.ts';
 import { noteGathered } from './stats.ts';
 import { MH, MW, NEAR, TS } from './const.ts';
+import { clamp } from '../util/math.ts';
 import { HARVEST_RATE, ORE_WORTH, UNLOAD_RATE } from '../data/ore.ts';
 import { DIRS, adjTile, edgeDist, los, nearestFree, pathFor, pathTo } from './path.ts';
 import { approach, canStep, cruise, followPath, holdingFormation, narrow, turnToward } from './move.ts';
 import { canBreach, enemyWallAt, wallInWay } from './breach.ts';
 import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, isFoe, lookRange, nearestThreat } from './combat.ts';
 import { groupMove, orderFlee, orderMove, setOrder, arrive } from './order.ts';
-import { inWard, wardOf } from './ward.ts';
+import { backSpot, inWard, wardOf } from './ward.ts';
 import { cloakedFrom, shardFor, wantsHome } from './aether.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY, AETHER_DRY, AETHER_REACH, AETHER_RETURN_RETRY, SHARD_PULL } from '../data/aether.ts';
 import { nearestOre, takeOre, walkDist } from './ore.ts';
@@ -543,8 +544,20 @@ function hurtWard(u: Ent): Ent | null {
   return best;
 }
 
-/** An idle Medic keeps up with its ward: walks to the nearest of them when they've all moved off. */
+/** A Medic this far (px) from where it should hang back behind its group walks there. */
+const BACK_NEAR = 1.5 * TS;
+
+/**
+ * An idle Medic keeps up with its ward: walks to the nearest of them when they've all moved off.
+ * Sent at an enemy with them, it hangs back behind them instead, clear of the target.
+ */
 function keepUp(u: Ent): boolean {
+  const b = backSpot(u);
+  if (b) {
+    if (Math.hypot(b.x - u.x, b.y - u.y) <= BACK_NEAR) return false;
+    orderMove(u, clamp(tileOf(b.x), 0, MW - 1), clamp(tileOf(b.y), 0, MH - 1));
+    return true;
+  }
   let near: Ent | null = null, nd = Infinity;
   for (const e of wardOf(u)) {
     if (isAir(e)) continue;
