@@ -458,6 +458,7 @@ $sidebar-width: 248px;
     display: none;
     gap: $space-1;
     max-width: calc(100% - 2 * #{$gutter});
+    -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
   }
@@ -480,6 +481,7 @@ $sidebar-width: 248px;
     font-weight: bold;
     color: var(--color-button-text);
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     background: linear-gradient(var(--color-button-top), var(--color-button-bottom));
     border: 2px solid var(--color-rim);
@@ -1487,9 +1489,17 @@ $sidebar-width: 248px;
   }
 }
 
-// phones: no control-group buttons (Alex, 2026-11-26)
-@media (max-width: 760px) {
+// phones: no control-group buttons (Alex, 2026-11-26). Tablets keep them, iPad mini upright (744px)
+// included: hold a button to save the selection, tap to recall it (Alex, 2026-11-29)
+@media (max-width: 600px) {
   :root .view-game .group-bar {
+    display: none;
+  }
+}
+
+// phones on their side
+@media (max-height: 500px) {
+  :root.touch-ui .view-game .group-bar {
     display: none;
   }
 }
