@@ -822,6 +822,8 @@ function act(u: Ent, dt: number): void {
   const jet = isJet(u), still = !o && !jet && reactOf(u) === 'hold' && !!d.weapon && !isHarvester(u) && (u.stance === 'skirmish' || u.stance === 'engage');
   if (u.stance !== 'skirmish' && !still && o?.t !== 'escort') u.shot = null;
   if (!o) {
+    // just come in with a formation: turn to face the way the block moved
+    if (u.faceTo != null) { u.face = turnToward(u.face, u.faceTo, d.turn * dt); if (u.face === u.faceTo || u.moving) u.faceTo = undefined; }
     if (still) { fireOnTheMove(u, dt); return; }
     // a skirmisher shoots what's in range from where it stands; with nothing in range it goes after
     // enemies it can see and fights back like any other, so idle troops aren't picked off from afar

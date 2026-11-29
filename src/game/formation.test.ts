@@ -81,7 +81,7 @@ describe('formation', () => {
     const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
     // jumbled: riflemen on the west side, catapults in the middle, footmen on the east
     const rifles = col('rifleman', 12.5), cats = col('catapult', 15.5), swords = col('swordsman', 18.5);
-    expect([col('guardian', 30.5)[0], col('knight', 33.5)[0], col('tank', 36.5)[0], col('stormcaller', 39.5)[0], col('artillery', 42.5)[0], col('archmage', 45.5)[0]].map(formRank)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect([col('guardian', 30.5)[0], col('knight', 33.5)[0], col('tank', 36.5)[0], col('stormcaller', 39.5)[0], col('artillery', 42.5)[0], col('archmage', 45.5)[0]].map(formRank)).toEqual([0, 0, 2, 2, 3, 3]);
     const all = [...rifles, ...cats, ...swords];
     G.ents.filter((e) => e.kind === 'unit' && !all.includes(e) && e.type !== 'harvester').forEach((e) => { e.dead = true; });
     const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);
@@ -96,23 +96,36 @@ describe('formation', () => {
     inOrder(swords, rifles, cats, false);
   });
 
-  it('puts the front line in front, then ranged troops, and medics at the back', () => {
+  it('puts the front line in front, Medics right behind it to heal, then ranged troops', () => {
     openField();
     // a jumbled block heading east: medics and rocket troops up front, swordsmen at the back
     const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
     const swords = col('swordsman', 12.5), rifles = col('rifleman', 15.5), rockets = col('rocket', 18.5), medics = col('medic', 21.5);
-    expect([swords[0], rifles[0], rockets[0], medics[0]].map(formRank)).toEqual([0, 1, 1, 3]);
+    expect([swords[0], medics[0], rifles[0], rockets[0]].map(formRank)).toEqual([0, 1, 2, 2]);
     const all = [...medics, ...rockets, ...rifles, ...swords];
     const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);
     const front = (us: Ent[]) => Math.max(...us.map(gx)), back = (us: Ent[]) => Math.min(...us.map(gx));
     groupMove(all, 45, 31, false, true);
-    expect(back(swords)).toBeGreaterThan(front(rifles));
-    expect(back([...rifles, ...rockets])).toBeGreaterThan(front(medics));
-    // heading west they're already in order: the medics stay at the back (east side)
-    for (const [i, u] of all.entries()) { u.x = (21.5 - Math.floor(i / 3) * 3) * TS; }
-    groupMove(all, 2, 31, false, true);
+    expect(back(swords)).toBeGreaterThan(front(medics));
     expect(back(medics)).toBeGreaterThan(front([...rifles, ...rockets]));
-    expect(back([...rifles, ...rockets])).toBeGreaterThan(front(swords));
+    expect(back(swords) - front(medics)).toBeLessThanOrEqual(2); // close enough to heal the front line
+    // heading west: the same, facing the other way
+    groupMove(all, 2, 31, false, true);
+    expect(back(swords)).toBeLessThan(front(medics));
+    expect(back(medics)).toBeLessThan(front([...rifles, ...rockets]));
+  });
+
+  it('faces the way it moved, on the way and once there', () => {
+    openField();
+    const us = ['swordsman', 'swordsman', 'medic', 'rifleman', 'rifleman', 'catapult'].map((t, i) => addUnit(t as Parameters<typeof addUnit>[0], 0, (40.5 + (i % 3)) * TS, (29.5 + Math.floor(i / 3)) * TS));
+    for (const u of us) u.face = 0; // facing east, about to head west
+    groupMove(us, 12, 30, false, true);
+    const west = (u: Ent) => Math.cos(u.face - Math.PI) > 0.9;
+    run(6);
+    expect(us.every(west)).toBe(true);
+    run(30);
+    expect(us.every((u) => !u.order)).toBe(true);
+    expect(us.every(west)).toBe(true);
   });
 
   it('a unit left behind speeds up to join the pack, then keeps its pace', () => {

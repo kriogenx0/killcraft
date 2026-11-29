@@ -11,6 +11,7 @@ const FLEE_DIST = 6;
 
 export function setOrder(u: Ent, o: Order | null): void {
   u.order = o;
+  u.faceTo = undefined;
   u.breach = null;
   u.path = null;
   u.goal = null;
@@ -155,9 +156,11 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   }
   const cx = us.reduce((s, u) => s + u.x, 0) / n, cy = us.reduce((s, u) => s + u.y, 0) / n;
   if (form) {
-    const slots = formationSlots(us, gx, gy, cx, cy, tiles);
+    const slots = formationSlots(us, gx, gy, cx, cy, tiles), heading = formHeading(gx, gy, cx, cy);
     slots.forEach((t, i) => send(us[i], t));
-    if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace);
+    if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace, heading);
+    // once there, the block faces the way it moved (Alex, 2026-11-29)
+    for (const u of us) if (u.order?.t === 'move') u.faceTo = heading;
     return;
   }
   // keep the group's shape: sort units and slots along the axis across the direction of travel
@@ -173,33 +176,39 @@ const MELEE = 2.5, SIEGE = 7;
 /**
  * Where a unit belongs in a formation, front to back, by how far it attacks (Alex, 2026-11-28:
  * "melee attackers in the front, long range in the mid, very long range in the back"):
- * 0 melee (Footmen, Knights, Guardians, Flamethrowers, claws and axes); 1 long range (riflemen,
- * crossbows, rockets, most mages, tanks, jeeps); 2 very long range (Catapults, Artillery Tanks,
- * the Archmage, anti-tank missiles); 3 Medics and anyone unarmed, behind them all.
+ * 0 melee (Footmen, Knights, Guardians, Flamethrowers, claws and axes); 1 Medics, right behind the
+ * front line so they're close enough to heal it (Alex, 2026-11-29); 2 long range (riflemen,
+ * crossbows, rockets, most mages, tanks, jeeps); 3 very long range (Catapults, Artillery Tanks,
+ * the Archmage, anti-tank missiles); 4 anyone unarmed, behind them all.
  */
 export function formRank(u: Ent): number {
+  if (u.type === 'medic') return 1;
   const w = unitDef(u).weapon;
-  if (u.type === 'medic' || !w) return 3;
+  if (!w) return 4;
   const r = WEAPON[w].range;
-  return r < MELEE ? 0 : r < SIEGE ? 1 : 2;
+  return r < MELEE ? 0 : r < SIEGE ? 2 : 3;
 }
 
 /**
  * Each unit's tile in formation. The group is drawn up afresh in rows across the way it's heading
  * (snapped to the eight compass directions so rows sit on the tile grid): the front line in the
- * front rows, the ranged troops behind, siege behind them and Medics at the back, each rank starting
+ * front rows, Medics right behind it, then the ranged troops, siege at the back, each rank starting
  * a row of its own. Within a row units keep their order from side to side, so nobody crosses over.
  * The middle of the block sits on the goal; a spot that's blocked, water or already taken goes to
  * the nearest free tile around the goal (`free`) instead.
  */
+/** The way a formation faces moving from (cx, cy) px to tile (gx, gy): the nearest of the eight compass directions (radians). */
+export function formHeading(gx: number, gy: number, cx: number, cy: number): number {
+  return Math.round(Math.atan2(gy + 0.5 - cy / TS, gx + 0.5 - cx / TS) / (Math.PI / 4)) * (Math.PI / 4);
+}
+
 function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[]): Tile[] {
-  const n = us.length, a = Math.atan2(gy + 0.5 - cy / TS, gx + 0.5 - cx / TS);
-  const oct = Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+  const n = us.length, oct = formHeading(gx, gy, cx, cy);
   const fx = Math.round(Math.cos(oct)), fy = Math.round(Math.sin(oct)), px = -fy, py = fx; // forward, and to the right
   const width = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
   // rows front to back: each rank in rows of `width`, each row ordered from side to side
   const rows: number[][] = [];
-  for (let rank = 0; rank <= 3; rank++) {
+  for (let rank = 0; rank <= 4; rank++) {
     const ids = us.map((_, i) => i).filter((i) => formRank(us[i]) === rank);
     // fill rows front to back, picking for each row the members furthest forward now
     ids.sort((i, j) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy));

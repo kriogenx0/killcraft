@@ -9,7 +9,7 @@
 // and drop back behind it, so the block files through and spreads out again beyond. A unit far from
 // its place, or with no straight way to it, finds its own path there. Once the centre reaches the
 // goal, everyone walks to their spot in the final block (order.ts formationSlots).
-import { G, blkAt, isAir, tileOf, type Ent } from './state.ts';
+import { G, blkAt, isAir, tileOf, unitDef, type Ent } from './state.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { findPath, los, nearestFree, pathFor } from './path.ts';
 
@@ -36,9 +36,11 @@ const ASTRAY = 3;
 const LAGGING = 0.4;
 /** ...and creeps on at this share of the pace meanwhile, so a block filing through a gap keeps going. */
 const CREEP = 0.5;
+/** The block moves at this share of its slowest member's speed, so even the slowest can catch up its place. */
+const MARCH = 0.9;
 
 /** Start a formation march: the route from the group's middle to (gx, gy), and each unit's place. */
-export function startForm(fid: number, us: Ent[], slots: [number, number][], gx: number, gy: number, pace: number): void {
+export function startForm(fid: number, us: Ent[], slots: [number, number][], gx: number, gy: number, pace: number, heading: number): void {
   const ground = us.filter((u) => !isAir(u));
   if (ground.length < 2) return;
   const cx = ground.reduce((s, u) => s + u.x, 0) / ground.length, cy = ground.reduce((s, u) => s + u.y, 0) / ground.length;
@@ -53,15 +55,15 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   const pts: [number, number][] = [[cx, cy], ...route.map(([x, y]) => [(x + 0.5) * TS, (y + 0.5) * TS] as [number, number])];
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  // places in the block, from the spots at the goal, in the frame of the way the route ends
-  const [fx, fy] = dirAt(pts, pts.length - 1);
+  // places in the block, from the spots at the goal, in the frame they were laid out in (facing `heading`)
+  const fx = Math.cos(heading), fy = Math.sin(heading);
   const at = new Map<number, Place>();
   us.forEach((u, i) => {
     if (isAir(u)) return;
     const ox = slots[i][0] - mx, oy = slots[i][1] - my;
     at.set(u.id, { back: -(ox * fx + oy * fy), lat: ox * -fy + oy * fx });
   });
-  forms.set(fid, { pts, cum, s: 0, t: G.gameT, pace: pace * TS, at });
+  forms.set(fid, { pts, cum, s: 0, t: G.gameT, pace: pace * MARCH * TS, at });
 }
 
 /** The way the route runs at point i (unit vector). */
@@ -137,9 +139,21 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   }
   u.path = [[tileOf(x), tileOf(y)]];
   if (d > 2) steer(x, y, Math.min(step, d));
-  else u.moving = false;
-  void dt;
+  else {
+    // in its place, waiting for the block to move on: face the way the block is going
+    u.moving = false;
+    const c = along(f, f.s - p.back * TS);
+    u.face = turnTo(u.face, Math.atan2(c.dy, c.dx), unitDef(u).turn * dt);
+  }
   return false;
+}
+
+/** Turn heading `a` toward `b` by at most `max` radians. */
+function turnTo(a: number, b: number, max: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d) <= max ? b : a + Math.sign(d) * max;
 }
 
 /** Is this unit marching in a formation block right now (its pace is the block's, not its own)? */
