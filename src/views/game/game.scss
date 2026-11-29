@@ -607,7 +607,7 @@ $sidebar-width: 248px;
     }
   }
 
-  // Details / Behavior, for a unit with settings (hud.ts)
+  // Details / Orders, for your own units (hud.ts)
   .selection-tabs {
     display: flex;
     margin-bottom: $space-2;
@@ -651,21 +651,15 @@ $sidebar-width: 248px;
     }
   }
 
-  // Details is only the description and stats; Orders and Behavior keep the name and show the orders
-  // (Move, Stop, Formation...) or the unit's settings (attack mode, when attacked, gather). Hotkeys work on any tab.
+  // Details is only the description and stats; Orders keeps the name and shows every order and
+  // setting (Move, Stop, Formation, attack mode, when attacked, gather). Hotkeys work on either tab.
   .sidebar-selection--details .selection-commands,
-  .sidebar-selection--orders .selection-commands .command-group,
-  .sidebar-selection--behavior .selection-commands > :not(.command-group),
-  :is(.sidebar-selection--orders, .sidebar-selection--behavior) .selection-details > :not(h3) {
+  .sidebar-selection--orders .selection-details > :not(h3) {
     display: none;
   }
 
-  :is(.sidebar-selection--orders, .sidebar-selection--behavior) .selection-details {
+  .sidebar-selection--orders .selection-details {
     min-height: 0;
-  }
-
-  .selection-tab[hidden] {
-    display: none;
   }
 
   .selection-details {
@@ -683,12 +677,16 @@ $sidebar-width: 248px;
   .selection-commands {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    grid-auto-rows: minmax(58px, auto); // the icon above a two-line label (the attack-mode bar adds a caption)
+    grid-auto-rows: auto; // rows fit their content, so a folded setting is only its caption
     gap: $space-1;
     margin-top: $space-2;
 
     &:empty {
       display: none;
+    }
+
+    > .command-button {
+      min-height: 58px; // the icon above a two-line label
     }
   }
 
@@ -697,10 +695,19 @@ $sidebar-width: 248px;
   @media (min-width: 761px) {
     .selection-commands {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      grid-auto-rows: minmax(50px, auto);
       grid-auto-flow: row dense;
 
-      .command-group:has(> .command-group-bar > :nth-child(2):last-child) {
+      > .command-button {
+        min-height: 50px;
+      }
+
+      // a two-way choice's caption shares half the width ("When attacked")
+      .command-group-caption {
+        font-size: 10px;
+        letter-spacing: 0;
+      }
+
+      .command-group:not(.command-group--folded):has(> .command-group-bar > :nth-child(2):last-child) {
         grid-column: span 2;
       }
 
@@ -1301,12 +1308,15 @@ $sidebar-width: 248px;
     // compact, but tall enough for the icon above a two-line label ("Stop & attack") without overlap
     .selection-commands {
       grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
-      grid-auto-rows: minmax(50px, auto);
       // a 4-way choice (attack mode, gather) takes four columns and single buttons fill in beside it
       grid-auto-flow: row dense;
 
       .command-group {
         grid-column: 1 / -1;
+      }
+
+      > .command-button {
+        min-height: 50px;
       }
 
       .command-group-bar {

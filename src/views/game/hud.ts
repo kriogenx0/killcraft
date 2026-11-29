@@ -61,12 +61,12 @@ let commandMarkup = '';
 let detailMarkup = '';
 let armyMarkup = '';
 /**
- * A selected unit's card has three tabs (Alex, 2026-11-28): Details (description and stats only),
- * Orders (what you tell it to do: Move, Stop, Patrol, Formation...) and Behavior (its own settings:
- * attack mode, when attacked, gather). Behavior shows only when it has settings. Buildings keep one card.
+ * A selected unit's card has two tabs (Alex, 2026-11-29): Details (description and stats only) and
+ * Orders (what you tell it to do and its own settings together: Move, Stop, Formation, attack mode,
+ * when attacked, gather...). Each setting's bar folds under its caption. Buildings keep one card.
  */
-type SelTab = 'details' | 'orders' | 'behavior';
-const SEL_TABS: readonly SelTab[] = ['details', 'orders', 'behavior'];
+type SelTab = 'details' | 'orders';
+const SEL_TABS: readonly SelTab[] = ['details', 'orders'];
 let selTab: SelTab = 'details';
 let selTabs: HTMLElement | null = null;
 
@@ -79,15 +79,24 @@ function syncSelTabs(): void {
   const pane = els.details.parentElement;
   if (!selTabs || !pane) return;
   const has = commands.length > 0 && !!detailMarkup && selectedUnits().length > 0;
-  const settings = commands.some((c) => c.group);
-  // a unit with no settings: its Behavior tab hides, and Orders stands in for it
-  const shown: SelTab = selTab === 'behavior' && !settings ? 'orders' : selTab;
   if (selTabs.hidden === has) selTabs.hidden = !has;
-  for (const t of SEL_TABS) pane.classList.toggle(`sidebar-selection--${t}`, has && shown === t);
-  for (const b of selTabs.querySelectorAll<HTMLElement>('[data-seltab]')) {
-    b.setAttribute('aria-selected', String(b.dataset.seltab === shown));
-    if (b.dataset.seltab === 'behavior' && b.hidden === settings) b.hidden = !settings;
-  }
+  for (const t of SEL_TABS) pane.classList.toggle(`sidebar-selection--${t}`, has && selTab === t);
+  for (const b of selTabs.querySelectorAll<HTMLElement>('[data-seltab]')) b.setAttribute('aria-selected', String(b.dataset.seltab === selTab));
+}
+
+/** Setting bars folded under their caption (Attack mode, When attacked, Gather), kept per device. */
+const FOLD_KEY = 'killcraft.folded.v1';
+const folded: Set<string> = (() => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]');
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch { return new Set<string>(); }
+})();
+
+function toggleFold(g: string): void {
+  if (!folded.delete(g)) folded.add(g);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch { /* private mode: it just isn't remembered */ }
+  refreshCommands(true);
 }
 
 const PAUSE_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="3" height="10"/><rect x="7" y="1" width="3" height="10"/></svg>';
@@ -307,7 +316,7 @@ export function runHotkey(key: string): boolean {
 
 export function refreshCommands(force = false): void {
   commands = commandList();
-  const markup = commandsHtml(commands);
+  const markup = commandsHtml(commands, folded);
   if (markup !== commandMarkup || force) {
     commandMarkup = markup;
     els.commands.innerHTML = markup;
@@ -620,6 +629,9 @@ export function initHud(e: HudEls): void {
   let press: { id: string; x: number; y: number; pid: number } | null = null;
   els.commands.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
+    // a setting's caption folds its bar away, or opens it
+    const fold = (ev.target as HTMLElement).closest<HTMLElement>('[data-fold]');
+    if (fold) { ev.stopPropagation(); press = null; toggleFold(fold.dataset.fold ?? ''); return; }
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
     const c = b && commands[Number(b.dataset.index)];
     press = c && !b.disabled ? { id: c.id, x: ev.clientX, y: ev.clientY, pid: ev.pointerId } : null;
@@ -636,6 +648,8 @@ export function initHud(e: HudEls): void {
   addEventListener('pointercancel', () => { press = null; });
   els.commands.addEventListener('click', (ev) => {
     if (ev.detail !== 0) return; // pointer taps were handled at lift-off
+    const fold = (ev.target as HTMLElement).closest<HTMLElement>('[data-fold]');
+    if (fold) { toggleFold(fold.dataset.fold ?? ''); return; }
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
     const c = b && commands[Number(b.dataset.index)];
     if (c && !b.disabled) runCommand(c.id);
@@ -659,7 +673,7 @@ export function initHud(e: HudEls): void {
   selTabs.setAttribute('role', 'tablist');
   selTabs.setAttribute('aria-label', 'Selected unit');
   selTabs.hidden = true;
-  selTabs.innerHTML = '<button type="button" class="selection-tab" role="tab" data-seltab="details">Details</button><button type="button" class="selection-tab" role="tab" data-seltab="orders">Orders</button><button type="button" class="selection-tab" role="tab" data-seltab="behavior">Behavior</button>';
+  selTabs.innerHTML = '<button type="button" class="selection-tab" role="tab" data-seltab="details">Details</button><button type="button" class="selection-tab" role="tab" data-seltab="orders">Orders</button>';
   els.details.before(selTabs);
   // pointerdown, like the rest of this card (it re-renders); the keyboard clicks
   const pickTab = (ev: Event) => {

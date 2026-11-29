@@ -18,15 +18,26 @@ export function costText(cost: { g: number; w: number }): string {
   return `${cost.g}g${cost.w ? ` ${cost.w}w` : ''}`;
 }
 
-/** The card's buttons; a run of buttons in the same group is joined into one segmented bar. */
-export function commandsHtml(list: Command[]): string {
+/**
+ * The card's buttons; a run of buttons in the same group is joined into one segmented bar under a
+ * caption that folds it (Alex, 2026-11-29). A folded group shows only its caption and the pick that's
+ * on; its hotkeys still work.
+ */
+export function commandsHtml(list: Command[], folded: ReadonlySet<string> = new Set()): string {
   let out = '';
   for (let i = 0; i < list.length; ) {
     const g = list[i].group;
     if (!g) { out += commandButtonHtml(list[i], i); i++; continue; }
-    let seg = '';
-    for (; i < list.length && list[i].group === g; i++) seg += commandButtonHtml(list[i], i, true);
-    out += `<div class="command-group" role="group" aria-label="${g}"><span class="command-group-caption">${g}</span><div class="command-group-bar">${seg}</div></div>`;
+    let seg = '', on = '';
+    for (; i < list.length && list[i].group === g; i++) {
+      seg += commandButtonHtml(list[i], i, true);
+      if (list[i].active) on = list[i].label;
+    }
+    const shut = folded.has(g);
+    const caption = `<button type="button" class="command-group-caption" data-fold="${g}" aria-expanded="${!shut}">` +
+      `<svg class="command-group-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>${g}` +
+      `${shut && on ? `<span class="command-group-pick">${on}</span>` : ''}</button>`;
+    out += `<div class="command-group${shut ? ' command-group--folded' : ''}" role="group" aria-label="${g}">${caption}${shut ? '' : `<div class="command-group-bar">${seg}</div>`}</div>`;
   }
   return out;
 }
