@@ -34,24 +34,35 @@ export interface AiLevel {
   bonus: number;
   /** how fast its Barracks, factories, research and building sites work (1 = full speed) */
   pace: number;
+  /**
+   * Raids between the main waves (Alex, 2026-11-29: "Playing Hard, I expect more base attacks"): a small
+   * party of this many troops goes for the enemy's Workers and outlying buildings every `raidEvery`
+   * seconds from the first attack time on (0 = no raids).
+   */
+  raidEvery: number;
+  raidSize: number;
+  /** after this many seconds without a wave out, the next goes with what it has (at least half the planned wave; 0 = waits for the full wave) */
+  restless: number;
+  /** below this many fighters, troops come before the structure it is saving for (0 = never) */
+  minArmy: number;
 }
 
 export const AI_LEVEL: Record<Difficulty, AiLevel> = {
   easy: {
     name: 'Easy', desc: 'Slow to react and to build, a small economy and at most 8 troops. Leaves you alone for 12 minutes, then attacks in small groups.',
-    think: 3, firstWave: 3, waveStep: 1, firstAttack: 720, workers: 2, maxWorkers: 6, harvesters: 1, sites: 1, queue: 1, armyCap: 8, defendRange: 9, bonus: 1, pace: 0.5,
+    think: 3, firstWave: 3, waveStep: 1, firstAttack: 720, workers: 2, maxWorkers: 6, harvesters: 1, sites: 1, queue: 1, armyCap: 8, defendRange: 9, bonus: 1, pace: 0.5, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
   },
   normal: {
     name: 'Normal', desc: 'A relaxed opponent. Builds slower than you can, keeps at most 25 troops, and gives you 8 minutes before its first small attack.',
-    think: 2, firstWave: 5, waveStep: 1, firstAttack: 480, workers: 3, maxWorkers: 11, harvesters: 2, sites: 1, queue: 1, armyCap: 25, defendRange: 11, bonus: 1, pace: 0.7,
+    think: 2, firstWave: 5, waveStep: 1, firstAttack: 480, workers: 3, maxWorkers: 11, harvesters: 2, sites: 1, queue: 1, armyCap: 25, defendRange: 11, bonus: 1, pace: 0.7, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
   },
   hard: {
-    name: 'Hard', desc: 'Reacts fast, runs a bigger economy, builds three sites at once and attacks in larger waves after 5½ minutes.',
-    think: 1, firstWave: 6, waveStep: 2, firstAttack: 330, workers: 4, maxWorkers: 16, harvesters: 3, sites: 3, queue: 2, armyCap: 50, defendRange: 16, bonus: 1, pace: 0.75,
+    name: 'Hard', desc: 'Reacts fast, runs a bigger economy, builds three sites at once, raids your Workers and outer buildings from 4 minutes and attacks in larger waves every few minutes.',
+    think: 1, firstWave: 6, waveStep: 2, firstAttack: 240, workers: 4, maxWorkers: 16, harvesters: 3, sites: 3, queue: 2, armyCap: 50, defendRange: 16, bonus: 1, pace: 0.75, raidEvery: 100, raidSize: 3, restless: 180, minArmy: 8,
   },
   brutal: {
     name: 'Brutal', desc: 'Plays like Hard but builds much faster, runs a bigger economy, starts with 50% more ore and wood, and attacks in bigger waves after 2 minutes.',
-    think: 0.5, firstWave: 10, waveStep: 4, firstAttack: 120, workers: 5, maxWorkers: 26, harvesters: 4, sites: 4, queue: 3, armyCap: 80, defendRange: 18, bonus: 1.5, pace: 1.3,
+    think: 0.5, firstWave: 10, waveStep: 4, firstAttack: 120, workers: 5, maxWorkers: 26, harvesters: 4, sites: 4, queue: 3, armyCap: 80, defendRange: 18, bonus: 1.5, pace: 1.3, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
   },
 };
 
