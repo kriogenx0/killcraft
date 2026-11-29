@@ -1,7 +1,7 @@
 // Moving in formation: a group walks at its slowest unit's pace and keeps its shape.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { G, tileOf, type Ent } from './state.ts';
-import { GRASS, STEP, TS } from './const.ts';
+import { GRASS, MW, ROCK, STEP, TS, WATER } from './const.ts';
 import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addBuilding, addUnit } from './entity.ts';
@@ -195,6 +195,50 @@ describe('formation', () => {
     expect(y0 - far.y).toBeGreaterThan(UNIT.rifleman.spd * 3 * TS * 0.8); // full speed, not the group's pace held back
     run(30);
     expect(far.order).toBeNull();
+  });
+
+  it('files over a narrow bridge in rank order, nobody sharing a place, and draws up again beyond', () => {
+    openField();
+    // a bridge two tiles wide and twelve long, water either side
+    for (let y = 0; y < 96; y++) for (let x = 26; x < 38; x++) if (y < 31 || y > 32) G.terr[y * MW + x] = WATER;
+    rebuildBlk();
+    const types = ['swordsman', 'swordsman', 'knight', 'knight', 'rifleman', 'rifleman', 'crossbowman', 'crossbowman', 'medic', 'catapult', 'catapult', 'rifleman'] as const;
+    const us = types.map((t, i) => addUnit(t, 0, (15 + (i % 4) + 0.5) * TS, (30 + Math.floor(i / 4) + 0.5) * TS));
+    groupMove(us, 48, 32, false, true);
+    const over = new Map<Ent, number>();
+    let crowded = 0;
+    for (let i = 0; i < 90 / STEP && us.some((u) => u.order); i++) {
+      update(STEP);
+      for (const u of us) if (!over.has(u) && u.x > 38 * TS) over.set(u, G.gameT);
+      // on the bridge: two units pressed into the same place
+      const on = us.filter((u) => u.x > 26 * TS && u.x < 38 * TS);
+      for (const a of on) for (const b of on) if (a.id < b.id && Math.hypot(a.x - b.x, a.y - b.y) < 0.4 * TS) crowded++;
+    }
+    expect(us.every((u) => !u.order)).toBe(true);
+    expect(G.gameT).toBeLessThan(60);
+    // the front line over first, the catapults last
+    const when = (rank: number) => us.filter((u) => formRank(u) === rank).map((u) => over.get(u) as number);
+    expect(Math.max(...when(0))).toBeLessThan(Math.min(...when(2)));
+    expect(Math.max(...when(2))).toBeLessThan(Math.min(...when(3)));
+    expect(crowded * STEP).toBeLessThan(3); // pair-seconds squeezed together on the bridge
+    // and spread out again at the far side
+    expect(new Set(us.map((u) => tileOf(u.y))).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('goes through a waygate rather than straight at the goal across the cliffs', () => {
+    openField();
+    // a cliff from top to bottom, no way round: only a waygate pair crosses it
+    for (let y = 0; y < 96; y++) for (let x = 30; x < 34; x++) G.terr[y * MW + x] = ROCK;
+    G.portals = [{ a: [22, 31], b: [60, 31] }];
+    G.warp.fill(-1);
+    G.warp[31 * MW + 22] = 31 * MW + 60;
+    G.warp[31 * MW + 60] = 31 * MW + 22;
+    rebuildBlk();
+    const us = ['swordsman', 'swordsman', 'rifleman', 'rifleman', 'medic', 'crossbowman'].map((t, i) => addUnit(t as Parameters<typeof addUnit>[0], 0, (16 + (i % 3) + 0.5) * TS, (30 + Math.floor(i / 3) + 0.5) * TS));
+    groupMove(us, 66, 31, false, true);
+    // a dozen tiles' walk at the riflemen's pace: the 38 tiles between the gates don't count
+    run(25);
+    expect(us.every((u) => !u.order && u.x > 34 * TS)).toBe(true);
   });
 
   it('without it, the fast units go on ahead', () => {

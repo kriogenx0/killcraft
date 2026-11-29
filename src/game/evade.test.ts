@@ -25,6 +25,7 @@ function field(): Ent {
   G.waygates = [];
   G.warp.fill(-1);
   G.warpTeam.fill(-1);
+  G.hell.gate = false; // no ore growing anywhere else: this patch is all there is
   addBuilding('power', 0, 1, 61, false);
   addBuilding('power', 1, 61, 1, false);
   addBuilding('yard', 1, 58, 4, false);
@@ -71,7 +72,7 @@ describe('gatherers evade attacks', () => {
       run(12);
       expect(tiles(w, foe)).toBeGreaterThan(6);
       expect(tiles(w, hall)).toBeLessThan(6);
-      // it waits there while the enemy stands by the ore
+      // with no other ore to dig, it waits there while the enemy stands by the ore
       run(5);
       expect(tiles(w, hall)).toBeLessThan(6);
       // the enemy leaves: back to work

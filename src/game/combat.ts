@@ -14,7 +14,7 @@ import { burst, explosion, impact, part } from './fx.ts';
 import { orderFlee, setOrder } from './order.ts';
 import { evade, evades, mayRun } from './evade.ts';
 import { cloakedFrom, hex, unveil, wardDamage } from './aether.ts';
-import { hideFactor, kneeling, petrify, riseFromAshes, subdue } from './creatures.ts';
+import { hideFactor, kneeling, petrify, provoke, riseFromAshes, subdue } from './creatures.ts';
 import { GUARD_RADIUS as WILD_REACH } from '../data/creatures.ts';
 import { armorFactor, weaponFactor } from './upgrade.ts';
 import { applyElement, elementMult, soakShield } from './spells.ts';
@@ -78,9 +78,9 @@ export function dealDamage(t: Ent, dmg: number, src: Ent | null, dot = false, qu
   if (!attacker(t) || t.foe === src.id) { t.foe = src.id; t.foeT = G.gameT; }
   // the unit reacts as it's set to when attacked (reactOf): evaders run, pursuers go after the attacker,
   // the rest stay where they are. Orders you gave come first: only an idle unit, or one at work or in a
-  // fight it picked itself, runs. A wild creature answers only to its lair's leash (updWild): sent
-  // after a shooter beyond it, it would drop the fight next step and take it up again with every shot.
-  if (t.wild) return;
+  // fight it picked itself, runs. A wild creature wakes, with its packmates, and goes after its
+  // attacker on its own longer leash (provoke, updWild).
+  if (t.wild) { provoke(t, src); return; }
   const r = reactOf(t), o = t.order;
   if (evades(t)) { if (mayRun(t) && !(o?.t === 'move' && o.flee)) evade(t, src); return; }
   if (r === 'evade' && (!o || o.t === 'harvest' || (o.t === 'attack' && o.auto) || (o.t === 'heal' && !o.sent))) orderFlee(t, src);

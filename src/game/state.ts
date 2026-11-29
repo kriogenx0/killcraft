@@ -129,6 +129,8 @@ export interface Ent extends Target {
   wq?: import('./waypoint.ts').Waypoint[];
   /** a Medic's group: the units it was ordered with, whom it heals first (game/ward.ts) */
   ward?: number[];
+  /** the enemy a Medic's group was sent at, which it keeps its distance from (game/ward.ts) */
+  shy?: number;
   /** turret / weapon facing */
   tface: number;
   /** load carried by harvesters and Workers (see `cargo`), or what a mill or derrick holds in store */
@@ -322,6 +324,8 @@ export interface Wild {
   held: number;
   /** a mission's guard (The Last Grove): fights to the death instead of kneeling, can't be captured and never comes back */
   guard?: boolean;
+  /** hit lately: the unit it's after (or whose side it's after, when it can't reach a flyer) until this game time */
+  mad?: { id: number; until: number };
 }
 
 /** Shots in flight, and sword and lance blows on their way down ('melee': lands after MELEE_LAND seconds). */

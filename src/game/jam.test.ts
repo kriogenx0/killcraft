@@ -36,4 +36,20 @@ describe('crowds', () => {
     expect(r.done).toBe(r.units);
     expect(r.slow).toBeLessThan(20);
   }, 60_000);
+
+  it('a formation marching across a real map goes through its waygate and gaps and gets there', () => {
+    // seed 5's route went through a waygate: the block marched straight across the map at the cliffs
+    // and after 150 s none of the 50 had arrived
+    const [r] = runAll(5, 'formmarch');
+    expect(r.done).toBe(r.units);
+    expect(r.t).toBeLessThan(120);
+  }, 60_000);
+
+  it('a formation files through bridges, canyons, woods and slits without jamming', () => {
+    for (const k of ['formbridge', 'formcanyon', 'formforest', 'formslit']) {
+      const [r] = runAll(3, k);
+      expect(r.done, k).toBe(r.units);
+      expect(r.t, k).toBeLessThan(80);
+    }
+  }, 60_000);
 });
