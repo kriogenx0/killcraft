@@ -13,6 +13,7 @@ import { OIL_TRICKLE } from '../data/economy.ts';
 import { oilLeft, oilRate, salvageOf, treesNear, woodNear } from './economy.ts';
 import { nearestTree } from './chop.ts';
 import { applyCommand } from './command.ts';
+import { backSpot } from './ward.ts';
 import { dealDamage } from './combat.ts';
 import { OIL_WELLS } from '../data/map.ts';
 import { TREE_WOOD, WOOD_LOAD } from '../data/economy.ts';
@@ -267,6 +268,33 @@ describe('production', () => {
     // a new order on its own ends the job
     applyCommand(0, { c: 'move', ids: [m.id], tx: 30, ty: 50 });
     expect(m.ward).toBeUndefined();
+  });
+
+  it('a medic sent with its group at an enemy hangs back behind the group, out of reach, and heals it', () => {
+    const foe = addUnit('crossbowman', 1, 36 * TS, 50 * TS);
+    foe.hp = foe.maxhp = 1e6; // stands its ground for the whole test
+    const a = addUnit('swordsman', 0, 20 * TS, 49 * TS), b = addUnit('swordsman', 0, 20 * TS, 51 * TS), m = addUnit('medic', 0, 21 * TS, 50 * TS);
+    for (const s of [a, b]) s.hp = s.maxhp = 5000;
+    applyCommand(0, { c: 'attack', ids: [a.id, b.id, m.id], target: foe.id });
+    expect(m.ward).toEqual([a.id, b.id]);
+    expect(m.shy).toBe(foe.id);
+    let closest = Infinity;
+    const watch = (seconds: number) => { for (let i = 0; i < seconds / STEP; i++) { update(STEP); closest = Math.min(closest, Math.hypot(m.x - foe.x, m.y - foe.y)); } };
+    watch(12);
+    a.hp = 3000; // badly hurt in the melee
+    foe.cd = 1e9; // (and it lays down its arms, so the healing shows)
+    watch(8);
+    // the swordsmen closed in on it; the medic stayed out of the crossbow's 4.5 tiles...
+    expect(Math.hypot(a.x - foe.x, a.y - foe.y)).toBeLessThan(2 * TS);
+    expect(closest).toBeGreaterThan(4.5 * TS);
+    // ...but near enough to the fight to keep its group alive, and on the far side of it
+    expect(Math.hypot(m.x - a.x, m.y - a.y)).toBeLessThan(7 * TS);
+    expect(m.x).toBeLessThan(a.x);
+    expect(a.hp).toBeGreaterThan(3000);
+    // once the target falls, it keeps up with its group as before
+    foe.dead = true;
+    expect(backSpot(m)).toBeNull();
+    expect(m.shy).toBeUndefined();
   });
 
   it('a medic heals flying units too', () => {
