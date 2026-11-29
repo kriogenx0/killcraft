@@ -48,6 +48,12 @@ export const RISE_HP = 0.6;
 export const GUARD_RADIUS = 3.5;
 /** …but gives up the chase this many tiles from its lair. */
 export const LEASH = 6;
+/** A creature that's hit goes after whoever hit it (a gunner far off, an Artillery Tank, a flyer's side) up to this many tiles from its lair… */
+export const PROVOKED_LEASH = 12;
+/** …and stays angry this many seconds after the last hit. */
+export const PROVOKED_TIME = 8;
+/** Wild creatures within this many tiles of one that's hit wake up and join the fight. */
+export const PACK_CALL = 8;
 /** Seconds after a creature from a lair dies (wild or captured) before it comes back, wild, at its lair. */
 export const RESPAWN_TIME = 60;
 /** Fraction of max health a wild creature regains each second while nobody is fighting it. */

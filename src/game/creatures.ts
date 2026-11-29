@@ -6,7 +6,7 @@ import { mulberry32 } from '../util/math.ts';
 import { WATER_LEVEL } from '../data/map.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
 import {
-  BEASTS, CAPTURE_REACH, CAPTURE_TIME, GUARD_RADIUS, LAIR_FFA_SITES, LAIR_PAIRS, LAIR_PAIRS_PER_MAP, LEASH, PETRIFY_IMMUNE, REBIRTH_HP, RISE_HP,
+  BEASTS, CAPTURE_REACH, CAPTURE_TIME, GUARD_RADIUS, LAIR_FFA_SITES, LAIR_PAIRS, LAIR_PAIRS_PER_MAP, LEASH, PACK_CALL, PETRIFY_IMMUNE, PROVOKED_LEASH, PROVOKED_TIME, REBIRTH_HP, RISE_HP,
   RESPAWN_TIME, SONG_RANGE, SUBDUE_AT, SUBDUE_RECOVER, WILD_REGEN, BEE_LIFE, SWARM_EVERY, SWARM_MAX, SWARM_REACH,
 } from '../data/creatures.ts';
 import { eachInDisk, mapLayout, nearPortal } from './map.ts';
@@ -102,7 +102,51 @@ function intruder(u: Ent): Ent | null {
   return best;
 }
 
-/** A wild creature's turn: fight off intruders near its lair, then go home and lick its wounds. */
+/**
+ * A wild creature was hit by `src`: it wakes at once and goes after it (or, if it can't reach a
+ * flyer, after the flyer's side), and the creatures near it wake and join in (Alex: "the moment a
+ * creature is attacked, it should wake up and attack").
+ */
+export function provoke(u: Ent, src: Ent): void {
+  if (!u.wild || u.wild.down || src.team < 0) return;
+  const until = G.gameT + PROVOKED_TIME;
+  for (const e of G.ents) {
+    const w = e.wild;
+    if (e.dead || !w || w.down) continue;
+    if (e !== u && Math.hypot(e.x - u.x, e.y - u.y) > PACK_CALL * TS) continue;
+    // a packmate already angry at someone else keeps at it; the one that's hit turns on the latest attacker only if it has nobody to fight
+    const cur = w.mad && G.gameT <= w.mad.until ? valid(w.mad.id) : null;
+    if (cur && cur !== src && (e !== u || madTarget(e))) { if (cur.team === src.team) w.mad!.until = until; continue; }
+    w.mad = { id: src.id, until };
+    e.scan = 0; // answer now, not at the next look round
+  }
+}
+
+/** The unit the creature is angry at, while the anger lasts. */
+function madAt(u: Ent): Ent | null {
+  const w = u.wild;
+  if (!w?.mad) return null;
+  const f = G.gameT <= w.mad.until ? valid(w.mad.id) : null;
+  if (!f || f.team < 0) w.mad = undefined;
+  return f && f.team >= 0 ? f : null;
+}
+
+/** Whom an angry creature goes for: whoever hit it, or if it can't hurt that (a flyer), the nearest of its side it can. */
+function madTarget(u: Ent): Ent | null {
+  const w = u.wild, f = madAt(u);
+  if (!w || !f) return null;
+  const inLeash = (e: Ent) => Math.hypot(e.x - w.lx, e.y - w.ly) <= PROVOKED_LEASH * TS;
+  if (canAttack(u, f) && inLeash(f)) return f;
+  let best: Ent | null = null, bd = Infinity;
+  for (const e of G.ents) {
+    if (e.dead || e.kind !== 'unit' || e.team !== f.team || !canAttack(u, e) || !inLeash(e)) continue;
+    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+/** A wild creature's turn: fight off intruders near its lair and anyone who hits it, then go home and lick its wounds. */
 export function updWild(u: Ent, dt: number): void {
   const w = u.wild;
   if (!w) return;
@@ -112,11 +156,14 @@ export function updWild(u: Ent, dt: number): void {
     if (w.by < 0 && G.gameT - w.downT > SUBDUE_RECOVER) rise(u);
     return;
   }
+  const mad = madAt(u);
   let t = u.order?.t === 'attack' ? valid(u.order.tgt) : null;
-  if (t && (t.team < 0 || Math.hypot(t.x - w.lx, t.y - w.ly) > LEASH * TS)) t = null;
+  // it chases those who hit it (and their side) further from home than it chases a mere passer-by
+  const leash = (e: Ent) => (mad && e.team === mad.team ? PROVOKED_LEASH : LEASH) * TS;
+  if (t && (t.team < 0 || Math.hypot(t.x - w.lx, t.y - w.ly) > leash(t))) t = null;
   if (!t) {
     u.scan -= dt;
-    if (u.scan <= 0) { u.scan = 0.4; t = intruder(u); }
+    if (u.scan <= 0) { u.scan = 0.4; t = (mad && madTarget(u)) || intruder(u); }
   }
   if (t) {
     if (u.order?.t !== 'attack' || u.order.tgt !== t.id) setOrder(u, { t: 'attack', tgt: t.id, auto: true, ox: w.lx, oy: w.ly });
@@ -154,7 +201,7 @@ export function subdue(u: Ent): boolean {
   const w = u.wild;
   if (!w || w.guard || w.down || u.hp > u.maxhp * SUBDUE_AT) return false;
   u.hp = Math.max(1, Math.ceil(u.maxhp * SUBDUE_AT));
-  Object.assign(w, { down: true, downT: G.gameT, by: -1, held: 0 });
+  Object.assign(w, { down: true, downT: G.gameT, by: -1, held: 0, mad: undefined });
   setOrder(u, null);
   const near = sidesNear(u, GUARD_RADIUS * 2), name = unitDef(u).name;
   for (const t of teams()) if (near[t]) say(t, `The ${name} kneels! Stand beside it to capture it`);
@@ -164,7 +211,7 @@ export function subdue(u: Ent): boolean {
 function rise(u: Ent): void {
   const w = u.wild;
   if (!w) return;
-  Object.assign(w, { down: false, by: -1, held: 0 });
+  Object.assign(w, { down: false, by: -1, held: 0, mad: undefined });
   u.hp = Math.max(u.hp, u.maxhp * RISE_HP);
 }
 

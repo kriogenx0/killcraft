@@ -322,6 +322,8 @@ export interface Wild {
   held: number;
   /** a mission's guard (The Last Grove): fights to the death instead of kneeling, can't be captured and never comes back */
   guard?: boolean;
+  /** hit lately: the unit it's after (or whose side it's after, when it can't reach a flyer) until this game time */
+  mad?: { id: number; until: number };
 }
 
 /** Shots in flight, and sword and lance blows on their way down ('melee': lands after MELEE_LAND seconds). */
