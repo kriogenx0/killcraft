@@ -3,7 +3,7 @@
 // Used by the balance runner (run.ts); runs in Node with no DOM.
 import type { WeatherMode } from '../data/setup.ts';
 import { G, hooks, unitDef, type Ent } from '../game/state.ts';
-import { STEP } from '../game/const.ts';
+import { STEP, MW, MH } from '../game/const.ts';
 import { ais, setAiLevel } from '../game/ai.ts';
 import { AI_LEVEL, type Difficulty } from '../data/setup.ts';
 import { alive, initWorld, update } from '../game/world.ts';
@@ -56,6 +56,8 @@ export interface TeamStats {
   outAt: number | null;
   /** 1 for the winner, 2 for the last side knocked out, and so on */
   place: number;
+  /** every minute: what this side holds and has gathered so far, and its Workers and fighters */
+  econ?: { t: number; ore: number; wood: number; oil: number; gOre: number; gWood: number; gOil: number; workers: number; army: number; nearOre?: number; nearWood?: number; idle?: number }[];
 }
 
 export interface MatchResult {
@@ -74,6 +76,8 @@ export interface MatchResult {
   stats: TeamStats[];
   /** every 5 minutes: ore left on the map, as a share of what it started with */
   oreLeft: number[];
+  /** every minute: ore, wood and oil left on the map (oil counts derrick tanks), as a share of the start */
+  mapLeft?: { t: number; ore: number; wood: number; oil: number }[];
 }
 
 export interface MatchOptions {
@@ -137,6 +141,12 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
 
   const mapOre = () => { let n = 0; for (const v of G.ore) n += v; return n; };
   const startOre = Math.max(1, mapOre()), oreLeft: number[] = [];
+  const mapWood = () => { let n = 0; for (const v of G.treeWood) n += v; return n; };
+  const mapOil = () => { let n = 0; for (const v of G.oilField) n += v; for (const e of G.ents) if (!e.dead && e.type === 'derrick') n += e.carry ?? 0; return n; };
+  const startWood = Math.max(1, mapWood()), startOil = Math.max(1, mapOil());
+  const homes = Array.from({ length: G.teams }, (_, t) => { const y = G.ents.find((e) => e.type === 'yard' && e.team === t); return y ? [y.tx + 1, y.ty + 1] as const : null; });
+  const mapLeft: { t: number; ore: number; wood: number; oil: number }[] = [];
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   let samples = 0, nextSample = 0;
   const out: number[] = [];
   while (!G.over && G.gameT < maxSeconds) {
@@ -153,6 +163,16 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
       bump(stats[e.team].built, e.type);
     }
     const checkpoint = samples % 300 === 0;
+    if (samples % 60 === 0) {
+      mapLeft.push({ t: samples, ore: r2(mapOre() / startOre), wood: r2(mapWood() / startWood), oil: r2(mapOil() / startOil) });
+      const workers = new Array(G.teams).fill(0), idle = new Array(G.teams).fill(0);
+      const near = (t: number, arr: ArrayLike<number>) => { const h = homes[t]; let n = 0; if (!h) return 0; for (let y = Math.max(0, h[1] - 14); y < Math.min(MH, h[1] + 15); y++) for (let x = Math.max(0, h[0] - 14); x < Math.min(MW, h[0] + 15); x++) if ((x - h[0]) ** 2 + (y - h[1]) ** 2 <= 196) n += arr[y * MW + x]; return Math.round(n); };
+      for (const e of G.ents) if (!e.dead && e.team >= 0 && e.team < G.teams && e.kind === 'unit' && (e.type === 'worker' || e.type === 'harvester')) { workers[e.team]++; if (!e.order) idle[e.team]++; }
+      for (const s of stats) {
+        const g = s.gathered ?? { wood: 0, oil: 0 };
+        (s.econ ??= []).push({ t: samples, ore: Math.round(G.credits[s.team]), wood: Math.round(G.wood[s.team]), oil: Math.round(G.oil[s.team]), gOre: Math.round(s.income), gWood: Math.round(g.wood), gOil: Math.round(g.oil), workers: workers[s.team], army: army[s.team], nearOre: near(s.team, G.ore), nearWood: near(s.team, G.treeWood), idle: idle[s.team] });
+      }
+    }
     if (checkpoint) oreLeft.push(Math.round((mapOre() / startOre) * 100) / 100);
     for (const s of stats) {
       const t = s.team, bank = G.credits[t];
@@ -184,6 +204,6 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
   Math.random = prevRandom;
   return {
     seed: G.seed, teams: G.teams, length: Math.round(G.gameT), winner: G.over ? G.winner : -1, timedOut: !G.over,
-    firstBlood: firstBlood == null ? null : Math.round(firstBlood), errors, levels: ais.slice(0, G.teams).map((a) => a.level), stats, oreLeft,
+    firstBlood: firstBlood == null ? null : Math.round(firstBlood), errors, levels: ais.slice(0, G.teams).map((a) => a.level), stats, oreLeft, mapLeft,
   };
 }

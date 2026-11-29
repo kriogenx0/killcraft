@@ -1,24 +1,37 @@
 // Ore fields: crystal rocks slowly regrow ore around them, harvesters scoop it up.
 import { G, hooks, type Tile } from './state.ts';
 import { MW, MH, GRASS } from './const.ts';
-import { ORE_REGROW, ORE_REGROW_RADIUS, ORE_REGROW_TILES, ORE_TILE_MAX } from '../data/ore.ts';
+import { ORE_FIELD_FULL, ORE_REGROW, ORE_REGROW_BARE, ORE_REGROW_RADIUS, ORE_REGROW_TILES, ORE_TILE_MAX } from '../data/ore.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
 
 /** The Gate of Hell stands where the middle field's crystal rock was (data/hell.ts), and the ore grows back round it the same. */
 const GATE_ROCK = { tx: GATE_TILE[0] + (GATE_SIZE >> 1), ty: GATE_TILE[1] + (GATE_SIZE >> 1) };
+
+/** Ore lying within reach of a crystal rock's regrowth. */
+export function fieldOre(cx: number, cy: number): number {
+  const r = ORE_REGROW_RADIUS + 1;
+  let n = 0;
+  for (let y = Math.max(0, cy - r); y <= Math.min(MH - 1, cy + r); y++)
+    for (let x = Math.max(0, cx - r); x <= Math.min(MW - 1, cx + r); x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) n += G.ore[y * MW + x];
+  return n;
+}
 
 /** Add ore near every crystal rock. Called once per second. */
 export function regrowOre(): void {
   let changed = false;
   for (const s of G.hell?.gate ? [...G.ents, GATE_ROCK] : G.ents) {
     if (('dead' in s && s.dead) || ('type' in s && s.type !== 'source')) continue;
+    // a dug-out field grows back faster; a full one doesn't grow past what a fresh field holds.
+    // (The tiles are still picked when it's full, so the dice everything else rolls stay the same.)
+    const bare = 1 - fieldOre(s.tx, s.ty) / ORE_FIELD_FULL, add = bare > 0 ? Math.round(ORE_REGROW * (1 + ORE_REGROW_BARE * bare)) : 0;
     for (let k = 0; k < ORE_REGROW_TILES; k++) {
       const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * ORE_REGROW_RADIUS;
       const x = Math.round(s.tx + Math.cos(a) * r), y = Math.round(s.ty + Math.sin(a) * r);
       if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
       const i = y * MW + x;
       if (G.terr[i] !== GRASS || G.blk[i]) continue;
-      G.ore[i] = Math.min(ORE_TILE_MAX, G.ore[i] + ORE_REGROW);
+      if (!add) continue;
+      G.ore[i] = Math.min(ORE_TILE_MAX, G.ore[i] + add);
       changed = true;
     }
   }

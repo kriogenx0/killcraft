@@ -94,6 +94,8 @@ export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: En
       const thin = Math.max(0, 1 - G.treeWood[i] / Math.max(1, woodLoad(u) - u.carry)) * THIN;
       const crowd = choppersAt(i, u);
       if (alone && crowd) continue;
+      // one the Workers already at it will have stripped before this one gets there isn't worth the walk
+      if (crowd && G.treeWood[i] - crowd * WOOD_LOAD < CHOP_WORTH) continue;
       // from a drop-off, measured by the walk to the tree (round woods, rock and buildings): one
       // with no way to it is skipped outright
       const reach = home ? walkTo(walk, x, y) : Math.hypot(x - cx, y - cy);
@@ -159,9 +161,10 @@ export function updChop(u: Ent, o: HarvestOrder, dt: number): void {
   let i = o.ty * MW + o.tx;
   const good = G.terr[i] === TREE && G.treeWood[i] >= Math.min(CHOP_WORTH, 1) && !(G.treeFire[i] > 0) && reachable(i);
   if (!good || (o.st === 'go' && G.treeWood[i] < CHOP_WORTH)) {
-    // on the way to a tree someone else has stripped: one right here, or by that one, will do
+    // on the way to a tree someone else has stripped: one right here, or by that one, will do (even
+    // one another Worker is on: sharing beats walking all the way back across the woods)
     const close = Math.hypot(u.x - (o.tx + 0.5) * TS, u.y - (o.ty + 0.5) * TS) < 4 * TS;
-    const t = (close ? nearestTree(u, Math.floor(u.x / TS), Math.floor(u.y / TS), 2, null, true) : null) ?? (o.st === 'go' && u.path ? nearestTree(u, o.tx, o.ty, 3, null, true) : null) ?? nextTree(u, o);
+    const t = (close ? nearestTree(u, Math.floor(u.x / TS), Math.floor(u.y / TS), 2, null, true) : null) ?? (o.st === 'go' && u.path ? nearestTree(u, o.tx, o.ty, 3, null, true) ?? nearestTree(u, o.tx, o.ty, 4) : null) ?? nextTree(u, o);
     // no tree it can walk up to: take any load home, else let it go and find other work (Auto)
     if (t === null) { u.path = null; if (u.carry > 0) o.st = 'ret'; else u.order = null; return; }
     i = t;

@@ -9,6 +9,15 @@ export const ORE_REGROW = 8;
 export const ORE_REGROW_TILES = 2;
 export const ORE_REGROW_RADIUS = 5;
 /**
+ * Alex, 2026-11-29: "most games are ending with lack of resources". Sims showed the map never ran dry
+ * (far fields piled up to 1.5-1.8x their start) while the fields by each base were mined bare in the
+ * first 5 minutes and then only dripped. So a field grows back faster the more of it has been dug up,
+ * up to 1 + ORE_REGROW_BARE times as fast when bare, and stops growing once it holds ORE_FIELD_FULL
+ * (about what a fresh field starts with) within ORE_REGROW_RADIUS + 1 tiles of its rock.
+ */
+export const ORE_FIELD_FULL = 14000;
+export const ORE_REGROW_BARE = 1.5;
+/**
  * Ore a tile needs before a gatherer bothers walking to it while richer ground exists anywhere:
  * a mined-out field is speckled with crumbs of regrowth that aren't worth a trip each.
  */
