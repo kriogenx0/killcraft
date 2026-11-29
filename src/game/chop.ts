@@ -8,6 +8,7 @@ import { approach, turnToward } from './move.ts';
 import { dropAt, walkFrom } from './haul.ts';
 import { pathTo } from './path.ts';
 import { part } from './fx.ts';
+import { EVADE_NEAR, evades, threatNear } from './evade.ts';
 import { CHOP_RATE, CHOP_WORTH, MILL_RADIUS, WOOD_LOAD } from '../data/economy.ts';
 
 /** Where a Worker drops off wood. */
@@ -82,6 +83,10 @@ function walkTo(walk: Float32Array | null, x: number, y: number): number {
 export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: Ent | null, alone = false, maxWalk = Infinity): number | null {
   let best: number | null = null, bd = Infinity;
   const bad = cantReach.get(u), walk = home ? walkFrom(home) : null;
+  // a gatherer on Evade passes over trees with an enemy at them (a creature by its lair, say): it'd
+  // only walk up, run off and come back to the same tree over and over
+  const foes = evades(u) ? G.ents.filter((e) => e.kind === 'unit' && !e.dead && e.team !== u.team && Math.hypot(e.x - (cx + 0.5) * TS, e.y - (cy + 0.5) * TS) < (r + EVADE_NEAR + 3) * TS) : [];
+  const risky = (x: number, y: number) => foes.some((e) => Math.hypot(e.x - (x + 0.5) * TS, e.y - (y + 0.5) * TS) < (EVADE_NEAR + 3) * TS) && !!threatNear(u, EVADE_NEAR, (x + 0.5) * TS, (y + 0.5) * TS);
   for (let y = Math.max(0, cy - r); y <= Math.min(MH - 1, cy + r); y++)
     for (let x = Math.max(0, cx - r); x <= Math.min(MW - 1, cx + r); x++) {
       const i = y * MW + x;
@@ -93,7 +98,7 @@ export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: En
       // from a drop-off, measured by the walk to the tree (round woods, rock and buildings): one
       // with no way to it is skipped outright
       const reach = home ? walkTo(walk, x, y) : Math.hypot(x - cx, y - cy);
-      if (reach === Infinity || reach > maxWalk) continue;
+      if (reach === Infinity || reach > maxWalk || risky(x, y)) continue;
       const d = reach + crowd * CROWD + thin;
       if (d < bd) { bd = d; best = i; }
     }

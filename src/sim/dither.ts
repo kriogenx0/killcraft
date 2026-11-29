@@ -7,7 +7,7 @@ import { hasFled } from '../game/evade.ts';
 import { G, oreLoadOf, tileOf, type Ent } from '../game/state.ts';
 import { applyCommand } from '../game/command.ts';
 import { isDrawing } from '../game/aether.ts';
-import { onErrand } from '../game/autogather.ts';
+import { onErrand, options, type Res } from '../game/autogather.ts';
 import { MW, STEP, TS } from '../game/const.ts';
 import { ais, findSite } from '../game/ai.ts';
 import { initWorld, update } from '../game/world.ts';
@@ -76,7 +76,8 @@ export function watchWorkers(seed: number, seconds: number, chaos = false): stri
       // a load of oil, or a trip out for salvage, is an errand, not a swap
       const o = u.order, errand = o?.t === 'harvest' && (o.res === 'oil' || onErrand(u) || (!o.res && G.scrap[o.ty * MW + o.tx] === 1));
       const res = o?.t === 'harvest' && !errand ? o.res ?? 'ore' : '';
-      if (res && res !== h.res) { if (h.res) h.swaps.push(G.gameT); h.res = res; }
+      // leaving a resource that has run out (no tree left it can find, say) is no dithering
+      if (res && res !== h.res) { if (h.res && options(u).includes(h.res as Res)) h.swaps.push(G.gameT); h.res = res; }
       h.swaps = h.swaps.filter((t) => G.gameT - t < 120);
       if (h.swaps.length >= 3) { say(u, `swapped resource ${h.swaps.length} times in 2 minutes`); h.swaps = []; }
       if (h.flips.length >= 6) { say(u, `switched jobs ${h.flips.length} times in 30s`); h.flips = []; }

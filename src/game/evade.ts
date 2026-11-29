@@ -15,6 +15,8 @@ import { fetching, keepResume, peekResume } from './autogather.ts';
 export const EVADE_NEAR = 5;
 /** A wild creature or a demon by its lair or gate only counts this close (tiles); they stay put. */
 const LURK_NEAR = 3;
+/** How far (tiles) a creature keeping to its lair may wander about it. */
+const LURK_ROAM = 3;
 /** Back to work only once no threat is within this (tiles) of the gatherer or its job. */
 export const EVADE_CLEAR = 8;
 /** A safe place must be at least this far (tiles) from the threat. */
@@ -35,16 +37,18 @@ const huntedBy = (u: Ent, e: Ent): boolean => (e.order?.t === 'attack' && e.orde
 
 /**
  * The nearest enemy closing in on the gatherer at (x, y) (default: where it stands), within `tiles`.
- * Looking at a spot it's not at yet, a wild creature or demon keeping to its lair or gate doesn't count.
+ * A wild creature or demon keeping to its lair or gate counts only within LURK_NEAR; at a spot it's
+ * heading for, within LURK_NEAR + LURK_ROAM, as it wanders about its lair (else Workers kept going
+ * back to a tree by a Cerberus's lair and running off again).
  */
 export function threatNear(u: Ent, tiles = EVADE_NEAR, x = u.x, y = u.y): Ent | null {
   const there = x !== u.x || y !== u.y;
   let best: Ent | null = null, bd = Infinity;
   for (const e of G.ents) {
-    if (e.kind !== 'unit' || e.dead || allied(u.team, e.team) || (there && (e.wild || e.demon) && !huntedBy(u, e))) continue;
+    if (e.kind !== 'unit' || e.dead || allied(u.team, e.team)) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     // an enemy that's after this very unit counts from further off
-    const reach = (e.wild || e.demon) && !huntedBy(u, e) ? Math.min(tiles, LURK_NEAR) : huntedBy(u, e) ? tiles + 3 : tiles;
+    const reach = (e.wild || e.demon) && !huntedBy(u, e) ? Math.min(tiles, LURK_NEAR + (there ? LURK_ROAM : 0)) : huntedBy(u, e) ? tiles + 3 : tiles;
     if (d >= reach * TS || d >= bd || !danger(u, e)) continue;
     bd = d;
     best = e;
