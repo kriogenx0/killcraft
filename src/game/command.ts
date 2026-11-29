@@ -14,9 +14,11 @@ import { doneFleeing } from './evade.ts';
 import { GATHER, forgetAether, forgetResume, recruitTo, sendGather, type GatherRes } from './autogather.ts';
 import { revive } from './revive.ts';
 import { setWards } from './ward.ts';
+import { clearWaypoints, queueMove } from './waypoint.ts';
 
 export type Command =
-  | { c: 'move'; ids: number[]; tx: number; ty: number; form?: boolean }
+  /** queue: go there after the stops the units already have (Shift+right-click, or a long press on touch) */
+  | { c: 'move'; ids: number[]; tx: number; ty: number; form?: boolean; queue?: boolean }
   | { c: 'patrol'; ids: number[]; tx: number; ty: number; form?: boolean }
   | { c: 'stance'; ids: number[]; stance: Stance }
   | { c: 'react'; ids: number[]; react: React }
@@ -64,7 +66,7 @@ export function parseCommand(raw: unknown): Command | null {
   switch (o.c) {
     case 'move':
     case 'patrol':
-      return isIds(o.ids) && inMap(o.tx, o.ty) ? { c: o.c, ids: o.ids, tx: o.tx as number, ty: o.ty as number, ...(o.form === true ? { form: true } : {}) } : null;
+      return isIds(o.ids) && inMap(o.tx, o.ty) ? { c: o.c, ids: o.ids, tx: o.tx as number, ty: o.ty as number, ...(o.form === true ? { form: true } : {}), ...(o.c === 'move' && o.queue === true ? { queue: true } : {}) } : null;
     case 'stance':
       return isIds(o.ids) && (STANCES as readonly unknown[]).includes(o.stance) ? { c: 'stance', ids: o.ids, stance: o.stance as Stance } : null;
     case 'react':
@@ -124,6 +126,8 @@ export function applyCommand(team: number, cmd: Command): void {
   // any other order for a Worker ends "fix, then harvest"
   // a new order replaces the job a Worker meant to go back to (a change of stance doesn't)
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether') for (const u of ownUnits(team, cmd.ids)) { forgetResume(u); forgetAether(u); doneFleeing(u); }
+  // a new order (not a queued move, and not a change of how they fight) drops the stops still to come
+  if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && !(cmd.c === 'move' && cmd.queue)) ownUnits(team, cmd.ids).forEach(clearWaypoints);
   // units walking Aether home take the order once it's banked
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether' && ownUnits(team, cmd.ids).some((u) => u.aeRun))
     say(team, 'Carrying Aether home first. Turn off Return Aether to send them now');
@@ -139,7 +143,8 @@ export function applyCommand(team: number, cmd: Command): void {
       for (const u of ownUnits(team, cmd.ids)) if (u.type === 'worker') { setStance(u, 'tend'); u.scan = 0; }
       break;
     case 'move':
-      groupMove(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, false, cmd.form);
+      if (cmd.queue) queueMove(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, cmd.form);
+      else groupMove(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, false, cmd.form);
       break;
     case 'patrol':
       // only units that can fight patrol, and Medics (they heal the wounded along the way)

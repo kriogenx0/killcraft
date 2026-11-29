@@ -31,6 +31,7 @@ import { onGate, placeGate, updHell } from './hell.ts';
 import { applyGround, applyThings, type LockedMap } from './map_lock.ts';
 import { initWeather, updWeather } from './weather.ts';
 import { initWildfire, updWildfire } from './wildfire.ts';
+import { updWaypoints } from './waypoint.ts';
 
 const FOG_INTERVAL = 0.2;
 const ORE_INTERVAL = 1;
@@ -299,6 +300,7 @@ export function update(dt: number): void {
       e.path = null;
     }
   }
+  updWaypoints();
   pickUpShards();
   for (let team = 0; team < G.teams; team++) updProduction(team, dt);
   updProjs(dt);

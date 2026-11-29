@@ -125,6 +125,8 @@ export interface Ent extends Target {
   face: number;
   /** a heading to turn to once it stands idle (a formation faces the way it moved) */
   faceTo?: number;
+  /** queued moves still to come, in order (game/waypoint.ts) */
+  wq?: import('./waypoint.ts').Waypoint[];
   /** a Medic's group: the units it was ordered with, whom it heals first (game/ward.ts) */
   ward?: number[];
   /** turret / weapon facing */

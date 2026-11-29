@@ -15,6 +15,7 @@ import { nearPortal } from '../../../game/map.ts';
 import { clamp, lerp } from '../../../util/math.ts';
 import { shownToPlayer } from '../render/minimap.ts';
 import { MARKER_LIFE, V, spectating } from '../view_state.ts';
+import { ageRoutes, routeUnits } from '../routes.ts';
 import { eraOf } from '../../../game/production.ts';
 import { S, onBeforeDraw, raycastObjects, worldToScreen } from './scene.ts';
 import { borrowMaterial, instanceModels, resetInstances, returnMaterial, SHADOW_ONLY_LAYER } from './instancer.ts';
@@ -69,6 +70,7 @@ export function resetEntities3d(): void {
   resetTargets();
   resetAuras();
   markerPool.length = 0;
+  routePool.length = 0;
   ghost = null;
   rally = null;
   armyFlag = null;
@@ -397,6 +399,54 @@ function updateRally(): void {
   onGround(flag, bx, bz, 0);
 }
 
+const routePool: THREE.Group[] = [];
+const routeMat = new THREE.LineDashedMaterial({ color: '#5f5', dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.75, depthWrite: false, fog: false });
+
+/** A dashed line over the ground through points (tiles). */
+function groundLine(pts: { x: number; z: number }[]): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    for (let k = i === 1 ? 0 : 1, n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2)); k <= n; k++) {
+      const px = a.x + ((b.x - a.x) * k) / n, pz = a.z + ((b.z - a.z) * k) / n;
+      out.push(new THREE.Vector3(px, surfaceY(px, pz) + 0.1, pz));
+    }
+  }
+  return out;
+}
+
+/** Queued moves of the selected units: a dashed line from the group on through each stop, a ring on each. */
+function updateRoutes(): void {
+  ageRoutes();
+  const sel = new Set(V.sel.filter((e) => !e.dead && e.team === V.team && e.kind === 'unit').map((e) => e.id));
+  let n = 0;
+  for (const r of V.routes) {
+    // only routes that had a stop queued: a plain move shows its marker when given, as before
+    if (!r.queued || !r.ids.some((id) => sel.has(id))) continue;
+    const us = routeUnits(r.ids);
+    if (!us.length) continue;
+    let g = routePool[n];
+    if (!g) { g = new THREE.Group(); g.add(new THREE.Line(new THREE.BufferGeometry(), routeMat)); routePool.push(g); overlays.add(g); }
+    n++;
+    g.visible = true;
+    const from = { x: us.reduce((s, u) => s + u.x, 0) / us.length / TS, z: us.reduce((s, u) => s + u.y, 0) / us.length / TS };
+    const line = g.children[0] as THREE.Line;
+    line.geometry.dispose();
+    line.geometry = new THREE.BufferGeometry().setFromPoints(groundLine([from, ...r.pts.map((p) => ({ x: p.x / TS, z: p.y / TS }))]));
+    line.computeLineDistances();
+    // a ring on each stop, the last one bigger
+    r.pts.forEach((p, i) => {
+      let ring = g.children[i + 1] as THREE.Mesh | undefined;
+      if (!ring) { ring = new THREE.Mesh(ringGeo, basic('#5f5', 0.85)); ring.renderOrder = 3; g.add(ring); }
+      ring.visible = true;
+      ring.scale.setScalar(i === r.pts.length - 1 ? 0.42 : 0.3);
+      onGround(ring, p.x / TS, p.y / TS, 0.09);
+    });
+    for (let i = r.pts.length + 1; i < g.children.length; i++) g.children[i].visible = false;
+  }
+  for (let i = n; i < routePool.length; i++) routePool[i].visible = false;
+}
+
 function updateArmyFlag(): void {
   const r = spectating() ? null : G.rally?.[V.team];
   if (!armyFlag) {
@@ -554,6 +604,7 @@ export function syncEntities(dt: number): void {
   updateNightLights(drawn, lit);
   updateAuras(overlays, (e) => !!objs.get(e.id)?.model.root.visible);
   updateMarkers();
+  updateRoutes();
   updateRally();
   updateArmyFlag();
   updateGhost();

@@ -18,6 +18,8 @@ export type Mode =
 
 export interface Marker extends Point { t: number; color: string }
 export interface Ping extends Point { t: number }
+/** a group's queued moves as this screen gave them: the units, and the spots still ahead (px), next first */
+export interface Route { ids: number[]; pts: Point[]; /** a stop was queued on: draw the way ahead */ queued?: boolean }
 
 export const MARKER_LIFE = 0.6;
 /** how long (s) the box around a building that was just given as a target stays up */
@@ -73,6 +75,8 @@ export const V = {
   /** buildings just ordered at (attack, repair, drop off): boxed in red or blue for a moment */
   targets: [] as TargetMark[],
   pings: [] as Ping[],
+  /** queued moves to draw while their units are selected (see routes.ts) */
+  routes: [] as Route[],
   started: false,
   paused: false,
   speed: 1,

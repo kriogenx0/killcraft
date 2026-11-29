@@ -50,8 +50,11 @@ const isEnemy = (e: Ent | null): boolean => !!e && V.team >= 0 && targetable(V.t
 /** A unit of yours or a teammate's that troops can be told to escort. */
 const escortable = (e: Ent | null): e is Ent => !!e && V.team >= 0 && allied(e.team, V.team) && canBeEscorted(e);
 
-/** Context command at a world point: attack, harvest, unload, rally or move. On open ground units move, and their stance decides whether they fight. */
-export function worldCommand(wx: number, wy: number, hit: Ent | null): void {
+/**
+ * Context command at a world point: attack, harvest, unload, rally or move. On open ground units move, and their stance decides whether they fight.
+ * queue (Shift+right-click, or a long press on touch): a move there waits until they've reached where they're going.
+ */
+export function worldCommand(wx: number, wy: number, hit: Ent | null, queue = false): void {
   const own = ownSelected();
   if (!own.length) return;
   const units = own.filter((e) => e.kind === 'unit');
@@ -114,7 +117,7 @@ export function worldCommand(wx: number, wy: number, hit: Ent | null): void {
     }
   }
   if (harvesters.length && G.ore[sy * MW + sx] > 0 && G.vis[sy * MW + sx]) { dispatch({ c: 'harvest', ids: ids(harvesters), tx: sx, ty: sy }); moveRest(); mark(wx, wy, '#ff5'); return; }
-  dispatch({ c: 'move', ids: ids(units), tx, ty, ...inFormation(units) });
+  dispatch({ c: 'move', ids: ids(units), tx, ty, ...inFormation(units), ...(queue ? { queue: true } : {}) });
   mark(wx, wy, isEnemy(hit) ? '#f44' : '#5f5');
 }
 
@@ -159,7 +162,7 @@ function useMode(wx: number, wy: number, hit: Ent | null, more = false): void {
     refreshCommands(true);
     return;
   }
-  dispatch({ c: m.t, ids: ids(us), tx: tileOf(wx), ty: tileOf(wy), ...inFormation(us) });
+  dispatch({ c: m.t, ids: ids(us), tx: tileOf(wx), ty: tileOf(wy), ...inFormation(us), ...(m.t === 'move' && more ? { queue: true } : {}) });
   mark(wx, wy, m.t === 'patrol' ? '#5af' : isEnemy(hit) ? '#f44' : '#5f5');
   refreshCommands(true);
 }
@@ -233,11 +236,17 @@ function tap(sx: number, sy: number, add = false): void {
   else setSelection(e ? [e] : []);
 }
 
-/** Touch: a long press on a unit selects every one of its type on screen; anywhere else it acts as a tap. */
+/**
+ * Touch: a long press on a unit selects every one of its type on screen. With your units selected,
+ * a long press on the ground queues a move there, after the one they're on (Alex, 2026-11-29).
+ * Anywhere else it acts as a tap.
+ */
 function longPress(sx: number, sy: number): void {
   const e = pickEntity(sx, sy);
-  if (!V.mode && e?.kind === 'unit' && (e.team === V.team || spectating())) selectSameType(e);
-  else tap(sx, sy, V.touchBox);
+  if (!V.mode && e?.kind === 'unit' && (e.team === V.team || spectating())) { selectSameType(e); return; }
+  const w = screenToWorld(sx, sy);
+  if (!V.mode && w && !e && !enemyNear(sx, sy, 32) && selectedUnits().length) { worldCommand(w.x, w.y, e, true); return; }
+  tap(sx, sy, V.touchBox);
 }
 
 /** Every one of your units on screen of the types now selected (the touch bar's Same button). */
@@ -323,7 +332,7 @@ export function initInput(canvas: HTMLCanvasElement, mini: HTMLCanvasElement): v
     const w = screenToWorld(ev.clientX, ev.clientY);
     if (ev.button === 2) {
       if (V.mode) { V.mode = null; refreshCommands(true); }
-      else if (w) worldCommand(w.x, w.y, pickEntity(ev.clientX, ev.clientY));
+      else if (w) worldCommand(w.x, w.y, pickEntity(ev.clientX, ev.clientY), ev.shiftKey);
       return;
     }
     if (ev.button !== 0) return;
