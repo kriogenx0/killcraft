@@ -248,6 +248,27 @@ describe('production', () => {
     expect(m.order?.t === 'move' && !!m.order.pat && m.order.sub === null).toBe(true);
   });
 
+  it("a medic ordered with a group heals that group first, from further off, and keeps up with it", () => {
+    const mine = addUnit('swordsman', 0, 20 * TS, 50 * TS), other = addUnit('swordsman', 0, 27 * TS, 50 * TS), m = addUnit('medic', 0, 24 * TS, 50 * TS);
+    applyCommand(0, { c: 'move', ids: [mine.id, m.id], tx: 22, ty: 50 });
+    expect(m.ward).toEqual([mine.id]);
+    run(4);
+    other.hp = 20; // the stranger is worse off and closer...
+    mine.hp = 40;
+    mine.x = 13 * TS; // ...and the medic's own is beyond its sight
+    run(1);
+    expect(m.order?.t === 'heal' && m.order.tgt).toBe(mine.id);
+    run(25);
+    expect(mine.hp).toBeGreaterThan(mine.maxhp - 1);
+    // the group walks off: the medic follows it
+    mine.x = 40 * TS;
+    run(14);
+    expect(Math.hypot(m.x - mine.x, m.y - mine.y)).toBeLessThan(4 * TS);
+    // a new order on its own ends the job
+    applyCommand(0, { c: 'move', ids: [m.id], tx: 30, ty: 50 });
+    expect(m.ward).toBeUndefined();
+  });
+
   it('a medic heals flying units too', () => {
     const f = addUnit('griffin', 0, 22 * TS, 50 * TS), m = addUnit('medic', 0, 25 * TS, 50 * TS);
     f.hp = 40;

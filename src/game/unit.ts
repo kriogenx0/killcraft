@@ -13,6 +13,7 @@ import { approach, canStep, cruise, followPath, holdingFormation, narrow, turnTo
 import { canBreach, enemyWallAt, wallInWay } from './breach.ts';
 import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, isFoe, lookRange, nearestThreat } from './combat.ts';
 import { groupMove, orderFlee, orderMove, setOrder, arrive } from './order.ts';
+import { inWard, wardOf } from './ward.ts';
 import { cloakedFrom, shardFor, wantsHome } from './aether.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY, AETHER_DRY, AETHER_REACH, AETHER_RETURN_RETRY, SHARD_PULL } from '../data/aether.ts';
 import { nearestOre, takeOre, walkDist } from './ore.ts';
@@ -490,31 +491,65 @@ const medicCanHeal = (u: Ent, e: Ent): boolean => allied(e.team, u.team) && e.ki
   && (isOrganic(e) || isAir(e) || (unitDef(e).cls === 'vehicle' && !!G.mech[u.team]));
 
 /**
- * The patient a Medic should see to within a radius (not the medic itself): the most hurt of its own
- * side's wounded, and only when none of its own need it, the most hurt teammate's.
+ * The patient a Medic should see to within a radius (not the medic itself): the most hurt of the
+ * group it was ordered with (its ward), else of its own side's wounded, and only when none of its
+ * own need it, the most hurt teammate's.
  */
 function woundedNear(u: Ent, r: number, ownOnly = false): Ent | null {
-  let own: Ent | null = null, ally: Ent | null = null;
+  let ward: Ent | null = null, own: Ent | null = null, ally: Ent | null = null;
+  const worse = (e: Ent, b: Ent | null) => !b || e.hp / e.maxhp < b.hp / b.maxhp;
   for (const e of G.ents) {
     if (e === u || e.dead || e.hp >= e.maxhp - 0.5 || !medicCanHeal(u, e)) continue;
     const mine = e.team === u.team;
-    if (!mine && (ownOnly || own)) continue;
+    if (!mine && (ownOnly || own || ward)) continue;
     if (Math.hypot(e.x - u.x, e.y - u.y) > r) continue;
-    const best = mine ? own : ally;
-    if (!best || e.hp / e.maxhp < best.hp / best.maxhp) { if (mine) own = e; else ally = e; }
+    if (mine && inWard(u, e)) { if (worse(e, ward)) ward = e; }
+    else if (mine) { if (worse(e, own)) own = e; }
+    else if (worse(e, ally)) ally = e;
   }
-  return own ?? ally;
+  return ward ?? own ?? ally;
+}
+
+/** How far (px) a Medic looks for, and goes after, the wounded of its ward. */
+const WARD_SEEK = 12 * TS, WARD_CHASE = 16 * TS;
+/** An idle Medic further than this (px) from all of its ward walks over to them. */
+const WARD_NEAR = 3.5 * TS;
+
+/** The hurt member of a Medic's ward it should go to, if any is within WARD_SEEK. */
+function hurtWard(u: Ent): Ent | null {
+  let best: Ent | null = null;
+  for (const e of wardOf(u)) {
+    if (e.hp >= e.maxhp - 0.5 || !medicCanHeal(u, e) || Math.hypot(e.x - u.x, e.y - u.y) > WARD_SEEK) continue;
+    if (!best || e.hp / e.maxhp < best.hp / best.maxhp) best = e;
+  }
+  return best;
+}
+
+/** An idle Medic keeps up with its ward: walks to the nearest of them when they've all moved off. */
+function keepUp(u: Ent): boolean {
+  let near: Ent | null = null, nd = Infinity;
+  for (const e of wardOf(u)) {
+    if (isAir(e)) continue;
+    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    if (d < nd) { nd = d; near = e; }
+  }
+  if (!near || nd <= WARD_NEAR) return false;
+  // a spot a tile or two short of it, on the Medic's side
+  const k = Math.max(0, nd - 2 * TS) / nd;
+  orderMove(u, tileOf(u.x + (near.x - u.x) * k), tileOf(u.y + (near.y - u.y) * k));
+  return true;
 }
 
 // a patient at full health still gets its flames beaten out before the Medic moves on
 function updMedic(u: Ent, o: HealOrder, dt: number): void {
   const t = valid(o.tgt);
-  if (!t || !medicCanHeal(u, t) || (t.hp >= t.maxhp && !burning(t)) || Math.hypot(u.x - o.ox, u.y - o.oy) > AUTO_CHASE) { setOrder(u, null); return; }
-  // tending a teammate's unit on its own initiative: drop it for one of our own who gets hurt nearby
-  if (t.team !== u.team && !o.sent && (u.scan -= dt) <= 0) {
+  if (!t || !medicCanHeal(u, t) || (t.hp >= t.maxhp && !burning(t)) || Math.hypot(u.x - o.ox, u.y - o.oy) > (inWard(u, t) ? WARD_CHASE : AUTO_CHASE)) { setOrder(u, null); return; }
+  // tending someone on its own initiative: drop them for one of its group (or, from a teammate's
+  // unit, for one of our own) who gets hurt nearby
+  if (!o.sent && !inWard(u, t) && (u.scan -= dt) <= 0) {
     u.scan = 0.4;
-    const mine = woundedNear(u, unitDef(u).sight * TS, true);
-    if (mine) { setOrder(u, { t: 'heal', tgt: mine.id, ox: o.ox, oy: o.oy, sent: false }); return; }
+    const mine = hurtWard(u) ?? (t.team !== u.team ? woundedNear(u, unitDef(u).sight * TS, true) : null);
+    if (mine && mine !== t) { setOrder(u, { t: 'heal', tgt: mine.id, ox: o.ox, oy: o.oy, sent: false }); return; }
   }
   if (tend(u, t, dt) === null) setOrder(u, null);
 }
@@ -848,8 +883,10 @@ function act(u: Ent, dt: number): void {
       }
     }
     if (u.type === 'medic') {
-      const t = woundedNear(u, d.sight * TS);
+      // its group's wounded first (from further off), then anyone's; with nobody to heal, it keeps up with its group
+      const t = hurtWard(u) ?? woundedNear(u, d.sight * TS);
       if (t) { setOrder(u, { t: 'heal', tgt: t.id, ox: u.x, oy: u.y, sent: false }); return; }
+      if (u.stance !== 'passive' && keepUp(u)) return;
     }
     // a Worker sent to draw Aether stands at its deposit until it carries a full load, banks it, and goes back;
     // Aether dropped by the fallen nearby is quicker to take than drawing, so it fetches that first

@@ -125,6 +125,8 @@ export interface Ent extends Target {
   face: number;
   /** a heading to turn to once it stands idle (a formation faces the way it moved) */
   faceTo?: number;
+  /** a Medic's group: the units it was ordered with, whom it heals first (game/ward.ts) */
+  ward?: number[];
   /** turret / weapon facing */
   tface: number;
   /** load carried by harvesters and Workers (see `cargo`), or what a mill or derrick holds in store */

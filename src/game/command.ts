@@ -13,6 +13,7 @@ import { rallyArmy } from './rally.ts';
 import { doneFleeing } from './evade.ts';
 import { GATHER, forgetAether, forgetResume, recruitTo, sendGather, type GatherRes } from './autogather.ts';
 import { revive } from './revive.ts';
+import { setWards } from './ward.ts';
 
 export type Command =
   | { c: 'move'; ids: number[]; tx: number; ty: number; form?: boolean }
@@ -126,6 +127,8 @@ export function applyCommand(team: number, cmd: Command): void {
   // units walking Aether home take the order once it's banked
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether' && ownUnits(team, cmd.ids).some((u) => u.aeRun))
     say(team, 'Carrying Aether home first. Turn off Return Aether to send them now');
+  // a Medic ordered along with other units looks after them (game/ward.ts)
+  if ('ids' in cmd && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && cmd.c !== 'tend') setWards(ownUnits(team, cmd.ids));
   switch (cmd.c) {
     case 'aether':
       for (const u of ownUnits(team, cmd.ids)) u.aeKeep = cmd.on ? undefined : true;
