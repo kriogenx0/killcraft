@@ -8,7 +8,7 @@ import { approach, turnToward } from './move.ts';
 import { dropAt, walkFrom } from './haul.ts';
 import { pathTo } from './path.ts';
 import { part } from './fx.ts';
-import { EVADE_NEAR, evades, threatNear } from './evade.ts';
+import { threatenedSpot } from './evade.ts';
 import { CHOP_RATE, CHOP_WORTH, MILL_RADIUS, WOOD_LOAD } from '../data/economy.ts';
 
 /** Where a Worker drops off wood. */
@@ -85,8 +85,7 @@ export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: En
   const bad = cantReach.get(u), walk = home ? walkFrom(home) : null;
   // a gatherer on Evade passes over trees with an enemy at them (a creature by its lair, say): it'd
   // only walk up, run off and come back to the same tree over and over
-  const foes = evades(u) ? G.ents.filter((e) => e.kind === 'unit' && !e.dead && e.team !== u.team && Math.hypot(e.x - (cx + 0.5) * TS, e.y - (cy + 0.5) * TS) < (r + EVADE_NEAR + 3) * TS) : [];
-  const risky = (x: number, y: number) => foes.some((e) => Math.hypot(e.x - (x + 0.5) * TS, e.y - (y + 0.5) * TS) < (EVADE_NEAR + 3) * TS) && !!threatNear(u, EVADE_NEAR, (x + 0.5) * TS, (y + 0.5) * TS, true);
+  const risky = threatenedSpot(u, true);
   for (let y = Math.max(0, cy - r); y <= Math.min(MH - 1, cy + r); y++)
     for (let x = Math.max(0, cx - r); x <= Math.min(MW - 1, cx + r); x++) {
       const i = y * MW + x;
@@ -137,6 +136,9 @@ export function treeFor(u: Ent): boolean {
   if (!home) return false;
   return nearestTree(u, home.tx + (home.w >> 1), home.ty + (home.h >> 1), 18, home) !== null;
 }
+
+/** A fresh tree for a wood job, clear of enemies (as nextTree picks it), or null. */
+export const freshTree = (u: Ent, o: HarvestOrder): number | null => nextTree(u, o);
 
 function pickAnother(u: Ent, o: HarvestOrder): void {
   const t = nearestTree(u, Math.floor(u.x / TS), Math.floor(u.y / TS), 2, null, true) ?? nextTree(u, o);
