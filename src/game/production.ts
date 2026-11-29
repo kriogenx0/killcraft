@@ -219,26 +219,12 @@ export function available(team: number, line: ProductionLine): Buildable[] {
  * by age and in data order. Units it can't train yet (no Barracks, no Hospital) are
  * included, so the list never shuffles as buildings go up or fall.
  */
-/**
- * The train menu's sections, in order (Alex, 2026-11-29: "organize train"). Each shows under its own
- * heading in the Units tab: gatherers, then each building's regular troops (casters apart), then every
- * captured creature, then everything that costs Aether.
- */
-export const UNIT_SECTIONS = ['Workers', 'Barracks', 'Magic', 'War Factory', 'Airfield', 'Creatures', 'Aether'] as const;
-export type UnitSection = typeof UNIT_SECTIONS[number];
-
-export function unitSection(t: UnitType): UnitSection {
-  if (t === 'worker' || t === 'harvester') return 'Workers';
-  if (priceOf(t).aether > 0) return 'Aether';
-  if (UNIT[t].beast) return 'Creatures';
-  if (UNIT[t].magic) return 'Magic';
-  return UNIT[t].producer === 'vehicle' ? 'War Factory' : UNIT[t].producer === 'air' ? 'Airfield' : 'Barracks';
-}
-
 export function unitSlots(team: number): UnitType[] {
   const era = eraOf(team), LINES: ProductionLine[] = ['infantry', 'vehicle', 'air'];
-  // by section, then building, then age (the Worker before the Harvester)
-  const key = (t: UnitType) => [UNIT_SECTIONS.indexOf(unitSection(t)), LINES.indexOf(UNIT[t].producer), UNIT[t].era, UNIT_TYPES.indexOf(t)];
+  // Aether units last, all together (captured creatures that cost Aether too); other captured creatures just before them
+  const secret = (t: UnitType) => (priceOf(t).aether > 0 ? 2 : UNIT[t].beast ? 1 : 0);
+  // the Harvester (the Worker's Modern replacement at the ore) sits right after the Worker
+  const key = (t: UnitType) => t === 'harvester' ? [0, 0.5, 0, 0, 0] : [LINES.indexOf(UNIT[t].producer), t === 'worker' ? 0 : 1, secret(t), UNIT[t].era, UNIT_TYPES.indexOf(t)];
   return UNIT_TYPES.filter((t) => LINES.includes(UNIT[t].producer) && !UNIT[t].hatched && UNIT[t].era <= era && era < (UNIT[t].until ?? Infinity) && revealed(team, t))
     .sort((a, b) => { const ka = key(a), kb = key(b); for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]; return 0; });
 }

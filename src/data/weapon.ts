@@ -50,8 +50,8 @@ export interface WeaponDef {
 }
 
 export const WEAPON: Record<WeaponType, WeaponDef> = {
-  rifle: { dmg: 10, range: 3.5, cd: 0.9, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 0.5, heavy: 0.2, building: 0.25, air: 0.5 } },
-  lmg: { dmg: 7, range: 4, cd: 0.3, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.2, light: 0.55, heavy: 0.15, building: 0.25, air: 1 } },
+  rifle: { dmg: 10, range: 3.5, cd: 0.9, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 0.5, heavy: 0.2, building: 0.25, air: 0.7 } },
+  lmg: { dmg: 7, range: 4, cd: 0.3, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.2, light: 0.55, heavy: 0.15, building: 0.25, air: 1.15 } },
   dronegun: { dmg: 7, range: 3.5, cd: 0.4, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 0.7, heavy: 0.35, building: 0.35, air: 0.9 } },
   mg: { dmg: 9, range: 4, cd: 0.45, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.3, light: 0.6, heavy: 0.25, building: 0.3, air: 0.7 } },
   rocket: { dmg: 42, range: 5, cd: 2.2, proj: 'rocket', speed: 200, splash: 22, vs: { none: 0.3, light: 1, heavy: 1, building: 0.7, air: 1.3 } },
@@ -74,7 +74,7 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   // and sets it all alight. Armor keeps the worst of it off, and it can't reach up at flyers.
   flamethrower: { element: 'fire', dmg: 11, range: 2, cd: 0.6, proj: 'orb', speed: 340, splash: 14, vs: { none: 1.2, light: 1, heavy: 0.45, building: 1.2, air: 0 } },
   lance: { dmg: 30, range: 0.8, cd: 1.3, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 1, heavy: 0.45, building: 0.4, air: 0 } },
-  crossbow: { dmg: 20, range: 4.5, cd: 1.6, proj: 'bolt', speed: 520, splash: 0, vs: { none: 1, light: 1.4, heavy: 0.35, building: 0.3, air: 1.2 } },
+  crossbow: { dmg: 20, range: 4.5, cd: 1.6, proj: 'bolt', speed: 520, splash: 0, vs: { none: 1, light: 1.4, heavy: 0.35, building: 0.3, air: 1.35 } },
   ballista: { dmg: 20, range: 5.5, cd: 1.5, proj: 'bolt', speed: 560, splash: 0, vs: { none: 1, light: 1, heavy: 0.35, building: 0.3, air: 0.8 } },
   catapult: { dmg: 60, range: 7.5, cd: 3.5, proj: 'boulder', speed: 230, splash: 22, vs: { none: 0.9, light: 0.8, heavy: 0.6, building: 2.2, air: 0 } },
   // air war: bombs dropped from above, aircraft guns and missiles, and flak to bring them down
@@ -90,7 +90,7 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   hornetgun: { dmg: 9, range: 3.5, cd: 0.45, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 0.8, heavy: 0.45, building: 0.4, air: 0.8 } },
   // Aether arms (hidden units)
   wraithlance: { dmg: 30, range: 0.8, cd: 1.3, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.95, heavy: 0.85, building: 0.4, air: 0 } },
-  hexrifle: { dmg: 15, range: 4.5, cd: 0.9, proj: 'bullet', speed: 0, splash: 0, slow: 1.5, vs: { none: 1, light: 0.5, heavy: 0.2, building: 0.25, air: 0.5 } },
+  hexrifle: { dmg: 15, range: 4.5, cd: 0.9, proj: 'bullet', speed: 0, splash: 0, slow: 1.5, vs: { none: 1, light: 0.5, heavy: 0.2, building: 0.25, air: 0.7 } },
   starbeam: { dmg: 50, range: 5, cd: 2.2, proj: 'bullet', speed: 0, splash: 0, vs: { none: 0.35, light: 0.8, heavy: 0.95, building: 2.2, air: 0 } },
   // spells: fireballs and meteors fly as glowing orbs; lightning strikes at once and leaps on
   fireball: { element: 'fire', dmg: 28, range: 4.5, cd: 1.8, proj: 'orb', speed: 300, splash: 24, vs: { none: 1.1, light: 1, heavy: 0.35, building: 0.6, air: 0.7 } },

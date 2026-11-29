@@ -1,10 +1,10 @@
 // The production sidebar: Buildings and Units tabs, each a list of items. Cells are created when the
 // available list changes and updated in place every frame, so clicks are never lost.
 import { G } from '../../game/state.ts';
-import { UNIT, isUnitType, type UnitType } from '../../data/unit.ts';
+import { UNIT, isUnitType } from '../../data/unit.ts';
 import { dpsText, teamWeaponBonus } from '../../game/dps.ts';
 import { BUILDING, type BldType } from '../../data/building.ts';
-import { atLimit, available, lockedResearch, techGate, unitNeeds, unitUpgradeNeeds, unitSlots, unitSection, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
+import { atLimit, available, lockedResearch, techGate, unitNeeds, unitUpgradeNeeds, unitSlots, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
 import { dispatch } from './dispatch.ts';
 import { buildCellHtml } from './components/build_cell.ts';
 import { ICON } from './render/icon.ts';
@@ -56,19 +56,6 @@ function showSel(on: boolean): void {
 
 const tabOf = (t: Buildable): Tab => (isUnitType(t) ? 'unit' : 'structure');
 const cells = new Map<Buildable, Cell>();
-/** Units tab sections the player folded away (remembered on this device) */
-const FOLD_KEY = 'killcraft.trainFolded';
-const folded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[]; } catch { return []; } })());
-/** each section's dot: something of it is training while it's folded */
-const sectionBusy = new Map<string, HTMLElement>();
-
-function toggleSection(el: HTMLElement): void {
-  const sec = el.dataset.section as string, fold = !folded.has(sec);
-  if (fold) folded.add(sec); else folded.delete(sec);
-  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch { /* ignore */ }
-  el.classList.toggle('build-section--folded', fold);
-  el.querySelector('.build-section-head')?.setAttribute('aria-expanded', String(!fold));
-}
 let listKey = '';
 
 /** The description, plus damage per second (with this side's Armory upgrades) for anything armed. */
@@ -88,21 +75,7 @@ function rebuild(structures: Buildable[], units: Buildable[]): void {
     return buildCellHtml(t, nameOf(t), priceOf(t), ICON[t], withDps(t), hotkeyOf(t), p ? BUILDING[p].name : '', techLevel(t));
   }).join('');
   structureList.innerHTML = html(structures) || '<p class="build-empty">Needs a Town Hall</p>';
-  // the Units tab under section headings (unitSlots keeps each section's units together); tapping a
-  // heading folds its section away, so training never takes an extra tap
-  const sections: [string, Buildable[]][] = [];
-  for (const t of units) {
-    const sec = unitSection(t as UnitType), last = sections[sections.length - 1];
-    if (last?.[0] === sec) last[1].push(t); else sections.push([sec, [t]]);
-  }
-  unitList.innerHTML = sections.map(([sec, list]) => {
-    const fold = folded.has(sec);
-    return `<div class="build-section${fold ? ' build-section--folded' : ''}" data-section="${sec}">` +
-      `<button type="button" class="build-section-head" aria-expanded="${!fold}"><span class="build-section-name">${sec}</span>` +
-      `<span class="build-section-count">${list.length}</span><span class="build-section-busy" hidden></span></button>${html(list)}</div>`;
-  }).join('') || '<p class="build-empty">Build a Barracks or War Factory</p>';
-  sectionBusy.clear();
-  for (const el of unitList.querySelectorAll<HTMLElement>('.build-section')) sectionBusy.set(el.dataset.section as string, el.querySelector('.build-section-busy') as HTMLElement);
+  unitList.innerHTML = html(units) || '<p class="build-empty">Build a Barracks or War Factory</p>';
   cells.clear();
   for (const root of document.querySelectorAll<HTMLElement>('.build-cell')) {
     const q = (s: string) => root.querySelector(s) as HTMLElement;
@@ -189,7 +162,6 @@ export function refreshSidebar(): void {
   const bar = structureList.closest('.sidebar'), watch = spectating();
   if (bar && bar.classList.contains('sidebar--watch') !== watch) bar.classList.toggle('sidebar--watch', watch);
   const busy: Record<Tab, boolean> = { structure: false, unit: false };
-  const busySecs = new Set<string>();
   for (const [type, c] of cells) {
     const line = lineOf(type), structure = line === 'structure';
     // a structure's "items" are its sites going up on the map; the ring follows the one nearest done
@@ -220,17 +192,12 @@ export function refreshSidebar(): void {
     c.root.classList.toggle('build-cell--locked', !!needs || !!upNeeds);
     c.root.classList.toggle('build-cell--active', items.length > 0);
     if (items.length) busy[tabOf(type)] = true;
-    if (items.length && isUnitType(type)) busySecs.add(unitSection(type));
     c.root.classList.toggle('build-cell--ready', placing);
     c.root.classList.toggle('build-cell--waiting', !!need);
     c.root.classList.toggle('build-cell--tech', research);
     // orders are paid in full up front: dim what the bank can't cover yet
     c.root.classList.toggle('build-cell--short', !canAfford(V.team, type) || (!items.length && atLimit(V.team, type)));
     c.root.classList.toggle('build-cell--keyed', live.has(producerOfType(type) as BldType) && (!V.keyGroup || groupOfType(type) === V.keyGroup));
-  }
-  for (const [sec, dot] of sectionBusy) {
-    const hide = !busySecs.has(sec) || !folded.has(sec);
-    if (dot.hidden !== hide) dot.hidden = hide;
   }
   if (tabs) for (const k of ['structure', 'unit'] as const) {
     const hide = k === tab || !busy[k];
@@ -283,8 +250,6 @@ export function initSidebar(structures: HTMLElement, units: HTMLElement, tooltip
     list.addEventListener('mouseleave', () => hideTooltip(tooltip));
     list.addEventListener('click', (ev) => {
       const el = ev.target as HTMLElement, cell = el.closest<HTMLElement>('.build-cell');
-      const head = el.closest('.build-section-head');
-      if (head) { toggleSection(head.parentElement as HTMLElement); return; }
       if (!cell) return;
       const type = cell.dataset.type as Buildable;
       if (el.closest('.build-cell-cancel')) dispatch({ c: 'cancel', type });

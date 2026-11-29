@@ -21,10 +21,10 @@ import { nearestOre, takeOre, walkDist } from './ore.ts';
 import { found } from './fog.ts';
 import { nearestOwn } from './query.ts';
 import { AETHER_BANKS, ORE_BANKS, banksOf, dropAt } from './haul.ts';
-import { WOOD_BANKS, chopOut, fellingOut, updChop } from './chop.ts';
+import { WOOD_BANKS, chopOut, fellingOut, freshTree, updChop } from './chop.ts';
 import { part } from './fx.ts';
 import { IDLE_GRACE, aetherJobOf, forgetAether, fetching, autoGather, keepResume, peekResume, rethink, stayOnDerrick, takeResume } from './autogather.ts';
-import { EVADE_GIVE_UP, doneFleeing, evade, evades, fledFor, hasFled, safeToWork, threatNear, watchOut } from './evade.ts';
+import { EVADE_GIVE_UP, EVADE_REPICK, doneFleeing, evade, evades, fledFor, hasFled, safeToWork, threatNear, threatenedSpot, watchOut } from './evade.ts';
 
 /** When each idle gatherer last had something to do (game seconds). */
 const idleSince = new WeakMap<Ent, number>();
@@ -112,7 +112,9 @@ const AROUND_TAKEN = 5;
 
 function pickOre(u: Ent, underway = false, around: Tile | null = null): [number, number] | null {
   // only ore the side has found: none still hidden in the fog of war
-  const bad = cantReach.get(u), danger = scrapInDanger(u), hidden = (i: number) => !found(u.team, i);
+  // salvage by an armed enemy waits; a gatherer on Evade passes over ore with an enemy by it too
+  const bad = cantReach.get(u), scrap = scrapInDanger(u), near = threatenedSpot(u), hidden = (i: number) => !found(u.team, i);
+  const danger = (i: number) => scrap(i) || near(i % MW, (i / MW) | 0);
   const free = (i: number) => !!bad?.has(i) || hidden(i) || oreTaken(i, u, true) || danger(i), ok = (i: number) => !!bad?.has(i) || hidden(i);
   // sent to pick over a wreck: what's left of it first, until it's all carried off
   const o = u.order;
@@ -154,6 +156,22 @@ function scrapInDanger(u: Ent): (i: number) => boolean {
     const x = (i % MW + 0.5) * TS, y = (((i / MW) | 0) + 0.5) * TS;
     return foes.some((e) => Math.hypot(e.x - x, e.y - y) < SCRAP_DANGER * TS);
   };
+}
+
+/**
+ * A gatherer that ran from its ore or trees and is waiting for the enemy there to go: move the job
+ * it'll go back to onto other ore or another tree of the same kind clear of enemies, if there is
+ * one. Oil and wrecks stay where they are.
+ */
+function workElsewhere(u: Ent, job: HarvestOrder): boolean {
+  if (job.wreck || (job.res && job.res !== 'wood')) return false;
+  let t: Tile | null = null;
+  if (job.res === 'wood') { const i = freshTree(u, job); if (i !== null) t = [i % MW, (i / MW) | 0]; }
+  else t = pickOre(u);
+  if (!t || threatenedSpot(u)(t[0], t[1])) return false;
+  job.tx = t[0];
+  job.ty = t[1];
+  return true;
 }
 
 /** How far (tiles) a gatherer with part of a load looks for more before heading off elsewhere. */
@@ -890,7 +908,10 @@ function act(u: Ent, dt: number): void {
         // its old job still has the enemy at it after a good wait: let it go and find other work
         // (a job the player gave it, it keeps waiting for; the computer's Workers move on)
         const job = peekResume(u);
-        if (fledFor(u) > EVADE_GIVE_UP && (job?.auto || !G.human[u.team]) && !safeToWork(u, job) && safeToWork(u, null)) takeResume(u);
+        // ore or trees elsewhere, clear of the enemy: work there rather than stand about waiting
+        // (Alex, 2026-11-29: Workers stood idle by the Town Hall while an enemy loitered by their ore)
+        if (job && fledFor(u) > EVADE_REPICK && !safeToWork(u, job) && workElsewhere(u, job)) { /* back to work */ }
+        else if (fledFor(u) > EVADE_GIVE_UP && (job?.auto || !G.human[u.team]) && !safeToWork(u, job) && safeToWork(u, null)) takeResume(u);
         else if (!safeToWork(u, peekResume(u))) { u.scan = 0.5; return; }
         doneFleeing(u);
       }

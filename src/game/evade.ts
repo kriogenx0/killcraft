@@ -58,6 +58,25 @@ export function threatNear(u: Ent, tiles = EVADE_NEAR, x = u.x, y = u.y, roam = 
   return best;
 }
 
+/** Picking a new spot to work, keep this far (tiles) from an enemy, a tile more than what sends a gatherer running. */
+export const WORK_GAP = EVADE_NEAR + 1;
+
+/**
+ * For picking where to work: is the tile (tx, ty) one an enemy stands too near for this gatherer?
+ * Builds its list of enemies once, so it's cheap to ask of many tiles. Always false for a gatherer
+ * not on Evade. Lurkers by their lair count only with `roam` (see threatNear).
+ */
+export function threatenedSpot(u: Ent, roam = false): (tx: number, ty: number) => boolean {
+  if (!evades(u)) return () => false;
+  let foes: { x: number; y: number; r: number }[] | null = null;
+  return (tx, ty) => {
+    foes ??= G.ents.filter((e) => e.kind === 'unit' && !e.dead && !allied(u.team, e.team) && danger(u, e) && (roam || !(e.wild || e.demon) || huntedBy(u, e)))
+      .map((e) => ({ x: e.x, y: e.y, r: ((e.wild || e.demon) && !huntedBy(u, e) ? Math.min(WORK_GAP, LURK_NEAR + LURK_ROAM) : huntedBy(u, e) ? WORK_GAP + 3 : WORK_GAP) * TS }));
+    const x = (tx + 0.5) * TS, y = (ty + 0.5) * TS;
+    return foes.some((f) => Math.hypot(f.x - x, f.y - y) < f.r);
+  };
+}
+
 /**
  * The nearest safe place to run to from `threat`: a drop-off, a finished defense tower or a few
  * friendly fighters, well clear of the threat and not past it. Null if there's none.
@@ -102,6 +121,8 @@ export const fledFrom = (u: Ent): Ent | null => valid(fled.get(u)?.id ?? null);
 export const fledFor = (u: Ent): number => G.gameT - (fled.get(u)?.t ?? G.gameT);
 /** Waiting longer than this (s) for its old job to clear, a gatherer finds other work instead. */
 export const EVADE_GIVE_UP = 20;
+/** After waiting this long (s) with an enemy still at its job, a gatherer works other ore or trees clear of it. */
+export const EVADE_REPICK = 3;
 
 /** Can the gatherer drop what it's doing to run? Its own work yes; an order the player gave, no. */
 export function mayRun(u: Ent): boolean {

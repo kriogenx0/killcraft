@@ -18,12 +18,20 @@ interface Form {
   /** the route: points (px) from the group's middle to the goal, and the distance along it to each */
   pts: [number, number][];
   cum: number[];
+  /** where the route goes through a waygate: jump[i] when pts[i - 1] -> pts[i] is a warp, not a walk */
+  jump: boolean[];
   /** how far along the route the centre is (px), when it was last moved, and its pace (px/s) */
   s: number;
   t: number;
   pace: number;
   /** each member's place: tiles behind the centre, and to its right */
   at: Map<number, Place>;
+  /** the block's rows front to back (by how far behind the centre), whether vehicles need a tile clear after it, and its half-width (tiles) */
+  rows: { back: number; ids: number[]; hull: boolean }[];
+  half: number;
+  /** everyone's place this tick, and the tick it was worked out */
+  lay?: Map<number, Spot>;
+  layT: number;
 }
 
 const forms = new Map<number, Form>();
@@ -53,8 +61,14 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   const route = findPath(sx, sy, ex, ey, us[0].team);
   if (route.length < 3) return; // nearly there: just walk to the spots
   const pts: [number, number][] = [[cx, cy], ...route.map(([x, y]) => [(x + 0.5) * TS, (y + 0.5) * TS] as [number, number])];
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  // a step of more than a tile is a waygate: the block goes through it, not straight across the map
+  const cum = [0], jump = [false];
+  for (let i = 1; i < pts.length; i++) {
+    const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    jump.push(i > 1 && l > 1.5 * TS);
+    cum.push(cum[i - 1] + (jump[i] ? 0 : l));
+  }
+  if (jump[jump.length - 1]) return; // it ends coming out of a waygate: just walk to the spots
   // places in the block, from the spots at the goal, in the frame they were laid out in (facing `heading`)
   const fx = Math.cos(heading), fy = Math.sin(heading);
   const at = new Map<number, Place>();
@@ -63,22 +77,41 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
     const ox = slots[i][0] - mx, oy = slots[i][1] - my;
     at.set(u.id, { back: -(ox * fx + oy * fy), lat: ox * -fy + oy * fx });
   });
-  forms.set(fid, { pts, cum, s: 0, t: G.gameT, pace: pace * MARCH * TS, at });
+  const rows = new Map<number, { back: number; ids: number[]; hull: boolean }>();
+  for (const u of ground) {
+    const p = at.get(u.id) as Place, k = Math.round(p.back * 4);
+    const r = rows.get(k) ?? { back: p.back, ids: [], hull: false };
+    r.ids.push(u.id);
+    r.hull ||= unitDef(u).cls === 'vehicle';
+    rows.set(k, r);
+  }
+  const half = Math.ceil(Math.max(1, ...[...at.values()].map((p) => Math.abs(p.lat))));
+  forms.set(fid, { pts, cum, jump, s: 0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, layT: -1 });
 }
 
-/** The way the route runs at point i (unit vector). */
-function dirAt(pts: [number, number][], i: number): [number, number] {
-  const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, Math.max(1, i))];
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+/**
+ * The point `d` px along the route (before its start: back along the first leg; past its end: on
+ * along the last), the way it runs there, and which leg it's on (legs are split by waygates).
+ */
+function along(f: Form, d: number): { x: number; y: number; dx: number; dy: number; leg: number } {
+  let i = 1, leg = 0;
+  while (i < f.cum.length - 1 && (f.cum[i] < d || f.jump[i])) { i++; if (f.jump[i]) leg++; }
+  const a = f.pts[i - 1], b = f.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l, k = d - f.cum[i - 1];
+  return { x: a[0] + dx * k, y: a[1] + dy * k, dx, dy, leg };
 }
 
-/** The point `d` px along the route (before its start: back along the first leg), and the way it runs there. */
-function along(f: Form, d: number): { x: number; y: number; dx: number; dy: number } {
-  let i = 1;
-  while (i < f.cum.length - 1 && f.cum[i] < d) i++;
-  const [dx, dy] = dirAt(f.pts, i), a = f.pts[i - 1], k = d - f.cum[i - 1];
-  return { x: a[0] + dx * k, y: a[1] + dy * k, dx, dy };
+/** Which leg of the route a unit is on: it moves on to the next one when it comes out of that waygate. */
+const legOf = new WeakMap<Ent, number>();
+function unitLeg(f: Form, u: Ent): number {
+  let leg = legOf.get(u) ?? 0;
+  for (let i = 1, k = 0; i < f.pts.length; i++) {
+    if (!f.jump[i]) continue;
+    k++;
+    if (k > leg && Math.hypot(u.x - f.pts[i][0], u.y - f.pts[i][1]) < 1.5 * TS) leg = k;
+  }
+  legOf.set(u, leg);
+  return leg;
 }
 
 const open = (x: number, y: number): boolean => {
@@ -86,15 +119,72 @@ const open = (x: number, y: number): boolean => {
   return tx >= 0 && ty >= 0 && tx < MW && ty < MH && !blkAt(x, y) && walkable(G.terr[ty * MW + tx]);
 };
 
-/** Where a unit's place in the block is now (px): pulled in toward the route, and back along it, where the block won't fit. */
-function placeOf(f: Form, p: Place): [number, number] {
-  for (const k of [1, 0.5, 0]) {
-    // squeezed in from the side: drop back behind the route instead, a file rather than a row
-    const back = p.back + (1 - k) * (Math.abs(p.lat) + (p.lat < 0 ? 0.5 : 0));
-    const c = along(f, f.s - back * TS), x = c.x - c.dy * p.lat * k * TS, y = c.y + c.dx * p.lat * k * TS;
-    if (k === 0 || (open(x, y) && los(c.x, c.y, x, y, 2))) return [x, y];
+/**
+ * Where everyone's place in the block is right now (px), laid out row by row from the front back.
+ * A row stands where it belongs when there's room for it there; where the ground is too narrow
+ * (a bridge, a canyon, a gap between woods or buildings) it splits into shorter rows that fill
+ * the width there is, middle first, one behind the other, and every row behind it drops back to
+ * make room. So in a narrow passage the block files through in order, front ranks first, nobody
+ * shares a place, and it spreads back out as soon as the ground opens up again. A place that falls
+ * on blocked ground (the tail of a long file behind where the march began) is a hold: the unit
+ * waits where it is.
+ */
+interface Spot { x: number; y: number; hold: boolean; dx: number; dy: number; leg: number }
+function layout(f: Form, members: Ent[]): Map<number, Spot> {
+  const out = new Map<number, Spot>(), here = new Set(members.map((u) => u.id));
+  let b = 0, prev: number | null = null;
+  for (const row of f.rows) {
+    const ids = row.ids.filter((id) => here.has(id));
+    b = prev == null ? row.back : b + Math.max(1, row.back - prev);
+    prev = row.back;
+    if (!ids.length) continue;
+    // nearest the middle first: they go through a gap first, the outer ones follow
+    const q = ids.sort((i, j) => Math.abs(lat(f, i)) - Math.abs(lat(f, j)) || lat(f, i) - lat(f, j));
+    for (let first = true; q.length; first = false) {
+      if (!first) b += row.hull ? 2 : 1;
+      const c = along(f, f.s - b * TS), nx = -c.dy, ny = c.dx;
+      const at = (l: number): [number, number] => [c.x + nx * l * TS, c.y + ny * l * TS];
+      // a tile further on too: a row about to go into a gap lines up behind it, not along the cliff face
+      const on = along(f, f.s - (b - 1) * TS);
+      const fits = (l: number) => {
+        const [x, y] = at(l), ax = on.x - on.dy * l * TS, ay = on.y + on.dx * l * TS;
+        return open(x, y) && los(c.x, c.y, x, y, 2) && (!open(on.x, on.y) || (open(ax, ay) && los(on.x, on.y, ax, ay, 2)));
+      };
+      const spot = (x: number, y: number, hold = false): Spot => ({ x, y, hold, dx: c.dx, dy: c.dy, leg: c.leg });
+      if (!open(c.x, c.y)) { for (const id of q.splice(0)) out.set(id, spot(c.x, c.y, true)); break; }
+      // the whole (rest of the) row fits as it stands
+      if (q.every((id) => fits(lat(f, id)))) { for (const id of q.splice(0)) { const [x, y] = at(lat(f, id)); out.set(id, spot(x, y)); } break; }
+      // too narrow: as many as there's room for, side by side across the gap, the rest a row back
+      let lo = 0, hi = 0;
+      while (lo > -f.half && fits(lo - 1)) lo--;
+      while (hi < f.half && fits(hi + 1)) hi++;
+      const take = q.splice(0, hi - lo + 1).sort((i, j) => lat(f, i) - lat(f, j));
+      // a short last row keeps to its own side of the gap
+      const mean = take.reduce((s, id) => s + lat(f, id), 0) / take.length;
+      const start = Math.max(lo, Math.min(hi - take.length + 1, Math.round(mean - (take.length - 1) / 2)));
+      take.forEach((id, k) => { const [x, y] = at(start + k); out.set(id, spot(x, y)); });
+    }
   }
-  return [f.pts[0][0], f.pts[0][1]];
+  return out;
+}
+
+const lat = (f: Form, id: number): number => (f.at.get(id) as Place).lat;
+
+/** Everyone's place this tick, worked out once a tick for the whole block. */
+function spots(fid: number, f: Form): Map<number, Spot> {
+  if (f.layT !== G.gameT || !f.lay) { f.lay = layout(f, marching(fid).filter((u) => f.at.has(u.id))); f.layT = G.gameT; }
+  return f.lay;
+}
+
+/** Is this unit in its place, or ahead of it with the place coming its way (so it should just wait)? */
+function settled(f: Form, u: Ent, p: Spot): boolean {
+  if (p.hold) return true;
+  if (unitLeg(f, u) !== p.leg) return false;
+  const d = Math.hypot(p.x - u.x, p.y - u.y);
+  if (d <= IN_PLACE * TS) return true;
+  // standing further along the route than its place, and not far off it: let the place come to it
+  const ahead = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy, side = Math.abs((u.x - p.x) * -p.dy + (u.y - p.y) * p.dx);
+  return ahead > 0 && side <= IN_PLACE * TS && d < ASTRAY * TS;
 }
 
 /** Members still marching: alive, and on this formation's move order (not off fighting something). */
@@ -107,7 +197,9 @@ function advance(fid: number, f: Form): void {
   if (dt <= 0) return;
   const us = marching(fid).filter((u) => f.at.has(u.id));
   if (!us.length) { forms.delete(fid); return; }
-  const out = us.filter((u) => { const [x, y] = placeOf(f, f.at.get(u.id) as Place); return Math.hypot(x - u.x, y - u.y) > IN_PLACE * TS; }).length;
+  const lay = spots(fid, f);
+  const out = us.filter((u) => { const p = lay.get(u.id); return p && !settled(f, u, p); }).length;
+  f.lay = undefined;
   f.s = Math.min(f.s + f.pace * dt * (out <= us.length * LAGGING ? 1 : CREEP), f.cum[f.cum.length - 1]);
 }
 
@@ -131,8 +223,16 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
     if (!released.has(u)) { released.add(u); u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy); }
     return null;
   }
-  const [x, y] = placeOf(f, p), d = Math.hypot(x - u.x, y - u.y);
-  if (d > ASTRAY * TS || !los(u.x, u.y, x, y, 4)) {
+  const sp = spots(o.fid, f).get(u.id);
+  if (!sp) return null;
+  if (settled(f, u, sp) && Math.hypot(sp.x - u.x, sp.y - u.y) > IN_PLACE * TS) {
+    // its place is behind it, or the block's tail waiting its turn: stand still, facing the march
+    u.moving = false; u.path = [[tileOf(u.x), tileOf(u.y)]];
+    u.face = turnTo(u.face, Math.atan2(sp.dy, sp.dx), unitDef(u).turn * dt);
+    return false;
+  }
+  const { x, y } = sp, d = Math.hypot(x - u.x, y - u.y);
+  if (d > ASTRAY * TS || unitLeg(f, u) !== sp.leg || !los(u.x, u.y, x, y, 4)) {
     // well off: its own way there, worked out again now and then as the place moves
     if (!u.path?.length || G.gameT - (pathedAt.get(u) ?? -9) > 1) { u.path = pathFor(u, tileOf(x), tileOf(y)); pathedAt.set(u, G.gameT); }
     return u.path.length ? null : false;
@@ -142,8 +242,7 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   else {
     // in its place, waiting for the block to move on: face the way the block is going
     u.moving = false;
-    const c = along(f, f.s - p.back * TS);
-    u.face = turnTo(u.face, Math.atan2(c.dy, c.dx), unitDef(u).turn * dt);
+    u.face = turnTo(u.face, Math.atan2(sp.dy, sp.dx), unitDef(u).turn * dt);
   }
   return false;
 }
