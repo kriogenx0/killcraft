@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { playMatch, type MatchResult } from './match.ts';
 import { report } from './report.ts';
-import { START_RESOURCES, isWeatherMode, type Difficulty, type StartResources, type WeatherMode } from '../data/setup.ts';
+import { MODES, START_RESOURCES, isWeatherMode, type Difficulty, type StartResources, type WeatherMode } from '../data/setup.ts';
 
 interface Job { seed: number; teams: number; maxSeconds: number; level: Difficulty | Difficulty[]; share?: number; ally?: number[]; weather?: WeatherMode }
 
@@ -26,13 +26,18 @@ if (!isMainThread) {
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) args.set(argv[i].slice(2), argv[i + 1]?.startsWith('--') ? 'true' : argv[++i] ?? 'true');
   const matches = Number(args.get('matches') ?? 100), teams = Number(args.get('teams') ?? 4), maxSeconds = Number(args.get('max') ?? 3600);
   const firstSeed = Number(args.get('seed') ?? 1), threads = Number(args.get('threads') ?? availableParallelism());
-  // --level hard sets every side; --level easy,normal,hard,brutal gives one per side, rotated each match
-  // so no difficulty always gets the same corner
+  // --level hard sets every side; --level easy,normal,hard,brutal gives one per side, dealt out in a
+  // different order each match (every ordering in turn), so no difficulty always gets the same corner
+  // or the same neighbours. (A plain rotation always sat Normal beside Brutal and Easy beside Hard on
+  // the four-corner map, so Normal faced Brutal's 2:00 rush in every free-for-all.)
   const levels = (args.get('level') ?? 'normal').split(',') as Difficulty[];
-  const levelFor = (i: number): Difficulty | Difficulty[] => levels.length === 1 ? levels[0] : levels.map((_, t) => levels[(t + i) % levels.length]);
-  // --res low|standard|high: starting resources; --ally 0,0,2,2: alliances (two against two)
+  const orders = permutations(levels.length);
+  const levelFor = (i: number): Difficulty | Difficulty[] => levels.length === 1 ? levels[0] : orders[i % orders.length].map((k) => levels[k]);
+  // --res low|standard|high: starting resources; --ally 2v2: two against two as a real game lines them
+  // up (bottom-left + top-left against top-right + bottom-right, MODES['2v2']), or a list like 0,1,0,1.
+  // (0,0,2,2 pairs diagonal corners, which no real game does: an ally a whole map away.)
   const share = args.has('res') ? START_RESOURCES[args.get('res') as StartResources].share : undefined;
-  const ally = args.get('ally')?.split(',').map(Number);
+  const allyArg = args.get('ally'), ally = allyArg === '2v2' ? [...MODES['2v2'].ally] : allyArg?.split(',').map(Number);
   // --weather storms|rain|off (default Storms, as in a real game)
   const w = args.get('weather'), weather = isWeatherMode(w) ? w : undefined;
   const jobs: Job[] = Array.from({ length: matches }, (_, i) => ({ seed: firstSeed + i * 7919, teams, maxSeconds, level: levelFor(i), share, ally, weather }));
@@ -59,4 +64,14 @@ if (!isMainThread) {
   const json = args.get('json');
   if (json) writeFileSync(json, JSON.stringify(results));
   console.log(report(results));
+}
+
+/** Every ordering of 0..n-1, in an order where each side sees every level within the first n of them. */
+function permutations(n: number): number[][] {
+  const out: number[][] = [];
+  const go = (pre: number[], rest: number[]) => { if (!rest.length) out.push(pre); else rest.forEach((r, k) => go([...pre, r], [...rest.slice(0, k), ...rest.slice(k + 1)])); };
+  go([], Array.from({ length: n }, (_, k) => k));
+  // interleave so short runs stay mixed: take them n! / n apart, the way a rotation would
+  const step = out.length / n;
+  return out.map((_, i) => out[(i % n) * step + Math.floor(i / n)]);
 }

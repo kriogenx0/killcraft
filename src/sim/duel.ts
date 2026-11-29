@@ -227,7 +227,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     out.push('');
   }
-  out.push('## Does every unit have a purpose?', '', `A unit has a purpose in an age if it beats at least one other unit of that age by ${NICHE} or more at equal value, or is among the three fastest at knocking down buildings. It is outclassed if another unit from the same producer, and no harder to get (creatures need a capture, Aether units need Aether), does at least as well against every opponent, better overall, and knocks down buildings about as fast. Things duels can't measure (cloaking, the hex slow, sight, speed for raiding) are not counted.`, '');
+  out.push('## Does every unit have a purpose?', '', `A unit has a purpose in an age if it beats at least one other unit of that age by ${NICHE} or more at equal value, or is among the three fastest at knocking down buildings. It is outclassed if another unit from the same producer, no harder to get (creatures need a capture, Aether units need Aether) and with the same cloak or cloak detection, does at least as well against every opponent, better overall, and knocks down buildings about as fast. Things duels can't measure (cloaking, the hex slow, sight, speed for raiding) are not counted.`, '');
   out.push('| Age | Unit | Beats clearly | Wrecks buildings (hp/s per 1000) | Outclassed by | Verdict |', '| --- | --- | --- | ---: | --- | --- |');
   for (let age = 0; age < ERA.length; age++) {
     const us = FIGHTERS.filter((t) => inAge(t, age));
@@ -239,7 +239,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       // only something no harder to get counts: creatures need a capture, Aether units need Aether
       // and one-of-a-kind units (the Titan) or ones only an egg hatches are harder still
       const rarity = (t: UnitType) => (UNIT[t].hatched || UNIT[t].limit ? 3 : UNIT[t].beast ? 2 : UNIT[t].aether ? 1 : 0);
+      // nor does something without the unit's unmeasured gift: a cloak, or seeing through cloaks
+      // (Phantom Jeep vs Scout Jeep, Sphinx vs Minotaur): duels can't show what that's worth
+      const gifts = (t: UnitType) => [UNIT[t].cloak && 'cloak', UNIT[t].detect && 'detect'].filter(Boolean);
       const over = us.filter((c) => c !== a && UNIT[c].producer === UNIT[a].producer && rarity(c) <= rarity(a) &&
+        gifts(a).every((g) => gifts(c).includes(g)) &&
         (wrecks.get(c) ?? 0) >= (wrecks.get(a) ?? 0) * 0.9 &&
         others.filter((b) => b !== c).every((b) => (scores.get(`${c}|${b}`) ?? 0) >= (scores.get(`${a}|${b}`) ?? 0) - 0.05) &&
         avg(us.filter((b) => b !== c).map((b) => scores.get(`${c}|${b}`) ?? 0)) > sa + 0.1);

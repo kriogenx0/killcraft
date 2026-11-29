@@ -85,7 +85,7 @@ export interface MatchOptions {
   level?: Difficulty | Difficulty[];
   /** starting ore and wood, as a share of the normal amount */
   share?: number;
-  /** each side's alliance (e.g. [0, 0, 2, 2] for two against two) */
+  /** each side's alliance (e.g. [0, 1, 0, 1] for two against two, as MODES['2v2'] lines them up) */
   ally?: number[];
   /** rain and storms (default Storms, as in a real game) */
   weather?: WeatherMode;

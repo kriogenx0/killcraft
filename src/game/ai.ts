@@ -424,6 +424,38 @@ export function findSite(team: number, type: BldType): Tile | null {
     const n = treesNear(tx, ty, s);
     if (n > bestTrees) { bestTrees = n; best = [tx, ty]; }
   }
+  return best ?? (yard.kind === 'bld' && !rebuild ? nearestSite(team, type, yard) : null);
+}
+
+/** Offsets (tiles) around a point out to SITE_SCAN, nearest first. */
+const SITE_SCAN = 26;
+const scanRing: Tile[] = (() => {
+  const out: Tile[] = [];
+  for (let dy = -SITE_SCAN; dy <= SITE_SCAN; dy++) for (let dx = -SITE_SCAN; dx <= SITE_SCAN; dx++) out.push([dx, dy]);
+  return out.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+})();
+/** Spots a scan for a site may flood-fill (sealsIn) before giving up, so a packed base costs little. */
+const SEAL_TRIES = 24;
+
+/**
+ * Once a base is built up, random throws round the Town Hall stop finding room (late in a game the
+ * computer logged "no room to place" every few seconds with thousands banked). Any spot by any of
+ * its buildings is allowed, so walk out from the Town Hall and take the nearest one that fits.
+ */
+function nearestSite(team: number, type: BldType, yard: Ent): Tile | null {
+  const s = BUILDING[type].size, cx = Math.floor(yard.x / TS - s / 2), cy = Math.floor(yard.y / TS - s / 2);
+  let seals = 0, best: Tile | null = null, bestTrees = -1, found = 0;
+  for (const [dx, dy] of scanRing) {
+    const tx = cx + dx, ty = cy + dy;
+    if (!canPlace(tx, ty, s, team, true, false, 'base')) continue;
+    if (++seals > SEAL_TRIES) break;
+    if (sealsIn(team, yard, footprint(tx, ty, s))) continue;
+    if (type !== 'mill') return [tx, ty];
+    // a mill: the most trees among the first few spots that fit
+    const n = treesNear(tx, ty, s);
+    if (n > bestTrees) { bestTrees = n; best = [tx, ty]; }
+    if (++found >= 8) break;
+  }
   return best;
 }
 
