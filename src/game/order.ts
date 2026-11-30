@@ -216,20 +216,35 @@ export function formHeading(gx: number, gy: number, cx: number, cy: number): num
   return Math.round(Math.atan2(gy + 0.5 - cy / TS, gx + 0.5 - cx / TS) / (Math.PI / 4)) * (Math.PI / 4);
 }
 
+/** Each group's block as last drawn up (its rows of unit ids, front to back), kept by its lowest-id member. */
+const drawnUp = new WeakMap<Ent, { key: string; rows: number[][] }>();
+
 function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[]): Tile[] {
   const n = us.length, oct = formHeading(gx, gy, cx, cy);
   const fx = Math.round(Math.cos(oct)), fy = Math.round(Math.sin(oct)), px = -fy, py = fx; // forward, and to the right
   const width = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
-  // rows front to back: each rank in rows of `width`, each row ordered from side to side
-  const rows: number[][] = [];
-  const ranks = groupRanks(us);
-  for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
-    const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
-    // fill rows front to back, picking for each row the members furthest forward now; in the front
-    // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
-    const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
-    ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
-    for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+  // rows front to back: each rank in rows of `width`, each row ordered from side to side. Worked out
+  // once for a group (Alex, 2026-11-30: "once a formation with a group is determined, it doesn't need
+  // to change"): the same group ordered on keeps everyone where they stand in the block, which just
+  // turns to face the new way. A different group (one fell, one joined) is drawn up afresh.
+  const key = us.map((u) => u.id).sort((a, b) => a - b).join(','), keeper = us.reduce((a, b) => (b.id < a.id ? b : a));
+  const kept = drawnUp.get(keeper);
+  let rows: number[][];
+  if (kept?.key === key) {
+    const at = new Map(us.map((u, i) => [u.id, i]));
+    rows = kept.rows.map((row) => row.map((id) => at.get(id) as number));
+  } else {
+    rows = [];
+    const ranks = groupRanks(us);
+    for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
+      const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
+      // fill rows front to back, picking for each row the members furthest forward now; in the front
+      // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
+      const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
+      ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
+      for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+    }
+    drawnUp.set(keeper, { key, rows: rows.map((row) => row.map((i) => us[i].id)) });
   }
   // a tank is longer than a tile: going straight along a row of tiles, a row with vehicles in it
   // keeps a tile clear before and after it, so they don't sit nose to tail (diagonal rows have room)
