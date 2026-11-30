@@ -11,6 +11,7 @@ import { burst, explosion } from './fx.ts';
 import { dropAether } from './aether.ts';
 import { salvageSpots } from './economy.ts';
 import { leaderHandicap } from './ai.ts';
+import { drown } from './naval.ts';
 
 /** Workers start on "Fix, then harvest" (they never attack); a player's troops on Move & attack, the computer's on engage. */
 function baseEnt(kind: EntKind, type: EntType, team: number, x: number, y: number, hp: number): Ent {
@@ -60,6 +61,7 @@ export function kill(e: Ent): void {
   if (e.dead) return;
   e.dead = true;
   hooks.killed(e);
+  if (e.aboard?.length) drown(e); // a transport's troops go down with it
   if (e.kind === 'unit' && e.ae) dropAether(e); // carried Aether falls where it stood
   if (e.w) setBlk(e, false);
   if (e.kind === 'source') return; // crystals and Aether just vanish: no rubble

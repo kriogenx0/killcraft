@@ -1,6 +1,6 @@
 import { reachAge } from './age.testkit.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { G, hooks, isAir, isHarvester } from './state.ts';
+import { G, LAND_BLK, SEA_BLK, hooks, isAir, isHarvester, isShip } from './state.ts';
 import { MW, STEP, TREE, TS } from './const.ts';
 import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
@@ -65,7 +65,7 @@ describe('production', () => {
   });
 
   it('places a structure first, pays for it then, and builds it on site', () => {
-    expect(available(0, 'structure')).toEqual(['power', 'mill', 'camp', 'palisade', 'stonewall']);
+    expect(available(0, 'structure')).toEqual(['power', 'mill', 'camp', 'tower', 'palisade', 'stonewall']);
     expect(enqueue(0, 'power')).toBe(false); // structures don't queue: they start when placed
     expect(G.credits[0]).toBe(START_CREDITS);
     const yard = G.ents.find((e) => e.team === 0 && e.type === 'yard');
@@ -652,7 +652,7 @@ describe('a computer-vs-computer match', () => {
       expect(income[team]).toBeGreaterThan(0);
       if (!raided[team]) expect(G.ents.some((e) => e.team === team && isHarvester(e))).toBe(true);
     }
-    // nothing on the ground may stand inside a wall or building (fliers pass over them)
-    for (const u of G.ents.filter((e) => e.kind === 'unit' && !isAir(e))) expect(G.blk[Math.floor(u.y / TS) * MW + Math.floor(u.x / TS)]).toBe(0);
+    // nothing on the ground may stand inside a wall or building (fliers pass over them), nor a ship ashore
+    for (const u of G.ents.filter((e) => e.kind === 'unit' && !isAir(e))) expect((isShip(u) ? SEA_BLK : LAND_BLK)[Math.floor(u.y / TS) * MW + Math.floor(u.x / TS)], u.type).toBe(0);
   }, 45_000);
 });

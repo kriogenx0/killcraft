@@ -2,7 +2,7 @@
 // part of their ore behind for harvesters. Ore fields themselves are in ore.ts.
 import { refitBonus } from './refit.ts';
 import { G, hooks, type Ent } from './state.ts';
-import { MW, MH, TS, TREE, GRASS } from './const.ts';
+import { MW, MH, TS, TREE, GRASS, floatable } from './const.ts';
 import { ORE_TILE_MAX } from '../data/ore.ts';
 import { UNIT, isUnitType } from '../data/unit.ts';
 import { BUILDING, type BldType } from '../data/building.ts';
@@ -38,7 +38,7 @@ export const storeMax = (b: Ent): number => (b.type === 'derrick' ? DERRICK_STOR
 /** Oil tiles a derrick at (tx, ty, size s) reaches. */
 function wellTiles(tx: number, ty: number, s: number): number[] {
   const list: number[] = [];
-  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0) list.push(i); });
+  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0 && !floatable(G.terr[i])) list.push(i); }); // offshore oil is for Work Boats (game/naval.ts)
   return list;
 }
 

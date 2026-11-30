@@ -1,11 +1,12 @@
 // Player commands. Every player action goes through here, whether applied locally (solo) or
 // received from a network client (online), so the server can validate everything a client asks for.
-import { G, REACTS, STANCES, allied, isHarvester, say, targetable, unitDef, valid, type Ent, type React, type Stance } from './state.ts';
+import { G, STANCES, allied, isHarvester, isShip, say, targetable, unitDef, valid, withGrid, type Ent, type Stance } from './state.ts';
+import { isTransport, moveMixed, orderBoard, orderLand, orderTrawl } from './naval.ts';
 import { MW, MH, TREE, TS } from './const.ts';
 import { UNIT_TYPES } from '../data/unit.ts';
 import { BLD_TYPES, type BldType } from '../data/building.ts';
 import { TECH_TYPES } from '../data/era.ts';
-import { canBeEscorted, groupMove, orderAttack, orderEscort, orderChop, orderFix, orderHarvest, orderHaul, orderReturn, orderStop, setOrder, setReact, setStance } from './order.ts';
+import { canBeEscorted, groupMove, orderAttack, orderEscort, orderChop, orderFix, orderHarvest, orderHaul, orderReturn, orderStop, setOrder, setStance } from './order.ts';
 import { cancel, enqueue, startSite, toggleHold, type Buildable } from './production.ts';
 import { scrap, toggleRepair } from './building.ts';
 import { toggleRefit } from './refit.ts';
@@ -21,7 +22,6 @@ export type Command =
   | { c: 'move'; ids: number[]; tx: number; ty: number; form?: boolean; queue?: boolean }
   | { c: 'patrol'; ids: number[]; tx: number; ty: number; form?: boolean }
   | { c: 'stance'; ids: number[]; stance: Stance }
-  | { c: 'react'; ids: number[]; react: React }
   | { c: 'stop'; ids: number[] }
   /** Return Aether on or off: on (the default), a unit carrying Aether walks it home before taking orders */
   | { c: 'aether'; ids: number[]; on: boolean }
@@ -49,7 +49,11 @@ export type Command =
   | { c: 'scrap'; id: number }
   | { c: 'upgrade'; id: number }
   /** give a fallen ally a new Town Hall and two Workers (team games) */
-  | { c: 'revive'; team: number };
+  | { c: 'revive'; team: number }
+  /** troops go down to the shore and climb aboard one of the side's transports (game/naval.ts) */
+  | { c: 'board'; ids: number[]; target: number }
+  /** transports land everyone aboard on the shore by a spot (game/naval.ts) */
+  | { c: 'unload'; ids: number[]; tx: number; ty: number };
 
 const MAX_IDS = 200;
 const BUILDABLE = new Set<string>([...UNIT_TYPES, ...BLD_TYPES, ...TECH_TYPES]);
@@ -69,8 +73,6 @@ export function parseCommand(raw: unknown): Command | null {
       return isIds(o.ids) && inMap(o.tx, o.ty) ? { c: o.c, ids: o.ids, tx: o.tx as number, ty: o.ty as number, ...(o.form === true ? { form: true } : {}), ...(o.c === 'move' && o.queue === true ? { queue: true } : {}) } : null;
     case 'stance':
       return isIds(o.ids) && (STANCES as readonly unknown[]).includes(o.stance) ? { c: 'stance', ids: o.ids, stance: o.stance as Stance } : null;
-    case 'react':
-      return isIds(o.ids) && (REACTS as readonly unknown[]).includes(o.react) ? { c: 'react', ids: o.ids, react: o.react as React } : null;
     case 'aether':
       return isIds(o.ids) && typeof o.on === 'boolean' ? { c: 'aether', ids: o.ids, on: o.on } : null;
     case 'stop':
@@ -83,9 +85,11 @@ export function parseCommand(raw: unknown): Command | null {
     case 'fix':
     case 'attack':
     case 'escort':
+    case 'board':
       return isIds(o.ids) && isInt(o.target) ? { c: o.c, ids: o.ids, target: o.target } : null;
     case 'harvest':
-      return isIds(o.ids) && inMap(o.tx, o.ty) ? { c: 'harvest', ids: o.ids, tx: o.tx as number, ty: o.ty as number } : null;
+    case 'unload':
+      return isIds(o.ids) && inMap(o.tx, o.ty) ? { c: o.c, ids: o.ids, tx: o.tx as number, ty: o.ty as number } : null;
     case 'rally':
       return isInt(o.id) && inWorld(o.x, o.y) ? { c: 'rally', id: o.id, x: o.x as number, y: o.y as number } : null;
     case 'muster':
@@ -127,12 +131,12 @@ export function applyCommand(team: number, cmd: Command): void {
   // a new order replaces the job a Worker meant to go back to (a change of stance doesn't)
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether') for (const u of ownUnits(team, cmd.ids)) { forgetResume(u); forgetAether(u); doneFleeing(u); }
   // a new order (not a queued move, and not a change of how they fight) drops the stops still to come
-  if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && !(cmd.c === 'move' && cmd.queue)) ownUnits(team, cmd.ids).forEach(clearWaypoints);
+  if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether' && !(cmd.c === 'move' && cmd.queue)) ownUnits(team, cmd.ids).forEach(clearWaypoints);
   // units walking Aether home take the order once it's banked
   if ('ids' in cmd && cmd.c !== 'tend' && cmd.c !== 'stance' && cmd.c !== 'aether' && ownUnits(team, cmd.ids).some((u) => u.aeRun))
     say(team, 'Carrying Aether home first. Turn off Return Aether to send them now');
   // a Medic ordered along with other units looks after them (game/ward.ts)
-  if ('ids' in cmd && cmd.c !== 'stance' && cmd.c !== 'react' && cmd.c !== 'aether' && cmd.c !== 'tend') setWards(ownUnits(team, cmd.ids), cmd.c === 'attack' ? cmd.target : undefined);
+  if ('ids' in cmd && cmd.c !== 'stance' && cmd.c !== 'aether' && cmd.c !== 'tend') setWards(ownUnits(team, cmd.ids), cmd.c === 'attack' ? cmd.target : undefined);
   switch (cmd.c) {
     case 'aether':
       for (const u of ownUnits(team, cmd.ids)) u.aeKeep = cmd.on ? undefined : true;
@@ -144,17 +148,19 @@ export function applyCommand(team: number, cmd: Command): void {
       break;
     case 'move':
       if (cmd.queue) queueMove(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, cmd.form);
-      else groupMove(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, false, cmd.form);
+      // ships move on the water; a loaded transport sent onto land goes to the shore there and lands its troops
+      else moveMixed(ownUnits(team, cmd.ids), cmd.tx, cmd.ty, (us, x, y) => groupMove(us, x, y, false, cmd.form));
       break;
     case 'patrol':
       // only units that can fight patrol, and Medics (they heal the wounded along the way)
-      groupMove(ownUnits(team, cmd.ids).filter((u) => unitDef(u).weapon || u.type === 'medic'), cmd.tx, cmd.ty, true, cmd.form);
+      {
+        const us = ownUnits(team, cmd.ids).filter((u) => unitDef(u).weapon || u.type === 'medic');
+        withGrid(true, () => groupMove(us.filter(isShip), cmd.tx, cmd.ty, true));
+        groupMove(us.filter((u) => !isShip(u)), cmd.tx, cmd.ty, true, cmd.form);
+      }
       break;
     case 'stance':
       for (const u of ownUnits(team, cmd.ids)) setStance(u, cmd.stance);
-      break;
-    case 'react':
-      for (const u of ownUnits(team, cmd.ids)) setReact(u, cmd.react);
       break;
     case 'stop':
       ownUnits(team, cmd.ids).forEach(orderStop);
@@ -162,9 +168,19 @@ export function applyCommand(team: number, cmd: Command): void {
     case 'harvest':
       // on a tree, Workers chop wood; elsewhere, harvesters and Workers dig ore
       for (const u of ownUnits(team, cmd.ids)) if (isHarvester(u)) (G.terr[cmd.ty * MW + cmd.tx] === TREE ? orderChop : orderHarvest)(u, cmd.tx, cmd.ty);
+      // Work Boats fish the sea ore or oil there (or the nearest)
+      else if (unitDef(u).trawl && !orderTrawl(u, cmd.tx, cmd.ty)) say(team, 'No ore or oil out on the water');
+      break;
+    case 'board': {
+      const t = valid(cmd.target);
+      if (t && t.team === team && isTransport(t)) orderBoard(ownUnits(team, cmd.ids), t);
+      break;
+    }
+    case 'unload':
+      for (const u of ownUnits(team, cmd.ids)) if (isTransport(u) && u.aboard?.length && !orderLand(u, cmd.tx, cmd.ty)) say(team, 'No shore to land on there');
       break;
     case 'return':
-      for (const u of ownUnits(team, cmd.ids)) if (isHarvester(u)) orderReturn(u);
+      for (const u of ownUnits(team, cmd.ids)) if (isHarvester(u) || unitDef(u).trawl) orderReturn(u);
       break;
     case 'gather': {
       let sent = 0;

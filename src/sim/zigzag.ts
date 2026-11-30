@@ -61,7 +61,7 @@ const LEGS: [number, number, number][] = [
 ];
 
 export interface LegReport { leg: number; to: [number, number]; samples: number; ahead: Record<string, number>; worst: Record<string, number>; secs: number }
-export interface ZigzagResult { legs: LegReport[]; ahead: Record<string, number>; samples: number; finalAhead: Record<string, number>; strays: number; stuck: number; secs: number }
+export interface ZigzagResult { back: number; worstBack: number; legs: LegReport[]; ahead: Record<string, number>; samples: number; finalAhead: Record<string, number>; strays: number; stuck: number; secs: number }
 
 /** How far (tiles of walking) in front of the leading front-line unit another counts as out in front. */
 export const LEAD_SLACK = 1.5;
@@ -113,7 +113,7 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
   const ids = us.map((u) => u.id);
   const legs: LegReport[] = [], total: Record<string, number> = {}, finalAhead: Record<string, number> = {};
   const still = new Map<Ent, [number, number, number]>(), stuckOnes = new Set<Ent>();
-  let samples = 0, strays = 0;
+  let samples = 0, strays = 0, back = 0, worstBack = 0, legsN = 0;
   const T0 = G.gameT;
   const tick = () => {
     update(STEP);
@@ -164,9 +164,16 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
       }
     };
     const goals = new Map(us.map((u) => [u, u.order?.t === 'move' ? [u.order.gx, u.order.gy] : null]));
+    // how far each walks away from where it's going (tiles): turning round to its place behind it
+    const prev = new Map(live.map((u) => [u, left(u)])), backed = new Map<Ent, number>();
     for (let i = 0; G.gameT - start < Math.min(next, 90); i++) {
       const had = us.filter((u) => u.order);
       tick();
+      for (const u of live) {
+        if (u.dead || !u.order || u.atkT > 0) continue;
+        const now = left(u), was = prev.get(u) as number;
+        if (Number.isFinite(now) && Number.isFinite(was) && now !== was) { if (now > was) backed.set(u, (backed.get(u) ?? 0) + now - was); prev.set(u, now); }
+      }
       // anyone who gave up the march well short of its spot
       for (const u of had) {
         const g = goals.get(u);
@@ -181,19 +188,26 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
       judge(rep.ahead, rep.worst);
     }
     rep.secs = Math.round(G.gameT - start);
+    if (G.gameT - start > 3) {
+      // (a tile's step back and forth while jostling isn't walking back)
+      const b = live.map((u) => Math.max(0, (backed.get(u) ?? 0) - 1));
+      back += b.reduce((a, c) => a + c, 0) / live.length; legsN++;
+      worstBack = Math.max(worstBack, ...b);
+      if (process.env.ZZ_BACK) console.log(`   leg ${l + 1}: back ${live.map((u, i) => b[i] > 1 ? `${u.type}#${u.id} ${b[i].toFixed(1)}` : '').filter(Boolean).join(', ')}`);
+    }
     for (const [kd, n] of Object.entries(rep.ahead)) total[kd] = (total[kd] ?? 0) + n;
     // once there: the block as it stands
     if (next === Infinity && !us.some((u) => !u.dead && u.order)) judge(finalAhead);
     legs.push(rep);
     if (process.env.ZZ_DEBUG) console.log(`leg ${rep.leg} to ${tx},${ty}${LEGS[l][2] === Infinity ? '' : ` (given ${LEGS[l][2]}s into the last)`}: ${rep.secs}s, ${rep.samples} looks, out in front: ${JSON.stringify(rep.ahead)} worst ${JSON.stringify(rep.worst)}`);
   }
-  return { legs, ahead: total, samples, finalAhead, strays, stuck: stuckOnes.size, secs: Math.round(G.gameT - T0) };
+  return { back: Math.round((back / Math.max(1, legsN)) * 100) / 100, worstBack: Math.round(worstBack * 10) / 10, legs, ahead: total, samples, finalAhead, strays, stuck: stuckOnes.size, secs: Math.round(G.gameT - T0) };
 }
 
 if (process.argv[1]?.endsWith('zigzag.ts')) {
   const seeds = process.argv.slice(2).map(Number), g = process.env.ZZ_GROUP ?? 'mixed', m = process.env.ZZ_MAP ?? 'open';
   for (const map of m === 'all' ? Object.keys(MAPS) : m.split(',')) for (const s of seeds.length ? seeds : [1, 2, 3]) {
     const r = zigzag(s, !!process.env.ZZ_FOES, g, map);
-    console.log(`${g} on ${map} seed ${s}: ${r.secs}s for all legs (${r.legs.filter((l) => LEGS[l.leg - 1][2] === Infinity).map((l) => l.secs).join('/')}s to arrive), ${r.samples} looks, out in front: ${JSON.stringify(r.ahead)}; once there: ${JSON.stringify(r.finalAhead)}; stopped short ${r.strays}, stuck ${r.stuck}`);
+    console.log(`${g} on ${map} seed ${s}: ${r.secs}s for all legs (${r.legs.filter((l) => LEGS[l.leg - 1][2] === Infinity).map((l) => l.secs).join('/')}s to arrive), ${r.samples} looks, out in front: ${JSON.stringify(r.ahead)}; once there: ${JSON.stringify(r.finalAhead)}; stopped short ${r.strays}, stuck ${r.stuck}; walked back ${r.back} tiles a leg each on average, worst ${r.worstBack}`);
   }
 }

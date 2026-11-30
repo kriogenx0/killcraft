@@ -1,6 +1,7 @@
 // The top bar (ore, wood, oil, Aether once found, power, age, time) and the selection panel with its commands.
+import { isTransport } from '../../game/naval.ts';
 import { canEscort } from '../../game/order.ts';
-import { G, STANCES, allied, hostile, bldDef, loadOf, isHarvester, isOrganic, reactOf, unitDef, valid, type Ent, type React, type Stance } from '../../game/state.ts';
+import { G, STANCES, allied, hostile, bldDef, loadOf, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Stance } from '../../game/state.ts';
 import { UNIT, isUnitType, type UnitType } from '../../data/unit.ts';
 import { WEAPON, type ArmorClass, type WeaponType } from '../../data/weapon.ts';
 import { extraHall, scrapRefund } from '../../game/building.ts';
@@ -28,7 +29,7 @@ import { hideTooltip, showTooltip } from '../../components/tooltip/tooltip.ts';
 import { CHIP_ICON, ICON } from './render/icon.ts';
 import { behind, lvlOf, refitBonus, refitPrice, refitTime } from '../../game/refit.ts';
 import { commandsHtml, type Command } from './components/command_button.ts';
-import { BUILDING_KEYS, COMMAND_KEYS, ESCORT_KEY, FOLLOW_KEY, FORMATION_KEY, RALLY_KEY, REACT_KEYS, keyLabel } from './keyboard.ts';
+import { BUILDING_KEYS, COMMAND_KEYS, ESCORT_KEY, FOLLOW_KEY, FORMATION_KEY, RALLY_KEY, keyLabel } from './keyboard.ts';
 import { followable, followingSelection, toggleFollow } from './follow_cam.ts';
 import { V, canToggleFormation, ownSelected, spectating, toggleFormation, selectedUnits } from './view_state.ts';
 import { burning, cursed, frozen, lusting, poisoned, shielded, sludged, wet } from '../../game/spells.ts';
@@ -63,7 +64,7 @@ let armyMarkup = '';
 /**
  * A selected unit's card has two tabs (Alex, 2026-11-29): Details (description and stats only) and
  * Orders (what you tell it to do and its own settings together: Move, Stop, Formation, attack mode,
- * when attacked, gather...). Each setting's bar folds under its caption. Buildings keep one card.
+ * gather...). Each setting's bar folds under its caption. Buildings keep one card.
  */
 type SelTab = 'details' | 'orders';
 const SEL_TABS: readonly SelTab[] = ['details', 'orders'];
@@ -84,7 +85,7 @@ function syncSelTabs(): void {
   for (const b of selTabs.querySelectorAll<HTMLElement>('[data-seltab]')) b.setAttribute('aria-selected', String(b.dataset.seltab === selTab));
 }
 
-/** Setting bars folded under their caption (Attack mode, When attacked, Gather), kept per device. */
+/** Setting bars folded under their caption (Attack mode, Gather), kept per device. */
 const FOLD_KEY = 'killcraft.folded.v1';
 const folded: Set<string> = (() => {
   try {
@@ -113,29 +114,13 @@ export function setSelection(list: Ent[]): void {
   refreshCommands(true);
 }
 
+/** The attack mode also decides what a unit does when attacked (Alex, 2026-11-30: no separate When attacked bar). */
 const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
-  engage: { label: 'Stop & attack', tip: 'Stop to fight enemies met on the way, then carry on' },
-  skirmish: { label: 'Move & attack', tip: 'Shoot enemies in range without stopping (default)' },
-  passive: { label: 'Don\'t attack', tip: 'Hold fire. Set to Evade when attacked (below), it also keeps away from enemies that come near. Workers and Harvesters run for safety and go back to work once it\'s clear' },
-  tend: { label: 'Fix & Harvest', tip: `Workers: never attack. When free, build sites, repair buildings and patch up troops within ${TEND_RADIUS} tiles, then go back to harvesting (default)` },
+  skirmish: { label: 'Move & attack', tip: 'Follows your orders whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, shooting enemies in range on the way. Left standing, it holds its ground and fires at what\'s in range (default)' },
+  engage: { label: 'Attack & Pursue', tip: 'Stops to fight enemies met on the way, and goes after whoever attacks it, then carries on' },
+  passive: { label: 'Don\'t attack', tip: 'Hold fire and run away from attackers and from enemies that come near. Workers and Harvesters run for safety and go back to work once it\'s clear' },
+  tend: { label: 'Fix & Harvest', tip: `Workers: never attack, and run from danger. When free, build sites, repair buildings and patch up troops within ${TEND_RADIUS} tiles, then go back to harvesting (default)` },
 };
-
-/** What a unit does when it's attacked: a second pick-one bar under the attack modes, in Alex's order. */
-const REACT_INFO: Record<React, { label: string; key: string; tip: string }> = {
-  evade: { label: 'Evade', key: REACT_KEYS.evade, tip: 'When attacked, run away from the attacker. Workers and Harvesters (their default) also run from enemies that come near, to the Town Hall, a Resource Drop or friendly troops, and go back to work once it\'s safe. Orders you gave come first' },
-  pursue: { label: 'Pursue', key: REACT_KEYS.pursue, tip: 'When attacked, go after the attacker and fight it (default for fighters)' },
-  hold: { label: 'Follow Orders', key: REACT_KEYS.hold, tip: 'Do what you told it, whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, firing on the way. Left standing, it holds its ground and fires back only at what\'s in range. Workers, Harvesters and Medics carry on working (Medics\' default)' },
-};
-const REACT_ORDER: React[] = ['evade', 'pursue', 'hold'];
-const REACT_GROUP = 'When attacked';
-
-/** The When attacked bar for the selected units: Pursue only if one of them can fight. */
-function reactCommands(s: Ent[]): Command[] {
-  const us = s.filter((u) => u.kind === 'unit'), fighters = us.some((u) => unitDef(u).weapon && !isHarvester(u));
-  return REACT_ORDER.filter((r) => r !== 'pursue' || fighters).map((r): Command => ({
-    id: `react:${r}`, label: REACT_INFO[r].label, hotkey: REACT_INFO[r].key, icon: ICON[`react:${r}`], tip: REACT_INFO[r].tip, group: REACT_GROUP, active: us.every((u) => reactOf(u) === r),
-  }));
-}
 
 /** caption over the stance buttons, which are drawn joined as one pick-one bar */
 const STANCE_GROUP = 'Attack mode';
@@ -233,15 +218,17 @@ export function commandList(): Command[] {
       ...(s.some((u) => u.kind === 'unit' && (unitDef(u).weapon || u.type === 'medic')) ? [{ id: 'patrol', label: 'Patrol', hotkey: COMMAND_KEYS.patrol, icon: ICON.patrol, tip: 'Walk back and forth between here and a point, fighting by stance on the way (Medics heal the wounded they pass)' }] : []),
       ...(s.some((u) => u.kind === 'unit' && canEscort(u)) ? [{ id: 'escort', label: 'Escort', hotkey: ESCORT_KEY, icon: ICON.escort, tip: 'Pick a friendly unit to escort: they keep close around it, fight off enemies that come at it, and go back to it after. Right-click a friendly unit to escort it too' }] : []),
       { id: 'stop', label: 'Stop', hotkey: COMMAND_KEYS.stop, icon: ICON.stop, tip: 'Stop current orders' },
-      // units that can't attack (Harvesters, Medics) have no attack modes, only what to do when attacked
+      // units that can't attack (Harvesters, Medics) have no attack modes: Harvesters run from danger, Medics carry on
       ...(s.every(unarmed)
         ? []
         // Fix, then harvest is for Workers only (and is theirs by default)
         : STANCE_ORDER.filter((st) => st !== 'tend' || s.some((u) => u.type === 'worker'))
           .map((st): Command => ({ id: st, label: STANCE_INFO[st].label, hotkey: COMMAND_KEYS[st], icon: ICON[st], tip: STANCE_INFO[st].tip, group: STANCE_GROUP, active: s.filter((u) => st !== 'tend' || u.type === 'worker').every((u) => u.stance === st) }))),
-      ...reactCommands(s),
       // a Harvester's one job, a button to send it back to it
       ...(s.some(isHarvester) ? [{ id: 'harvest', label: 'Harvest', hotkey: COMMAND_KEYS['gather:ore'], icon: ICON.harvest, tip: 'Go and dig ore: the ore nearest your base first, bringing it to the nearest Refinery or Town Hall' }] : []),
+      // ships (game/naval.ts): Work Boats go fishing, loaded transports land their troops on the nearest shore
+      ...(s.some((u) => u.kind === 'unit' && unitDef(u).trawl) ? [{ id: 'fish', label: 'Fish', hotkey: '', icon: ICON.workboat ?? ICON.harvest, tip: 'Fish the sea ore or oil nearest your Shipyard and bring it home there. Right-click sea ore or an oil slick to pick the spot' }] : []),
+      ...(s.some((u) => isTransport(u) && !!u.aboard?.length) ? [{ id: 'unload', label: `Unload (${s.reduce((n, u) => n + (u.aboard?.length ?? 0), 0)})`, hotkey: '', icon: ICON.landing ?? ICON.move, tip: 'Land everyone aboard on the nearest shore. To land them somewhere else, right-click the ground there' }] : []),
       // on whenever a group is picked, and while it's on with any unit picked, so it can always be turned off
       ...(canToggleFormation() ? [formationCommand()] : []),
       aetherCommand(s),
@@ -295,7 +282,8 @@ export function runCommand(id: string): void {
   else if (id === 'move' || id === 'attack' || id === 'patrol' || id === 'escort' || id === 'rally') V.mode = { t: id };
   else if (id.startsWith('gather:')) dispatch({ c: 'gather', ids: ids(s.filter((u) => u.type === 'worker')), res: id.slice(7) as GatherRes });
   else if (id === 'harvest') dispatch({ c: 'gather', ids: ids(s.filter(isHarvester)), res: 'ore' });
-  else if (id.startsWith('react:')) dispatch({ c: 'react', ids: ids(s.filter((u) => u.kind === 'unit')), react: id.slice(6) as React });
+  else if (id === 'fish') for (const u of s.filter((e) => e.kind === 'unit' && unitDef(e).trawl)) dispatch({ c: 'harvest', ids: [u.id], tx: tileOf(u.x), ty: tileOf(u.y) });
+  else if (id === 'unload') for (const u of s.filter((e) => isTransport(e) && !!e.aboard?.length)) dispatch({ c: 'unload', ids: [u.id], tx: tileOf(u.x), ty: tileOf(u.y) });
   else if (isStance(id)) dispatch({ c: 'stance', ids: ids(s.filter((u) => u.kind === 'unit')), stance: id });
   else if (id === 'aether') { const us = s.filter((u) => u.kind === 'unit'); dispatch({ c: 'aether', ids: ids(us), on: !us.every((u) => !u.aeKeep) }); }
   else if (id === 'stop') dispatch({ c: 'stop', ids: ids(s.filter((u) => u.kind === 'unit')) });
@@ -351,10 +339,11 @@ export function unitAction(e: Ent): string {
   if (e.aeRun ?? wantsHome(e)) return 'Carrying Aether home';
   if (e.shot !== null && valid(e.shot)) return `Shooting at ${entName(e.shot)}`;
   if (!o) return 'Idle';
-  if (o.t === 'move') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : 'Moving';
+  if (o.t === 'move') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : o.land ? 'Sailing to land troops' : 'Moving';
   if (o.t === 'attack') return `Attacking ${entName(o.tgt)}`;
   if (o.t === 'heal') return `Healing ${entName(o.tgt)}`;
   if (o.t === 'escort') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : `Escorting ${entName(o.tgt)}`;
+  if (o.t === 'board') return `Boarding ${entName(o.tgt)}`;
   if (o.res === 'wood' && o.st === 'gather') return 'Chopping wood';
   // on the way home it's what it carries that counts, which may not be what it's off to gather next
   const what = o.st === 'ret' || o.st === 'unload' ? e.cargo ?? 'ore' : o.res ?? 'ore';
@@ -409,7 +398,7 @@ function unitDetails(e: Ent): string {
     ['Cost', costText(e.type)],
   ];
   if (d.weapon) rows.push(['DPS', dpsRow(d.weapon, weaponFactor(e)), true]);
-  if (insight(e)) rows.push(['Doing', `${unitAction(e)}${unarmed(e) ? '' : ` · ${STANCE_INFO[e.stance].label}`} · ${REACT_INFO[reactOf(e)].label} when attacked`, true]);
+  if (insight(e)) rows.push(['Doing', `${unitAction(e)}${unarmed(e) ? '' : ` · ${STANCE_INFO[e.stance].label}`}`, true]);
   if (isHarvester(e)) rows.push(['Load', `${CARGO[e.cargo ?? 'ore']} ${Math.round(e.carry)} / ${loadOf(e)}`, true]);
   if (e.loot) rows.push(['Bounty', `${Math.round(e.loot)} ore: bring it near your Town Hall or a Refinery`, true]);
   if (d.weapon && WEAPON[d.weapon].element) { const el = WEAPON[d.weapon].element!; rows.push(['Element', `${ELEMENT_NAME[el]}: ${ELEMENT_DESC[el]}`, true]); }

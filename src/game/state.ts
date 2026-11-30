@@ -31,28 +31,28 @@ export type Stance = (typeof STANCES)[number];
  * (Alex, 2026-11-24); the computer's troops engage, which its attacks and wall-breaching rely on.
  */
 /**
- * What a unit does when it's attacked (Alex, 2026-11-26). pursue: go after the attacker and fight it ·
- * hold ("Follow Orders", was "Stay still"): a move order is carried out whatever attacks it; idle, it stays
- * put, firing back only at what's in range (gatherers carry on working) · evade: run away
- * from the attacker.
+ * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
+ * separate When attacked setting: Move & attack follows orders ('hold': a move you gave is carried out
+ * whatever attacks it, and idle it stands its ground, firing at what's in range) · Attack & Pursue
+ * ('pursue': goes after whoever attacks it) · Don't attack ('evade': runs from attackers).
  */
 export const REACTS = ['pursue', 'hold', 'evade'] as const;
 export type React = (typeof REACTS)[number];
 
 /**
- * A unit's "when attacked" setting. Unset, fighters pursue, Workers and Harvesters evade (and go back
- * to work once it's safe) and Medics hold (carry on with their work), for people and the computer alike; a unit left on the old "Don't
- * attack" or "Evade attacks" (passive) evades, as it always has.
+ * A unit's reaction when attacked, from its attack mode. Workers and Harvesters on their own job
+ * evade (and go back to work once it's safe), as does an unarmed cloaked Spy; Medics carry on.
+ * `u.react` is only an internal override (the online client mirrors the host's; tests pin it).
  */
 export function reactOf(u: Ent): React {
   if (u.react) return u.react;
   if (u.stance === 'passive') return 'evade';
   // Workers and Harvesters run from danger and go back to work after (Alex, 2026-11-27, game/evade.ts)
-  // (a Worker the player put on an attack stance fights back instead)
+  // (a Worker the player put on an attack mode acts on it instead)
   if (u.kind === 'unit' && unitDef(u).haul && (u.stance === 'tend' || !unitDef(u).weapon)) return 'evade';
   // an unarmed cloaked unit (the Spy) slips away when it's found
   if (u.kind === 'unit' && unitDef(u).cloak && !unitDef(u).weapon) return 'evade';
-  return u.kind === 'unit' && unitDef(u).weapon && u.type !== 'worker' ? 'pursue' : 'hold';
+  return u.stance === 'engage' && u.kind === 'unit' && unitDef(u).weapon ? 'pursue' : 'hold';
 }
 
 export const defaultStance = (type: string, team: number): Stance => (type === 'worker' ? 'tend' : G.human[team] ? 'skirmish' : 'engage');
@@ -63,7 +63,7 @@ export const defaultStance = (type: string, team: number): Stance => (type === '
  * `pace`: marching in formation, the group's slowest speed (tiles/s), which no one with the pack goes
  * faster than; `fid` names the formation, so a straggler behind the pack can run to catch up.
  */
-export interface MoveOrder { t: 'move'; gx: number; gy: number; sub: number | null; pat?: Tile; pace?: number; fid?: number; /** running away (Evade): it stops for nothing */ flee?: boolean }
+export interface MoveOrder { t: 'move'; gx: number; gy: number; sub: number | null; pat?: Tile; pace?: number; fid?: number; /** running away (Evade): it stops for nothing */ flee?: boolean; /** a transport sent to the shore: it lands the troops aboard there, and they go on to (lx, ly) (game/naval.ts) */ land?: Tile }
 /** pick: the target the player chose, while the unit fights off something that hit it on the way; it goes back to it after. */
 /** `lx`, `ly`: where the target was last seen, so a unit sent after it carries on there if it falls to someone else. */
 export interface AttackOrder { t: 'attack'; tgt: number; auto: boolean; ox: number; oy: number; pick?: number; lx?: number; ly?: number }
@@ -81,9 +81,11 @@ export interface HealOrder { t: 'heal'; tgt: number; ox: number; oy: number; /**
  * round the ward, in radians and tiles), fight enemies that come at it (`sub`), then go back to it.
  */
 export interface EscortOrder { t: 'escort'; tgt: number; sub: number | null; ang: number; rad: number }
-export type Order = MoveOrder | AttackOrder | HarvestOrder | HealOrder | EscortOrder;
+/** Board a transport (game/naval.ts): walk down to the shore by it and climb aboard. */
+export interface BoardOrder { t: 'board'; tgt: number }
+export type Order = MoveOrder | AttackOrder | HarvestOrder | HealOrder | EscortOrder | BoardOrder;
 
-export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'tech' | 'hospital' | 'armory';
+export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory';
 export interface ProductionItem {
   type: UnitType | BldType | TechType;
   /** 0..1 */
@@ -157,7 +159,7 @@ export interface Ent extends Target {
   moving: boolean;
   atkT: number;
   stance: Stance;
-  /** when attacked: see REACTS and reactOf (unset: the unit's default) */
+  /** internal override of reactOf (unset: from the attack mode); not a player setting since 2026-11-30 */
   react?: React;
   /** seconds a gun that must dig in (UnitDef.deploy) has stood still */
   setT?: number;
@@ -240,6 +242,10 @@ export interface Ent extends Target {
   spot?: number | null;
   /** the computer is moving it out of a storm's way until this game time (game/weather.ts) */
   dodgeT?: number;
+  /** a transport's passengers (game/naval.ts): off the field (marked dead) until they're landed */
+  aboard?: Ent[];
+  /** aboard this transport (its id): off the field, not dead */
+  afloat?: number;
 }
 
 /** A hailstorm or meteor shower crossing the map (game/weather.ts). Positions px, velocity px/s. */
@@ -393,6 +399,10 @@ export const G = {
   /** seconds a burning tree has left to burn (0: not on fire; game/wildfire.ts) */
   treeFire: new Float32Array(MW * MH),
   blk: new Uint8Array(MW * MH),
+  /** where ships can't go: land, rock and structures (game/naval.ts); `blk` is this array during a ship's turn (withGrid) */
+  sblk: new Uint8Array(MW * MH),
+  /** the middle of each offshore oil slick (game/sea_map.ts), for drawing */
+  slicks: [] as Tile[],
   /** linked portal pairs on this map */
   portals: [] as Portal[],
   /** for each tile, the tile index its portal leads to, or -1 */
@@ -553,6 +563,22 @@ export function valid(id: number | null | undefined): Ent | null {
 
 export const tileOf = (v: number): number => clamp(Math.floor(v / TS), 0, MW - 1);
 
+/** The two movement grids: land (G.blk normally) and sea (G.sblk). Saves copy into these same arrays. */
+export const LAND_BLK = G.blk;
+export const SEA_BLK = G.sblk;
+/** Is the sea grid swapped in as G.blk (a ship's turn)? */
+export const onSeaGrid = (): boolean => G.blk === SEA_BLK;
+/**
+ * Run `fn` with G.blk set to the land grid or the sea grid, so everything that moves and paths by
+ * G.blk (path.ts, move.ts) works for a ship as it does for a soldier. Nests; puts back what was there.
+ */
+export function withGrid<T>(sea: boolean, fn: () => T): T {
+  const prev = G.blk, want = sea ? SEA_BLK : LAND_BLK;
+  if (prev === want) return fn();
+  G.blk = want;
+  try { return fn(); } finally { G.blk = prev; }
+}
+
 export function blkAt(x: number, y: number): boolean {
   const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
   if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return true;
@@ -605,6 +631,8 @@ export const isOrganic = (e: Ent): boolean => e.kind === 'unit' && unitDef(e).cl
 export const isVehicle = (e: Ent): boolean => e.kind === 'unit' && unitDef(e).cls === 'vehicle';
 /** Aircraft fly straight over everything and only some weapons can reach them. */
 export const isAir = (e: Ent): boolean => e.kind === 'unit' && unitDef(e).cls === 'air';
+/** Ships sail the sea and never come ashore (game/naval.ts). */
+export const isShip = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).sea;
 /** Jets can't hover: they make passes at targets and circle when idle (see game/move.ts). */
 export const isJet = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).jet;
 /** How high an entity flies, in px (0 on the ground). */

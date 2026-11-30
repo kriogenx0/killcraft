@@ -60,7 +60,7 @@ export function encodeEnt(e: Ent, own: boolean): EntRow {
     | statusBits(e) | ((e.stoneT ?? 0) > G.gameT ? STONE : 0) | (own && maxMana(e) ? Math.round(clamp((e.mana ?? 0) / maxMana(e), 0, 1) * MANA_MAX) << MANA_SHIFT : 0);
   const rally = own && e.rally ? e.rally : { x: -1, y: -1 };
   return [e.id, TYPES.indexOf(e.type), e.team, Math.round(e.x), Math.round(e.y), Math.ceil(e.hp), Math.round(e.face * 100), Math.round(e.tface * 100),
-    Math.round(e.carry), flags, Math.round(e.prog * 100), Math.round(rally.x), Math.round(rally.y), e.lvl ?? 0, own && e.upT != null ? Math.floor(e.upT * 100) : own && e.kind === 'unit' ? REACTS.indexOf(reactOf(e)) : -1];
+    Math.round(e.aboard ? e.aboard.length : e.carry), flags, Math.round(e.prog * 100), Math.round(rally.x), Math.round(rally.y), e.lvl ?? 0, own && e.upT != null ? Math.floor(e.upT * 100) : own && e.kind === 'unit' ? REACTS.indexOf(reactOf(e)) : -1];
 }
 
 /** Is this entity something the team can currently see (or has seen, for buildings)? */
@@ -148,7 +148,8 @@ export function applySnapshot(rows: EntRow[], events: FxEvent[], onEvent: (ev: F
     e.hp = hp;
     e.maxhp = isUnitType(type) ? UNIT[type as UnitType].hp : type === 'source' ? 1 : type === 'aether' ? AETHER_PER_DEPOSIT : type === 'shard' ? Math.max(AETHER_CARRY, hp) : bldHp(type as BldType, lvl ?? 0);
     if (e.kind === 'bld') { e.lvl = lvl ?? 0; e.upT = up != null && up >= 0 ? up / 100 : undefined; }
-    e.carry = carry;
+    // a transport sends how many it has aboard in place of a load (the client only shows the count)
+    if (isUnitType(type) && UNIT[type as UnitType].hold) { e.carry = 0; e.aboard = Array.from({ length: carry }, () => e); } else e.carry = carry;
     e.moving = (flags & MOVING) !== 0;
     e.done = (flags & DONE) !== 0;
     e.repairing = (flags & REPAIRING) !== 0;

@@ -20,3 +20,6 @@ export const ROCK = 4;
 
 /** Can ground units walk on this terrain (ignoring what's built on it)? */
 export const walkable = (t: number): boolean => t === GRASS || t === SHALLOW;
+
+/** Can ships sail on this terrain (deep or shallow water; game/naval.ts)? */
+export const floatable = (t: number): boolean => t === WATER || t === SHALLOW;

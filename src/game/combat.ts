@@ -41,7 +41,17 @@ export const armorOf = (e: Ent): ArmorClass => (e.kind === 'unit' ? unitDef(e).a
 export const weaponOf = (e: Ent): WeaponType | null => (e.kind === 'unit' ? unitDef(e).weapon : e.kind === 'bld' ? bldDef(e).weapon ?? null : null);
 
 /** Can this weapon hurt this target at all? (Swords can't reach aircraft; flak only fires upward.) */
-export const canHit = (wt: WeaponType | null, t: Ent): boolean => !!wt && t.kind !== 'source' && WEAPON[wt].vs[armorOf(t)] > 0;
+export const canHit = (wt: WeaponType | null, t: Ent): boolean => !!wt && t.kind !== 'source' && WEAPON[wt].vs[armorOf(t)] > 0 && seaRule(WEAPON[wt], t);
+/**
+ * Ships and the weapons that reach them (game/naval.ts): blades and claws can't reach a ship, only
+ * deep weapons (torpedoes, depth charges) reach a submerged Submarine, and a torpedo only hits ships.
+ */
+function seaRule(w: (typeof WEAPON)[WeaponType], t: Ent): boolean {
+  const d = t.kind === 'unit' ? unitDef(t) : null;
+  if (!d?.sea) return !w.naval;
+  if (w.proj === 'melee') return false;
+  return !d.submerged || !!w.deep;
+}
 /** Can this unit or turret attack this target? */
 export const canAttack = (s: Ent, t: Ent): boolean => canHit(weaponOf(s), t);
 /**
@@ -423,7 +433,7 @@ function shellLands(wt: WeaponType, x: number, y: number, src: Ent | null, team:
   if (G.visualOnly) return; // the server decides damage
   if (w.element === 'fire') sparkTrees(x, y, w.splash, catchChance(w.cd));
   for (const e of G.ents) {
-    if (e.dead || e.kind === 'source' || allied(e.team, team)) continue;
+    if (e.dead || e.kind === 'source' || allied(e.team, team) || !seaRule(w, e)) continue;
     const d = e.w ? edgeDist({ x, y }, e) : Math.max(0, Math.hypot(e.x - x, e.y - y) - unitDef(e).radius);
     if (d > w.splash) continue;
     dealDamage(e, w.dmg * w.vs[armorOf(e)] * elementMult(w.element, e) * (1 - 0.6 * (d / w.splash)), src);

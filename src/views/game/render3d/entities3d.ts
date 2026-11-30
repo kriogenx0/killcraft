@@ -35,7 +35,7 @@ import { armorKit, armorLevel } from './armor3d.ts';
 import { makeTeamDiscs, updateTeamDiscs } from './team_discs3d.ts';
 import { makeNightLights, updateNightLights } from './night_lights3d.ts';
 import { resetTargets, updateTargets } from './targets3d.ts';
-import { footprintRange, footprintY, heightAt, slopeAt, surfaceY } from './heights.ts';
+import { footprintRange, footprintY, heightAt, slopeAt, surfaceY, WATER_LEVEL } from './heights.ts';
 
 interface Obj { model: Model; key: string }
 
@@ -124,7 +124,7 @@ function create(e: Ent, wallMask: number): Model {
   }
   if (e.kind === 'unit') { const k = UNIT_SCALE * (UNIT[e.type as UnitType]?.beast ? CREATURE_SCALE : 1); m.root.scale.setScalar(k); m.height *= k; }
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
-  const foot = e.kind === 'bld' ? foundation(e) : null;
+  const foot = e.kind === 'bld' && e.type !== 'shipyard' ? foundation(e) : null; // a Shipyard stands on piles in the water
   if (foot) { m.root.add(foot); m.parts.foundation = foot; }
   // how far the model reaches from its origin, to tell when it's out of view (instancer.ts)
   m.root.updateMatrixWorld(true);
@@ -290,6 +290,23 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
   if (UNIT[e.type as UnitType]?.giant) animateGiant(m, e, w, atk);
   if (UNIT[e.type as UnitType]?.demon) animateDemon(m, e, w, atk);
   if (e.type === 'chicken') animateChicken(m, e, w, atk);
+}
+
+/** A ship rocks on the swell, pulls its oars or spins its screw under way, and shows its load and passengers. */
+function floatShip(m: Model, e: Ent): void {
+  const P = m.parts, t = G.gameT + e.id * 0.37, d = UNIT[e.type as UnitType];
+  const r = m.root;
+  r.rotation.order = 'YXZ';
+  r.rotation.x = Math.sin(t * 1.3) * 0.035;
+  r.rotation.z = Math.sin(t * 0.9) * 0.02 + (e.moving ? -0.03 : 0);
+  // a submerged Submarine rides low: only its tower shows
+  r.position.y += Math.sin(t * 1.7) * 0.012 - (d.submerged ? 0.06 : 0);
+  if (P.oars) P.oars.rotation.x = e.moving ? Math.sin(t * 6) * 0.25 : 0;
+  if (P.prop) P.prop.rotation.x += e.moving ? 0.6 : 0;
+  if (P.heap) { P.heap.visible = e.carry > 1; P.heap.scale.setScalar(0.6 + Math.min(1, e.carry / (d.trawl ?? 1)) * 0.6); }
+  if (P.crew) { const n = e.aboard?.length ?? 0; P.crew.children.forEach((c, i) => { c.visible = i < n; }); }
+  if (P.radar) P.radar.rotation.y = t * 2;
+  if (P.sail) P.sail.scale.x = e.moving ? 1.6 : 1;
 }
 
 function animateBuilding(m: Model, e: Ent, dt: number): void {
@@ -571,16 +588,19 @@ export function syncEntities(dt: number): void {
       hitFlash(o.model, e);
       statusFx(o.model, e, dt);
       stoneLook(o.model, e);
-      const air = !!UNIT[e.type as UnitType]?.alt;
-      // ground units stand on the ground (wading in shallows); aircraft keep their height over water
-      r.position.y += air ? surfaceY(x, z) : heightAt(x, z);
-      if (!air && UNIT[e.type as UnitType]?.cls === 'vehicle') tilt(r, x, z, e.face);
+      const air = !!UNIT[e.type as UnitType]?.alt, sea = !!UNIT[e.type as UnitType]?.sea;
+      // ground units stand on the ground (wading in shallows); aircraft keep their height over water;
+      // ships float on the water and ride the swell
+      r.position.y += air || sea ? surfaceY(x, z) : heightAt(x, z);
+      if (sea) floatShip(o.model, e);
+      else if (!air && UNIT[e.type as UnitType]?.cls === 'vehicle') tilt(r, x, z, e.face);
     } else if (e.kind === 'bld') {
       r.position.set(x, footprintY(e.tx, e.ty, e.w, e.h), z);
       animateBuilding(o.model, e, dt);
       if (e.done && !isWall(e.type)) lit.push(e);
     } else {
-      r.position.set(x, heightAt(x, z), z);
+      // a sea shoal's rock stands up out of the water
+      r.position.set(x, e.type === 'source' ? Math.max(heightAt(x, z), WATER_LEVEL - 0.22) : heightAt(x, z), z);
       // an Aether deposit shrinks as it's drawn down and grows back with it
       if (e.type === 'aether') r.scale.setScalar(0.35 + 0.65 * Math.min(1, e.hp / (e.maxhp || 1)));
     }
