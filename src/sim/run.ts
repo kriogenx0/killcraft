@@ -1,6 +1,6 @@
 // Balance runner: plays many computer-only matches in parallel worker threads and prints a report.
 //
-//   npm run sim -- --matches 200 --teams 4 --max 3600 --seed 1 --level normal --weather off --map lake --terrain desert --json sim.json
+//   npm run sim -- --matches 200 --teams 4 --max 3600 --seed 1 --level normal --weather off --map lake --terrain desert --seasons --json sim.json
 //
 // Every match is seeded (map and dice), so the same options always give the same report.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
@@ -10,7 +10,7 @@ import { playMatch, type MatchResult } from './match.ts';
 import { report } from './report.ts';
 import { MODES, START_RESOURCES, isMapKind, isWeatherMode, type Difficulty, type MapKind, type StartResources, type WeatherMode } from '../data/setup.ts';
 
-interface Job { seed: number; teams: number; maxSeconds: number; level: Difficulty | Difficulty[]; share?: number; ally?: number[]; weather?: WeatherMode; map?: MapKind; desert?: boolean }
+interface Job { seed: number; teams: number; maxSeconds: number; level: Difficulty | Difficulty[]; share?: number; ally?: number[]; weather?: WeatherMode; map?: MapKind; desert?: boolean; forest?: boolean; seasons?: boolean }
 
 if (!isMainThread) {
   const port = parentPort;
@@ -40,9 +40,9 @@ if (!isMainThread) {
   const allyArg = args.get('ally'), ally = allyArg === '2v2' ? [...MODES['2v2'].ally] : allyArg?.split(',').map(Number);
   // --weather storms|rain|off (default Storms, as in a real game)
   const w = args.get('weather'), weather = isWeatherMode(w) ? w : undefined;
-  // --map canyons|lake|rivers|highlands|plains (default Classic), --terrain desert
-  const m = args.get('map'), map = isMapKind(m) ? m : undefined, desert = args.get('terrain') === 'desert';
-  const jobs: Job[] = Array.from({ length: matches }, (_, i) => ({ seed: firstSeed + i * 7919, teams, maxSeconds, level: levelFor(i), share, ally, weather, map, desert }));
+  // --map canyons|lake|rivers|highlands|plains (default Classic), --terrain desert|forest, --seasons
+  const m = args.get('map'), map = isMapKind(m) ? m : undefined, desert = args.get('terrain') === 'desert', forest = args.get('terrain') === 'forest', seasons = args.has('seasons');
+  const jobs: Job[] = Array.from({ length: matches }, (_, i) => ({ seed: firstSeed + i * 7919, teams, maxSeconds, level: levelFor(i), share, ally, weather, map, desert, forest, seasons }));
   const results: MatchResult[] = [];
   const t0 = performance.now();
   let next = 0, running = 0;

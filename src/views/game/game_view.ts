@@ -3,10 +3,12 @@
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
-import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isTerrainMode, isWeatherMode, mapPickOf, mapPlay, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isLandPick, isMode, isWeatherMode, landStart, mapPickOf, mapPlay, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
 import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, missionWorld, nextMission } from '../../data/campaign.ts';
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
 import { updateSnowCover } from './render3d/snowcover3d.ts';
+import { updateSeasons } from './render3d/seasons3d.ts';
+import { SEASON_LEN, SEASON_NAMES, WINTER, seasonName } from '../../game/seasons.ts';
 import type { LockedMap } from '../../game/map_lock.ts';
 import { teamColors } from '../../data/team.ts';
 import { LAST_ERA } from '../../data/era.ts';
@@ -205,6 +207,13 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     clockEl.classList.toggle('topbar-clock--night', night);
   };
   clockEl.addEventListener('click', () => show(`Time of day: ${clockTextEl.textContent}`));
+  const seasonEl = must<HTMLElement>(root, '.topbar-season');
+  /** The season in the top bar, while seasons pass. */
+  const showSeason = () => {
+    const name = seasonName();
+    if (seasonEl.hidden === !!name) seasonEl.hidden = !name;
+    if (name && seasonEl.textContent !== name) { seasonEl.textContent = name; seasonEl.dataset.season = name; seasonEl.title = `Season: ${name}. Seasons change every ${SEASON_LEN / 60} minutes.`; }
+  };
   /** Every game gets a UUID when it starts (online games use the server's match id). */
   const setGameId = (id: string) => {
     root.dataset.gameId = id;
@@ -305,8 +314,8 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const me = teamOf?.[0] ?? 0;
     const { teams, ally, absent, levels } = matchOf(s, demo, teamOf);
     // the named map picked on the New game screen gives the shape, land and map number (a campaign mission has its own)
-    const play = mission ? null : mapPlay(s.map, s.seed), terrain = s.terrain ?? play?.terrain;
-    const land = play ? { map: play.map, desert: terrain === 'desert', snow: terrain === 'snow' } : {};
+    const play = mission ? null : mapPlay(s.map, s.seed, s.land);
+    const land = play ? { map: play.map, ...landStart(play.terrain, s.seasons === 'on') } : {};
     initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
@@ -513,7 +522,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     setWatchedGame(null);
     V.online = true;
     V.team = m.team;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, desert: m.terrain === 'desert', snow: m.terrain === 'snow' });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, ...landStart(m.terrain, !!m.seasons) });
     for (const a of ais) a.on = false;
     G.reveal = q.has('reveal') || m.fog === 'off'; // not left over from a match watched before
     onlineNames = m.names ?? null;
@@ -553,7 +562,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     closeModal(startModal);
     V.online = true;
     V.team = 0;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, desert: m.terrain === 'desert', snow: m.terrain === 'snow' });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, ...landStart(m.terrain, !!m.seasons) });
     for (const a of ais) a.on = false;
     setGameId(m.game);
     enterGameUrl(m.game);
@@ -738,6 +747,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       const hour = tod ?? hourAt(G.gameT);
       updateDayNight(hour);
       showClock(hour);
+      showSeason();
       updateCamera();
       syncEntities(dt);
       updateCows3d();
@@ -747,6 +757,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       updateBlood3d();
       updateSnow3d(V.paused ? 0 : dt);
       updateSnowCover();
+      updateSeasons();
       updateBurning(V.paused ? 0 : dt);
       animatePortals3d(dt);
       animateHellGate3d(dt);
@@ -811,14 +822,15 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?map=random or a named map (data/setup.ts MAPS, e.g. redgorge) or shape (canyons), ?terrain=grass|snow|desert plays it in that land, ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
+ * ?map=random or a named map (data/setup.ts MAPS, e.g. redgorge) or shape (canyons), ?terrain=grass|forest|snow|desert plays it in that land, ?seasons seasons pass (and ?season=spring|summer|autumn|winter[,0..1] jumps to that point in the year), ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
  */
 function testSetup(q: URLSearchParams): GameSetup {
-  // test pages play Greenvale (the classic grassland map) unless ?map= or ?terrain= ask for another
+  // test pages play Greenvale (the classic grassland map) unless ?map=, ?terrain= or ?seasons ask for another
   const s: GameSetup = { ...DEFAULT_SETUP, seed: null, map: 'greenvale' };
   const map = mapPickOf(q.get('map')), terrain = q.get('terrain');
   if (map) s.map = map;
-  if (isTerrainMode(terrain)) s.terrain = terrain;
+  if (isLandPick(terrain)) s.land = terrain;
+  if (q.has('seasons')) s.seasons = 'on';
   const ai = q.get('ai'), res = q.get('res'), army = q.get('army');
   if (ai && ai in AI_LEVEL) s.seats = [0, 1, 2, 3].map(() => ai as Difficulty);
   if (res && res in START_RESOURCES) s.resources = res as GameSetup['resources'];
@@ -853,6 +865,13 @@ function applyTestOptions(q: URLSearchParams, startSolo: (demo: boolean, s?: Gam
   if (storm === 'hail' || storm === 'meteor') formStorm(storm);
   if (q.has('rain')) { G.weather.raining = true; G.weather.rain = 1; G.weather.rainT = G.gameT + 120; }
   if (q.has('snow')) startSnow();
+  // ?season=autumn,0.5: jump the seasons to that point in the year (a winter one starts under snow)
+  const [sn, sf] = (q.get('season') ?? '').split(',');
+  const si = SEASON_NAMES.findIndex((n) => n.toLowerCase() === sn);
+  if (si >= 0 && G.seasons) {
+    G.seasonShift = (si + Math.min(0.99, Number(sf) || 0)) * SEASON_LEN - G.gameT;
+    if (si === WINTER) G.weather.snow = 1;
+  }
   const cover = Number(q.get('snowcover'));
   if (q.has('snowcover') && cover >= 0) G.weather.snow = Math.min(1, cover);
   const sim = Number(q.get('sim') ?? 0) / STEP;

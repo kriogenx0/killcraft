@@ -1,7 +1,7 @@
 // The new game screen: how the sides line up (one vs one, two vs two or a free-for-all), the computer
 // in each seat (its difficulty, or closed), map, starting resources and units, game speed, fog of war and weather,
 // before a game against the computer (or a match to watch). The last choices are remembered.
-import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, MAPS, MODES, RANDOM_MAP, WEATHER_MODES, isMapId, mapOptions, mapPickOf, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, LANDS, MAPS, MODES, RANDOM_MAP, SEASONS_MODES, WEATHER_MODES, isLandPick, isMapId, isSeasonsMode, mapOptions, mapPickOf, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { seatRows } from '../../components/seats/seats.ts';
 
@@ -43,6 +43,14 @@ const MARKUP = `
       </select>
     </div>
     <p class="setup-hint setup-map-desc"></p>
+    <div class="setup-row setup-row--land">
+      <span class="setup-label">Land</span>
+      <select class="setup-map-kind setup-land" name="setup-land" aria-label="Land">
+        ${Object.entries(LANDS).map(([value, l]) => `<option value="${value}" title="${l.desc}">${l.name}</option>`).join('')}
+      </select>
+    </div>
+    ${group('seasons', 'Seasons', Object.entries(SEASONS_MODES).map(([value, m]) => ({ value, label: m.name, title: m.desc })))}
+    <p class="setup-hint setup-seasons-desc"></p>
     <div class="setup-row" role="group" aria-label="Map number">
       ${rowLabel('Map number', 'Number')}
       <div class="setup-map">
@@ -81,9 +89,11 @@ function load(): GameSetup {
     out.fog = fog === false ? 'off' : isFogMode(fog) ? fog : DEFAULT_SETUP.fog;
     if (!isWeatherMode(out.weather)) out.weather = DEFAULT_SETUP.weather;
     if (!isDayNightMode(out.daynight)) out.daynight = DEFAULT_SETUP.daynight;
+    if (!isLandPick(out.land)) out.land = DEFAULT_SETUP.land;
+    if (!isSeasonsMode(out.seasons)) out.seasons = DEFAULT_SETUP.seasons;
     // maps were shapes with a Terrain choice before they had names
     out.map = mapPickOf(out.map) ?? DEFAULT_SETUP.map;
-    delete out.terrain;
+    delete (out as { terrain?: unknown }).terrain;
     return out;
   } catch { return { ...DEFAULT_SETUP }; }
 }
@@ -105,12 +115,17 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
   const form = $<HTMLFormElement>('.setup-form'), seed = $<HTMLInputElement>('.setup-seed'), title = $('.setup-title'), desc = $('.setup-mode-desc');
   const seatsEl = $('.setup-seats'), seatsHint = $('.setup-seats-hint'), startBtn = $<HTMLButtonElement>('.setup-start');
   const mapSel = $<HTMLSelectElement>('.setup-map-kind'), mapDesc = $('.setup-map-desc');
+  const landSel = $<HTMLSelectElement>('.setup-land'), seasonsDesc = $('.setup-seasons-desc');
   const showMap = () => {
     const named = isMapId(mapSel.value);
     mapDesc.textContent = named ? MAPS[mapSel.value as keyof typeof MAPS].desc : RANDOM_MAP.desc;
     seed.placeholder = named ? 'Its own' : 'Random';
+    // seasons only pass on green land
+    const land = landSel.value === 'map' ? (named ? MAPS[mapSel.value as keyof typeof MAPS].terrain : null) : landSel.value;
+    seasonsDesc.textContent = radio('seasons') !== 'on' ? '' : land === 'snow' || land === 'desert' ? `No seasons on ${land === 'snow' ? 'snowy' : 'desert'} land: pick green land for them.` : land ? SEASONS_MODES.on.desc : 'Seasons pass if the map comes up green. ' + SEASONS_MODES.on.desc;
   };
   mapSel.addEventListener('change', showMap);
+  landSel.addEventListener('change', showMap);
   let watch = false;
   /** the computer picked for each seat, kept while switching between modes */
   let seats: SeatPick[] = [...DEFAULT_SETUP.seats];
@@ -154,10 +169,12 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       weather: isWeatherMode(radio('weather')) ? radio('weather') as GameSetup['weather'] : DEFAULT_SETUP.weather,
       daynight: isDayNightMode(radio('daynight')) ? radio('daynight') as GameSetup['daynight'] : DEFAULT_SETUP.daynight,
       map: mapPickOf(mapSel.value) ?? DEFAULT_SETUP.map,
+      land: isLandPick(landSel.value) ? landSel.value : DEFAULT_SETUP.land,
+      seasons: radio('seasons') === 'on' ? 'on' : 'off',
     };
   };
 
-  form.addEventListener('change', (e) => { if ((e.target as HTMLElement).matches('input[name="setup-mode"]')) showSeats(); });
+  form.addEventListener('change', (e) => { if ((e.target as HTMLElement).matches('input[name="setup-mode"]')) showSeats(); if ((e.target as HTMLElement).matches('input[name="setup-seasons"]')) showMap(); });
   form.addEventListener('submit', (e) => e.preventDefault());
   seed.addEventListener('input', () => { seed.value = seed.value.replace(/\D/g, ''); });
   $('.setup-reroll').addEventListener('click', () => { seed.value = String(Math.floor(Math.random() * 1e6)); });
@@ -184,6 +201,8 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       set('weather', s.weather);
       set('daynight', s.daynight);
       mapSel.value = s.map;
+      landSel.value = s.land;
+      set('seasons', s.seasons);
       showMap();
       seed.value = '';
       title.textContent = watchAi ? 'Watch AI vs AI' : 'New game';

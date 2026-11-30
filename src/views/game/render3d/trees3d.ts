@@ -11,6 +11,7 @@ import { heightAt, slopeAt } from './heights.ts';
 import { desertKind } from '../../../game/map.ts';
 import { M, lumpy, mat } from './materials.ts';
 import { addSnow } from './snowcover3d.ts';
+import { seasonLeaves } from './seasons3d.ts';
 
 type Kind = 'pine' | 'fir' | 'oak' | 'birch' | 'palm' | 'cactus';
 const KINDS: Kind[] = ['pine', 'fir', 'oak', 'birch', 'palm', 'cactus'];
@@ -241,6 +242,8 @@ export function refreshTrees(force = false): void {
     color.setHSL(hue + (h - 0.5) * 0.05, sat, lit + (h2 - 0.5) * 0.08);
     // winter: needles and leaves dusted with snow
     if (G.snow) color.lerp(SNOW, 0.5 + h * 0.2);
+    // the seasons: autumn colours, fresh spring green
+    if (G.seasons) seasonLeaves(color, t.kind, h);
     // on fire: leaves scorch to black
     if (burnt) color.lerp(CHAR, 0.85 * burnt);
     // a stump keeps only a short trunk

@@ -282,6 +282,8 @@ export interface Weather {
   snowing?: boolean;
   snowT?: number;
   thawT?: number;
+  /** the season last announced (game/seasons.ts) */
+  season?: number;
 }
 
 /** A demon's errand: lurking at its spot by the gate, or out raiding a side. */
@@ -499,6 +501,12 @@ export const G = {
   snow: false,
   /** a desert map (Alex, 2026-11-30): sand, dunes and oases, palms and cacti for trees, fewer lakes, more mesas (game/map.ts); blowing sand for rain */
   desert: false,
+  /** a forest map (Alex, 2026-11-30): thick woods everywhere (game/map.ts) */
+  forest: false,
+  /** seasons pass (Alex, 2026-11-30): leaves turn in autumn, snow lies all winter (game/seasons.ts) */
+  seasons: false,
+  /** test pages: seconds added to the game clock for the season (?season=) */
+  seasonShift: 0,
   /** the map's shape (data/setup.ts MAPS; game/map.ts) */
   map: 'classic' as MapKind,
   /** a small map: only a square this many tiles across in the middle of the grid is land (0: the full map; data/map.ts smallLayout) */

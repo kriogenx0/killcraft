@@ -170,13 +170,32 @@ export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && 
  * campaign's winter look; Desert is sand and dunes, with palms and cacti for wood, oases, mesas, and
  * blowing sand in place of rain.
  */
-export type TerrainMode = 'grass' | 'snow' | 'desert';
+export type TerrainMode = 'grass' | 'forest' | 'snow' | 'desert';
 export const TERRAINS: Record<TerrainMode, { name: string; desc: string }> = {
   grass: { name: 'Grassland', desc: 'Green fields and woods.' },
+  forest: { name: 'Forest', desc: 'Thick woods everywhere: plenty of wood, and armies wind their way between the trees.' },
   snow: { name: 'Snow', desc: 'A winter land under snow, with snow falling.' },
   desert: { name: 'Desert', desc: 'Sand and dunes, palms and cacti for wood, oases and mesas. Sand blows in place of rain, and sandstorms in place of hail.' },
 };
 export const isTerrainMode = (v: unknown): v is TerrainMode => typeof v === 'string' && v in TERRAINS;
+/**
+ * Land (Alex, 2026-11-30: "any map could be snow, desert, forest"): play a named map in its own land,
+ * or in any other.
+ */
+export type LandPick = 'map' | TerrainMode;
+export const LANDS: Record<LandPick, { name: string; desc: string }> = { map: { name: "Map's own", desc: 'The land the map comes in.' }, ...TERRAINS };
+export const isLandPick = (v: unknown): v is LandPick => v === 'map' || isTerrainMode(v);
+/**
+ * Seasons (Alex, 2026-11-30: "Could even go through seasons slowly"): spring, summer, autumn and winter
+ * pass over a long game. Leaves turn in autumn, snow lies all winter and thaws in spring
+ * (game/seasons.ts). Only on green land: a snowy or desert map stays as it is.
+ */
+export type SeasonsMode = 'off' | 'on';
+export const SEASONS_MODES: Record<SeasonsMode, { name: string; desc: string }> = {
+  off: { name: 'Off', desc: 'The land stays in its season all game.' },
+  on: { name: 'On', desc: 'Spring, summer, autumn and winter pass, 8 minutes each: leaves turn in autumn, snow lies all winter and slows troops, and thaws in spring. Green land only.' },
+};
+export const isSeasonsMode = (v: unknown): v is SeasonsMode => v === 'off' || v === 'on';
 
 
 /**
@@ -200,6 +219,8 @@ export const MAPS = {
   frozenpeaks: { name: 'Frozen Peaks', kind: 'highlands', terrain: 'snow', seed: 2047, desc: 'Snowy cliffs and plateaus. Hold the high ground and the ramps up to it.' },
   steppe: { name: 'Open Steppe', kind: 'plains', terrain: 'grass', seed: 3141, desc: 'Flat and open grassland with few trees and no water in the way: armies meet fast.' },
   saltflats: { name: 'Salt Flats', kind: 'plains', terrain: 'desert', seed: 5772, desc: 'Flat open desert with nowhere to hide. Short, fierce games.' },
+  deepwood: { name: 'Deepwood', kind: 'classic', terrain: 'forest', seed: 6174, desc: 'Rolling hills under thick forest. Wood for everyone, and few open fields to fight in.' },
+  wildfords: { name: 'Wildwood Fords', kind: 'rivers', terrain: 'forest', seed: 2357, desc: 'Two rivers through deep woods, crossed at a handful of fords.' },
   harbor: { name: 'Harbor Coast', kind: 'coast', terrain: 'grass', seed: 4242, desc: 'A big coastal map: one broad land between the bases, open ocean beyond, oil offshore for a Shipyard, and room for warships.' },
   archipelago: { name: 'Archipelago', kind: 'islands', terrain: 'grass', seed: 1066, desc: 'A big map of islands: every base on its own, a rich one in the middle and ore on islets between. Cross by transport, or fly. No Gate of Hell.' },
 } satisfies Record<string, NamedMap>;
@@ -226,11 +247,16 @@ export function mapOptions(): string {
   ];
   return opt('random', RANDOM_MAP) + groups.filter(([, ids]) => ids.length).map(([label, ids]) => `<optgroup label="${label}">${ids.map((id) => opt(id, MAPS[id])).join('')}</optgroup>`).join('');
 }
-/** What a map choice plays: its shape, land and map number (a typed number replaces a named map's own). */
-export function mapPlay(pick: MapPick | undefined, seed: number | null = null, rnd: () => number = Math.random): { map: MapKind; terrain: TerrainMode; seed: number } {
+/** What a map choice plays: its shape, land and map number (a typed number replaces a named map's own; a land other than the map's own replaces its land). */
+export function mapPlay(pick: MapPick | undefined, seed: number | null = null, land: LandPick = 'map', rnd: () => number = Math.random): { map: MapKind; terrain: TerrainMode; seed: number } {
   const m: NamedMap = isMapId(pick) ? MAPS[pick] : MAPS[MAP_IDS[Math.floor(rnd() * MAP_IDS.length)]];
-  return { map: m.kind, terrain: m.terrain, seed: seed ?? (isMapId(pick) ? m.seed : Math.floor(rnd() * 1e6)) };
+  return { map: m.kind, terrain: land === 'map' ? m.terrain : land, seed: seed ?? (isMapId(pick) ? m.seed : Math.floor(rnd() * 1e6)) };
 }
+/** initWorld's options for a land, with or without seasons. */
+export const landStart = (terrain: TerrainMode | undefined, seasons = false) =>
+  ({ desert: terrain === 'desert', snow: terrain === 'snow', forest: terrain === 'forest', seasons: seasons && (terrain === 'grass' || terrain === 'forest' || !terrain) });
+/** Do seasons pass on this land? */
+export const seasonsFor = (seasons: SeasonsMode | undefined, terrain: TerrainMode): boolean => seasons === 'on' && (terrain === 'grass' || terrain === 'forest');
 
 export interface GameSetup {
   mode: Mode;
@@ -248,15 +274,17 @@ export interface GameSetup {
   daynight: DayNightMode;
   /** a named map (MAPS), or Random */
   map: MapPick;
-  /** test pages only (?terrain=): play the map in this land instead of its own */
-  terrain?: TerrainMode;
+  /** the map's own land, or another */
+  land: LandPick;
+  /** spring, summer, autumn and winter pass (green land only) */
+  seasons: SeasonsMode;
   /** a campaign mission (data/campaign.ts): caps the ages and records a win */
   mission?: string;
   /** the team (colour and corner) you play as; left out, a game against the computer picks one at random */
   side?: number;
 }
 
-export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle', map: 'random' };
+export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle', map: 'random', land: 'map', seasons: 'off' };
 export const SPEEDS = [0.5, 1, 2];
 
 /**

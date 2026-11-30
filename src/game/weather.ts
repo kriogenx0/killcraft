@@ -15,6 +15,7 @@ import { burst, explosion } from './fx.ts';
 import { edgeDist, nearestFree } from './path.ts';
 import { orderMove } from './order.ts';
 import { ais } from './ai.ts';
+import { SEASON_NAMES, SEASON_SAY, WINTER, seasonAt, seasonSnowing } from './seasons.ts';
 import { clamp } from '../util/math.ts';
 import { applyWildfireSnap, sparkTrees, wildfireSnap } from './wildfire.ts';
 import { STONE_CATCH } from '../data/wildfire.ts';
@@ -43,8 +44,8 @@ export function initWeather(mode: WeatherMode, seed = G.seed): void {
   Object.assign(G.weather, { snow: 0, flakes: 0, snowing: false, thawT: Infinity, snowT: mode !== 'off' && snowCanFall() ? between(SNOW_FIRST) : Infinity });
 }
 
-/** Can snow fall on this map? Not on a winter map (white already) or a desert one. */
-export const snowCanFall = (): boolean => !G.snow && !G.desert;
+/** Can snow fall on this map now and then? Not on a winter map (white already) or a desert one, nor where the seasons bring it. */
+export const snowCanFall = (): boolean => !G.snow && !G.desert && !G.seasons;
 
 /** Snow sets in now (also the ?snow test option). */
 export function startSnow(): void {
@@ -56,9 +57,27 @@ export function startSnow(): void {
   for (let t = 0; t < G.teams; t++) if (!G.absent?.[t]) say(t, 'Snow is setting in. Deep snow slows troops on foot and wheels a little, until it thaws.');
 }
 
+/**
+ * With seasons: each season is announced as it comes; snow falls as winter sets in (and once more
+ * halfway through, whatever the weather setting), lies all winter and thaws in spring.
+ */
+function updSeasons(dt: number): void {
+  const w = G.weather, { i } = seasonAt();
+  if (w.season !== i) {
+    w.season = i;
+    for (let t = 0; t < G.teams; t++) if (!G.absent?.[t] && G.gameT > 1) say(t, SEASON_SAY[SEASON_NAMES[i]]);
+  }
+  w.snowing = seasonSnowing();
+  w.flakes = clamp((w.flakes ?? 0) + (w.snowing ? 1 : -1) * SNOW_FADE * dt, 0, 1);
+  if (w.flakes > 0) w.snow = Math.min(1, (w.snow ?? 0) + SNOW_BUILD * w.flakes * dt);
+  if (i !== WINTER && !w.snowing && (w.snow ?? 0) > 0) w.snow = Math.max(0, (w.snow ?? 0) - SNOW_MELT * (w.rain > 0.3 ? 2 : 1) * dt);
+  if (w.snowing && w.raining) { w.raining = false; w.rainT = G.gameT + between(RAIN_GAP) / 2; }
+}
+
 /** Snow falls and piles up, lies a while once it stops, then thaws. */
 function updSnow(dt: number): void {
   const w = G.weather;
+  if (G.seasons) { updSeasons(dt); return; }
   w.snow ??= 0; w.flakes ??= 0; w.snowT ??= Infinity; w.thawT ??= Infinity; // a game saved before snow
   w.flakes = clamp(w.flakes + (w.snowing ? 1 : -1) * SNOW_FADE * dt, 0, 1);
   if (w.flakes > 0) w.snow = Math.min(1, w.snow + SNOW_BUILD * w.flakes * dt);

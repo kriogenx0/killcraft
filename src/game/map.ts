@@ -104,7 +104,7 @@ interface MapParams {
   hills: number;
 }
 
-function mapParams(kind: MapKind, desert: boolean): MapParams {
+function mapParams(kind: MapKind, desert: boolean, forest = false): MapParams {
   const p: MapParams = { lake: 0.645, river: RIVER_CHANCE, coast: COAST_CHANCE, plateau: 0.64, plateauHeight: PLATEAU_HEIGHT, ramp: 0.6, trees: 0.62, treeOdds: 0.8, hills: HILL_HEIGHT };
   if (kind === 'canyons') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.7 });
   else if (kind === 'lake') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.68 });
@@ -115,6 +115,8 @@ function mapParams(kind: MapKind, desert: boolean): MapParams {
   else if (kind === 'islands') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.7, trees: 0.58, treeOdds: 0.85 });
   // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
   if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
+  // a forest: woods nearly everywhere, but thinner trees so armies still wind through
+  if (forest) Object.assign(p, { trees: p.trees - 0.17, treeOdds: Math.min(0.92, p.treeOdds * 1.15) });
   return p;
 }
 
@@ -216,7 +218,7 @@ function genMap(seed: number): boolean {
   const lean = smallSize(G.small) > 0 && smallSize(G.small) < SPARSE;
   // a campaign mission's map (its own layout, a small map or islands) keeps the classic shape
   const kind: MapKind = G.layout || smallSize(G.small) || G.islands ? 'classic' : G.map;
-  const P = mapParams(kind, G.desert);
+  const P = mapParams(kind, G.desert, G.forest);
   const rnd = mulberry32(seed);
   const w1 = valueGrid(rnd, 5), w2 = valueGrid(rnd, 11), t1 = valueGrid(rnd, 7), t2 = valueGrid(rnd, 15);
   const h1 = valueGrid(rnd, 3), h2 = valueGrid(rnd, 7), h3 = valueGrid(rnd, 13), pl = valueGrid(rnd, 4), rp = valueGrid(rnd, 9);
@@ -349,6 +351,8 @@ function genMap(seed: number): boolean {
       oilField[i] = Math.round(OIL_TILE_MAX * (1 - Math.hypot(tx - x, ty - y) / (OIL_WELL_RADIUS + 1.5)));
     });
   }
+  // a forest: cut trails through the woods to every other base, the middle and each ore field
+  if (G.forest) carveTrails(yardTile(yards[0]), [...yards.slice(1).map(yardTile), [GATE_TILE[0] + 1, GATE_TILE[1] + 1], ...sources]);
   shapeHeights(flats);
   for (let i = 0; i < MW * MH; i++) treeWood[i] = terr[i] === TREE ? TREE_WOOD : 0;
   // islands are meant to be cut off; elsewhere every base must reach the others on foot (and, on the
@@ -419,6 +423,66 @@ function shapeHeights(flats: [number, number, number][]): void {
     }
   }
 }
+/**
+ * Trails through a forest map's woods: the cheapest way from `from` to each target, where a tree costs
+ * more than open ground, cleared two tiles wide, in every copy the layout's symmetry makes (so each
+ * side gets the same trails). Trees that stand in the way are felled; water and cliffs aren't crossed.
+ */
+function carveTrails(from: Tile, targets: Tile[]): void {
+  const terr = G.terr, n = MW * MH, cost = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
+  const start = from[1] * MW + from[0];
+  cost[start] = 0;
+  // Dijkstra with a binary heap of [cost, tile]
+  const heap: [number, number][] = [[0, start]];
+  const push = (c: number, i: number) => {
+    heap.push([c, i]);
+    for (let k = heap.length - 1; k > 0;) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0], last = heap.pop() as [number, number];
+    if (heap.length) {
+      heap[0] = last;
+      for (let k = 0; ;) {
+        const l = k * 2 + 1, r = l + 1;
+        let m = k;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === k) break;
+        [heap[m], heap[k]] = [heap[k], heap[m]]; k = m;
+      }
+    }
+    return top;
+  };
+  while (heap.length) {
+    const [c, i] = pop();
+    if (c > cost[i]) continue;
+    const x = i % MW, y = (i / MW) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+      const ni = ny * MW + nx, t = terr[ni];
+      if (t !== TREE && !walkable(t)) continue;
+      const nc = c + (t === TREE ? 6 : 1);
+      if (nc < cost[ni]) { cost[ni] = nc; prev[ni] = i; push(nc, ni); }
+    }
+  }
+  const fell = (x: number, y: number) => {
+    for (const [ix, iy] of images(x, y)) for (const [ox, oy] of [[0, 0], [1, 0], [0, 1]]) {
+      const tx = ix + ox, ty = iy + oy;
+      if (tx >= 0 && ty >= 0 && tx < MW && ty < MH && terr[ty * MW + tx] === TREE) terr[ty * MW + tx] = GRASS;
+    }
+  };
+  for (const [tx, ty] of targets) {
+    // the nearest reachable tile next to the target (an ore field's middle may be ore, not open ground)
+    let best = -1;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const i = (ty + dy) * MW + tx + dx;
+      if (tx + dx >= 0 && ty + dy >= 0 && tx + dx < MW && ty + dy < MH && cost[i] < (best < 0 ? Infinity : cost[best])) best = i;
+    }
+    for (let i = best; i >= 0 && i !== start; i = prev[i]) fell(i % MW, (i / MW) | 0);
+  }
+}
+
 /** Tiles reachable on foot from a tile. */
 function reachable(from: Tile): Uint8Array {
   const seen = new Uint8Array(MW * MH), start = from[1] * MW + from[0], q = [start];

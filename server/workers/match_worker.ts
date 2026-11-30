@@ -4,7 +4,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { G, hooks } from '../../src/game/state.ts';
 import { STEP } from '../../src/game/const.ts';
 import { ais } from '../../src/game/ai.ts';
-import { AI_LEVEL, type Difficulty } from '../../src/data/setup.ts';
+import { AI_LEVEL, landStart, type Difficulty } from '../../src/data/setup.ts';
 import { updFog } from '../../src/game/fog.ts';
 import { initWorld, outReasons, surrender, update } from '../../src/game/world.ts';
 import { summarize, type SideSummary } from '../../src/game/stats.ts';
@@ -53,7 +53,7 @@ const port = parentPort;
 if (!port) throw new Error('match_worker must run as a worker thread');
 
 G.headless = true;
-initWorld(Number(workerData?.seed ?? 1), setup.teams, { ally: setup.ally, absent: setup.absent, fog: setup.fog, weather: setup.weather, map: setup.map, desert: setup.terrain === 'desert', snow: setup.terrain === 'snow' });
+initWorld(Number(workerData?.seed ?? 1), setup.teams, { ally: setup.ally, absent: setup.absent, fog: setup.fog, weather: setup.weather, map: setup.map, ...landStart(setup.terrain, !!setup.seasons) });
 // fog Off: every side sees the whole map, so every snapshot carries everything
 G.reveal = setup.fog === 'off';
 for (const a of ais) a.on = false;

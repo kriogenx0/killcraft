@@ -11,6 +11,7 @@ import { ctx2d, mkCanvas } from '../../../util/canvas.ts';
 import { MINI, terrain } from './terrain.ts';
 import { PING_LIFE, V, spectating } from '../view_state.ts';
 import { cloakedFrom } from '../../../game/aether.ts';
+import { seasonLook } from '../../../game/seasons.ts';
 
 const fog = { c: null as HTMLCanvasElement | null, img: null as ImageData | null, listeners: [] as (() => void)[] };
 
@@ -54,6 +55,9 @@ export function drawMinimap(m: CanvasRenderingContext2D, footprint: [number, num
   m.drawImage(terrain.mini, 0, 0);
   // snow lying on the ground (game/weather.ts) whitens the map too
   const snow = G.snow ? 0 : (G.weather?.snow ?? 0);
+  // the seasons turn the green gold in autumn (game/seasons.ts)
+  const autumn = seasonLook().autumn;
+  if (autumn > 0.02) { m.fillStyle = `rgba(200,130,40,${(autumn * 0.22).toFixed(2)})`; m.fillRect(0, 0, MINI, MINI); }
   if (snow > 0.02) { m.fillStyle = `rgba(232,238,246,${(snow * 0.75).toFixed(2)})`; m.fillRect(0, 0, MINI, MINI); }
   m.fillStyle = '#e0b030';
   for (let i = 0; i < MW * MH; i++) if (G.ore[i] > 0 && G.vis[i]) m.fillRect((i % MW) * k, ((i / MW) | 0) * k, k, k);

@@ -15,6 +15,7 @@ import { S } from './scene.ts';
 import { M } from './materials.ts';
 import { surface } from './surfaces.ts';
 import { addSnow } from './snowcover3d.ts';
+import { addSeason } from './seasons3d.ts';
 import { animateTrees, initTrees, refreshTrees } from './trees3d.ts';
 import { initCows3d } from './cows3d.ts';
 import { initUnicorns3d } from './unicorns3d.ts';
@@ -92,6 +93,7 @@ function groundMaterial(map: THREE.Texture): THREE.Material {
         vec3 face = (rx * w.x + rz * w.z) * vec3(0.46, 0.42, 0.37);
         diffuseColor.rgb = mix(diffuseColor.rgb, face, steep);
       }`);
+    addSeason(shader);
     addSnow(shader, true);
   };
   m.customProgramCacheKey = () => 'ground-detail-rock';

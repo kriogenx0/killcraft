@@ -88,7 +88,8 @@
     gap: $space-3;
   }
 
-  .setup-seats-hint:empty {
+  .setup-seats-hint:empty,
+  .setup-seasons-desc:empty {
     display: none;
   }
 

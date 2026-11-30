@@ -71,6 +71,22 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
     expect(wet).toBe(0);
   });
 
+  // Alex, 2026-11-30: "any map could be snow, desert, forest"
+  for (const map of MAP_KINDS) for (const teams of [2, 4]) it(`${map}, ${teams} players, forest: thick woods, and every base still reaches the others`, () => {
+    for (const seed of [11, 4242]) {
+      initWorld(seed, teams, { map });
+      const plain = G.terr.reduce((n, t) => n + (t === TREE ? 1 : 0), 0);
+      initWorld(seed, teams, { map, forest: true });
+      expect(G.forest).toBe(true);
+      const trees = G.terr.reduce((n, t) => n + (t === TREE ? 1 : 0), 0);
+      expect(trees).toBeGreaterThan(plain * 1.4);
+      if (map === 'islands') continue;
+      const { yards } = mapLayout();
+      const home = reach(yards[0][0] + 4, yards[0][1] + 1);
+      for (const [x, y] of yards) expect(home[(y + 1) * MW + x + 4]).toBe(1);
+    }
+  });
+
   it('shapes the land differently on each map, from the same map number', () => {
     const sig = (map: MapKind) => { initWorld(5, 2, { map }); return Array.from(G.terr).join(''); };
     const all = MAP_KINDS.map(sig);
@@ -81,7 +97,7 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
   });
 
   it('Random picks one of the named maps\' shapes and lands, with a new map number', () => {
-    const r = mapPlay('random', null, () => 0.5);
+    const r = mapPlay('random', null, 'map', () => 0.5);
     expect(MAP_KINDS).toContain(r.map);
     expect(r.seed).toBe(500000);
     expect(mapPlay('redgorge')).toEqual({ map: 'canyons', terrain: 'desert', seed: MAPS.redgorge.seed });
