@@ -4,7 +4,8 @@ import { LAST_ERA } from './era.ts';
 
 export type BldType = 'yard' | 'power' | 'mill' | 'refinery' | 'camp' | 'barracks' | 'factory' | 'tower' | 'turret' | 'derrick' | 'works' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower'
   | 'shrine' | 'wardstone' | 'waygate'
-  | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha';
+  | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha'
+  | 'shipyard';
 
 /** Structures bought with Aether. */
 export type AetherBld = 'shrine' | 'wardstone' | 'waygate';
@@ -77,14 +78,16 @@ export const BUILDING: Record<BldType, BldDef> = {
   // Aether structures, revealed once a side finds Aether (see data/aether.ts)
   shrine: { name: 'Star Shrine', size: 2, top: 40, hp: 500, cost: 300, aether: 80, t: 20, era: 0, power: 0, sight: 5, requires: [], buildable: true, desc: 'A ring of standing stones around a fallen-star shard. Slowly heals your units nearby, machines included.' },
   wardstone: { name: 'Ward Stone', size: 1, top: 36, hp: 300, cost: 150, aether: 40, t: 10, era: 0, power: 0, sight: 6, requires: [], buildable: true, desc: 'An obelisk with an Aether eye. Sees far and reveals cloaked enemies near it.' },
+  // the Shipyard (game/naval.ts): built out on the water, against the shore, by Workers on the beach
+  shipyard: { name: 'Shipyard', size: 3, top: 30, hp: 900, cost: 600, wood: 300, t: 18, era: 0, power: -20, sight: 6, requires: ['power'], produces: 'naval', buildable: true, group: 'Expand', desc: 'Builds ships. Goes out on the water against the shore, in reach of your base; Workers build it from the beach. Work Boats bring the ore and oil they fish out of the sea here. Upgrade it to each new age to open that age\'s ships.' },
   waygate: { name: 'Waygate', size: 2, top: 44, hp: 600, cost: 400, aether: 75, t: 18, era: 1, power: -10, sight: 4, requires: [], buildable: true, desc: 'Build two and they link: your units step through one and out of the other. Enemies can\'t use them.' },
 };
 
 /** Does a building train units (and so take a rally point)? */
-export const isUnitProducer = (p: BldDef['produces']): p is Producer => p === 'infantry' || p === 'vehicle' || p === 'air';
+export const isUnitProducer = (p: BldDef['produces']): p is Producer => p === 'infantry' || p === 'vehicle' || p === 'air' || p === 'naval';
 
 /** Order the structures appear in the sidebar. */
-export const BLD_TYPES: BldType[] = ['power', 'mill', 'refinery', 'camp', 'yard', 'barracks', 'hospital', 'armory', 'magetower', 'factory', 'tower', 'turret', 'derrick', 'works', 'airfield', 'flak', 'pillbox', 'bertha', 'atturret', 'palisade', 'stonewall', 'concretewall', 'shrine', 'wardstone', 'waygate'];
+export const BLD_TYPES: BldType[] = ['power', 'mill', 'refinery', 'camp', 'yard', 'barracks', 'hospital', 'armory', 'magetower', 'factory', 'tower', 'turret', 'derrick', 'works', 'airfield', 'shipyard', 'flak', 'pillbox', 'bertha', 'atturret', 'palisade', 'stonewall', 'concretewall', 'shrine', 'wardstone', 'waygate'];
 
 export const WALL_TYPES: BldType[] = ['palisade', 'stonewall', 'concretewall'];
 export const isWall = (t: string): boolean => !!BUILDING[t as BldType]?.wall;

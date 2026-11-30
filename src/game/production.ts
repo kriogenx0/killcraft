@@ -22,7 +22,8 @@ import { addUnit, bldLevel, countOf, hasBuilding, lowPower } from './entity.ts';
 import { MAX_WAYGATES } from '../data/aether.ts';
 import { cancelSite, canPlaceType, exitTile, placeBuilding, wallLine } from './building.ts';
 import { orderFix, orderHarvest, orderMove } from './order.ts';
-import { tileOf } from './state.ts';
+import { onSeaGrid, tileOf, withGrid } from './state.ts';
+import { autoTrawl } from './naval.ts';
 import { keepResume } from './autogather.ts';
 import { hatch } from './mystery.ts';
 
@@ -30,14 +31,14 @@ export type Buildable = UnitType | BldType | TechType;
 
 /** Most units a production line (Barracks, War Factory, Airfield...) can have queued at once, all types together. */
 export const QUEUE_MAX = 40;
-const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', tech: 'yard', hospital: 'hospital', armory: 'armory' };
-const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'tech', 'hospital', 'armory'];
+const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', naval: 'shipyard', tech: 'yard', hospital: 'hospital', armory: 'armory' };
+const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'naval', 'tech', 'hospital', 'armory'];
 const FUNDS_NOTICE = 6;
 const SHORT_MSG = { ore: 'Not enough ore', wood: 'Not enough wood', oil: 'Not enough oil', aether: 'Not enough Aether' };
 const RES_NAME = { ore: 'ore', wood: 'wood', oil: 'oil', aether: 'Aether' };
 const lastFundsNotice: number[] = [];
 
-export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], tech: [], hospital: [], armory: [] });
+export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], naval: [], tech: [], hospital: [], armory: [] });
 export const lineOf = (t: Buildable): ProductionLine => (isUnitType(t) ? UNIT[t].producer : isTechType(t) ? TECH[t].at ?? 'tech' : 'structure');
 const defOf = (t: Buildable) => (isUnitType(t) ? UNIT[t] : isTechType(t) ? TECH[t] : BUILDING[t]);
 /** Ore price. */
@@ -236,7 +237,7 @@ export function available(team: number, line: ProductionLine): Buildable[] {
  * included, so the list never shuffles as buildings go up or fall.
  */
 export function unitSlots(team: number): UnitType[] {
-  const era = eraOf(team), LINES: ProductionLine[] = ['infantry', 'vehicle', 'air'];
+  const era = eraOf(team), LINES: ProductionLine[] = ['infantry', 'vehicle', 'air', 'naval'];
   // Aether units last, all together (captured creatures that cost Aether too); other captured creatures just before them
   const secret = (t: UnitType) => (priceOf(t).aether > 0 ? 2 : UNIT[t].beast ? 1 : 0);
   // the Harvester (the Worker's Modern replacement at the ore) sits right after the Worker
@@ -512,6 +513,8 @@ function deliver(team: number, type: UnitType, b: Ent): void {
 }
 
 function deliverUnit(team: number, type: UnitType, b: Ent, announce: boolean): void {
+  // a ship comes out onto the water beside its Shipyard, and paths on the sea from there
+  if (UNIT[type].sea && !onSeaGrid()) { withGrid(true, () => deliverUnit(team, type, b, announce)); return; }
   // Workers and harvesters ignore rally points: they come out the usual side and go to work. A Spy
   // isn't an attack unit, so it doesn't march to the army rally point (a building's own still sends it)
   const muster = G.rally?.[team], spy = !UNIT[type].weapon && !!UNIT[type].cloak;
@@ -523,6 +526,7 @@ function deliverUnit(team: number, type: UnitType, b: Ent, announce: boolean): v
   // a new Worker starts on Auto: off to whatever the side has least of
   if (type === 'worker') { if (!autoGather(u)) orderHarvest(u, x, y); }
   else if (haul) orderHarvest(u, x, y);
+  else if (UNIT[type].trawl) autoTrawl(u); // a Work Boat goes straight out fishing
   else if (rally) orderMove(u, tileOf(rally.x), tileOf(rally.y));
 }
 

@@ -1,8 +1,8 @@
 // Seeded terrain generation: lakes and woods from smoothed noise, ore fields around crystal rocks,
 // and clearings for the bases.
-import { G, type Tile } from './state.ts';
+import { G, LAND_BLK, SEA_BLK, type Tile } from './state.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
-import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable } from './const.ts';
+import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable, floatable } from './const.ts';
 import { mulberry32 } from '../util/math.ts';
 import {
   SPARSE, smallBounds, smallSize,
@@ -285,13 +285,19 @@ export function generateMap(seed: number): number {
 }
 
 export function rebuildBlk(): void {
-  for (let i = 0; i < MW * MH; i++) G.blk[i] = walkable(G.terr[i]) ? 0 : 1;
+  const land = LAND_BLK, sea = SEA_BLK;
+  for (let i = 0; i < MW * MH; i++) { land[i] = walkable(G.terr[i]) ? 0 : 1; sea[i] = floatable(G.terr[i]) ? 0 : 1; }
   // the Gate of Hell in the middle (data/hell.ts)
-  if (G.hell?.gate) for (let y = GATE_TILE[1]; y < GATE_TILE[1] + GATE_SIZE; y++) for (let x = GATE_TILE[0]; x < GATE_TILE[0] + GATE_SIZE; x++) G.blk[y * MW + x] = 1;
+  if (G.hell?.gate) for (let y = GATE_TILE[1]; y < GATE_TILE[1] + GATE_SIZE; y++) for (let x = GATE_TILE[0]; x < GATE_TILE[0] + GATE_SIZE; x++) land[y * MW + x] = 1;
   for (const e of G.ents) if (!e.dead && e.w) setBlk(e, true);
 }
 
+/** Mark a footprint blocked (or open again) on both the land grid and the ships' sea grid. */
 export function setBlk(e: { tx: number; ty: number; w: number; h: number }, on: boolean): void {
   for (let y = e.ty; y < e.ty + e.h; y++)
-    for (let x = e.tx; x < e.tx + e.w; x++) G.blk[y * MW + x] = on || !walkable(G.terr[y * MW + x]) ? 1 : 0;
+    for (let x = e.tx; x < e.tx + e.w; x++) {
+      const i = y * MW + x;
+      LAND_BLK[i] = on || !walkable(G.terr[i]) ? 1 : 0;
+      SEA_BLK[i] = on || !floatable(G.terr[i]) ? 1 : 0;
+    }
 }

@@ -43,8 +43,9 @@ export const UNLOCKS: Thing[][] = [
     'fighter', 'striker', 'carrier', 'juggernaut'],
   // 10: creatures only, on both sides (Alex): the Mystery Egg, which hatches them
   ['mystery'],
-  // 11: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it
-  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy'],
+  // 11: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it; and the Shipyard and its ships
+  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy',
+    'shipyard', 'workboat', 'galley', 'longship', 'speedboat', 'ironclad', 'submarine', 'landing', 'destroyer', 'cruiser'],
   // 12: everything is open (Alex: "2v2 hard")
   [],
 ];

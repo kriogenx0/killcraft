@@ -1,5 +1,6 @@
 // Mouse, touch and keyboard controls for the 3D battlefield and the minimap.
 import { canBeEscorted, canEscort } from '../../game/order.ts';
+import { berth, isTransport, seaOilAt, seaOreAt } from '../../game/naval.ts';
 import { G, allied, bldDef, escort, isHarvester, isSpy, targetable, tileOf, unitDef, type Ent } from '../../game/state.ts';
 import { isUnitProducer } from '../../data/building.ts';
 import { MW, MH, TREE, TS } from '../../game/const.ts';
@@ -74,6 +75,27 @@ export function worldCommand(wx: number, wy: number, hit: Ent | null, queue = fa
     dispatch({ c: 'attack', ids: ids(armed), target: hit.id });
     V.targets = [{ id: hit.id, t: 0, color: '#f44' }];
     mark(hit.x, hit.y, '#f44');
+    return;
+  }
+  // troops picked one of our transports: they go down to the shore and climb aboard (game/naval.ts)
+  if (hit && hit.team === V.team && isTransport(hit) && !units.includes(hit)) {
+    const riders = units.filter((u) => berth(u) > 0);
+    if (riders.length) {
+      dispatch({ c: 'board', ids: ids(riders), target: hit.id });
+      const others = units.filter((u) => !riders.includes(u));
+      if (others.length) dispatch({ c: 'move', ids: ids(others), tx, ty, ...inFormation(others) });
+      V.targets = [{ id: hit.id, t: 0, color: '#5cf' }];
+      mark(hit.x, hit.y, '#5cf');
+      return;
+    }
+  }
+  // Work Boats picked sea ore or an oil slick: they fish there; or the Shipyard: they bring their load in
+  const boats = units.filter((u) => unitDef(u).trawl), ti = ty * MW + tx;
+  if (boats.length && ((G.vis[ti] && (seaOreAt(ti) || seaOilAt(ti))) || (hit?.type === 'shipyard' && hit.team === V.team))) {
+    dispatch(hit?.type === 'shipyard' ? { c: 'return', ids: ids(boats) } : { c: 'harvest', ids: ids(boats), tx, ty });
+    const others = units.filter((u) => !boats.includes(u));
+    if (others.length) dispatch({ c: 'move', ids: ids(others), tx, ty, ...inFormation(others) });
+    mark(wx, wy, '#ff5');
     return;
   }
   // Workers mend your own (or a teammate's) damaged buildings, building sites and wounded units

@@ -7,7 +7,8 @@ export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 
   | 'fireball' | 'lightning' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
   | 'centaurbow' | 'axe' | 'hurl' | 'hydrabite' | 'hellfire' | 'talons' | 'hoof' | 'griffclaw' | 'pick'
   | 'gaze' | 'lionclaw' | 'sphinxclaw' | 'thyrsus' | 'chimerafire' | 'phoenixfire' | 'dragonfire' | 'peck' | 'sting' | 'beesting'
-  | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire';
+  | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire'
+  | 'shipbow' | 'boatgun' | 'navalcannon' | 'torpedo' | 'navalgun' | 'cruisemissile';
 /** melee and bullets hit at once; the rest fly as projectiles */
 export type ProjectileKind = 'melee' | 'bullet' | 'shell' | 'rocket' | 'bolt' | 'boulder' | 'orb';
 
@@ -47,6 +48,10 @@ export interface WeaponDef {
    */
   swing?: number;
   sweep?: number;
+  /** reaches under water: can hit a submerged Submarine (torpedoes, depth charges) */
+  deep?: boolean;
+  /** only hits ships (a torpedo) */
+  naval?: boolean;
 }
 
 export const WEAPON: Record<WeaponType, WeaponDef> = {
@@ -132,6 +137,14 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   fiendclaw: { dmg: 30, range: 0.9, cd: 1.2, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.9, heavy: 0.7, building: 1.1, air: 0 } },
   drakefire: { element: 'fire', dmg: 26, range: 3, cd: 1.8, proj: 'orb', speed: 300, splash: 18, vs: { none: 1, light: 0.9, heavy: 0.6, building: 1.1, air: 0.5 } },
   hellblade: { element: 'fire', dmg: 110, range: 1.4, cd: 2.4, proj: 'melee', speed: 0, splash: 34, vs: { none: 0.9, light: 1, heavy: 1, building: 1.4, air: 0 } },
+  // ships (game/naval.ts): a longship's archers, a speed boat's machine gun and depth charges, an ironclad's big gun, torpedoes,
+  // a destroyer's dual-purpose guns and depth charges, a cruiser's long-range missiles
+  shipbow: { dmg: 15, range: 5, cd: 1.1, proj: 'bolt', speed: 520, splash: 0, vs: { none: 1, light: 1.1, heavy: 0.35, building: 0.3, air: 1.1 } },
+  boatgun: { dmg: 9, range: 4.5, cd: 0.35, proj: 'bullet', speed: 0, splash: 0, deep: true, vs: { none: 1.2, light: 0.9, heavy: 0.2, building: 0.25, air: 0.6 } },
+  navalcannon: { dmg: 62, range: 6.5, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.55, light: 1, heavy: 1, building: 1.2, air: 0 } },
+  torpedo: { dmg: 120, range: 4.5, cd: 3.6, proj: 'rocket', speed: 170, splash: 0, deep: true, naval: true, vs: { none: 0, light: 1.2, heavy: 1.3, building: 0, air: 0 } },
+  navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, vs: { none: 0.6, light: 1.4, heavy: 0.8, building: 0.5, air: 1.4 } },
+  cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.6, light: 0.9, heavy: 1, building: 1.6, air: 0 } },
 };
 
 /** Chain lightning leaps to foes within this many px of the last one struck... */

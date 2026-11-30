@@ -211,7 +211,8 @@ export function refreshOre(): void {
       const hx = hash(x * 7 + c, y * 3 - c), hy = hash(y * 5 + c, x - c * 2), s = 0.6 + f * 0.7 + hx * 0.3;
       q.setFromAxisAngle(v.set(hx - 0.5, 1, hy - 0.5).normalize(), hx * 6);
       const px = x + 0.15 + hx * 0.7, pz = y + 0.15 + hy * 0.7;
-      m4.compose(v.set(px, heightAt(px, pz) + 0.05, pz), q, sc.set(s, s, s));
+      // a sea shoal's crystals poke up out of the water (game/sea_map.ts)
+      m4.compose(v.set(px, Math.max(heightAt(px, pz) + 0.05, WATER_LEVEL - 0.03), pz), q, sc.set(s, s, s));
       ore.setMatrixAt(n++, m4);
     }
   }
@@ -220,7 +221,7 @@ export function refreshOre(): void {
   if (!oil) return;
   // one dark pool at the heart of each well, shrinking as it's drained
   let k = 0;
-  for (const [wx, wy] of mapLayout().oil) {
+  for (const [wx, wy] of [...mapLayout().oil, ...(G.slicks ?? [])]) {
     if (!G.vis[wy * MW + wx]) continue;
     let left = 0, n = 0;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (wy + dy) * MW + wx + dx; if (i >= 0 && i < MW * MH) { left += G.oilField[i]; n++; } }
@@ -228,7 +229,8 @@ export function refreshOre(): void {
     if (f <= 0.01) continue;
     const s = 0.6 + 2.2 * Math.sqrt(f), h = hash(wx * 3 + 1, wy * 5 - 2), px = wx + 0.5, pz = wy + 0.5;
     q.setFromAxisAngle(up, h * Math.PI * 2);
-    m4.compose(v.set(px, heightAt(px, pz) + 0.035, pz), q, sc.set(s * (1.1 + h * 0.3), 1, s));
+    // an offshore slick floats on the water
+    m4.compose(v.set(px, Math.max(heightAt(px, pz), WATER_LEVEL + 0.005) + 0.035, pz), q, sc.set(s * (1.1 + h * 0.3), 1, s));
     oil.setMatrixAt(k++, m4);
   }
   oil.count = k;

@@ -1,6 +1,9 @@
 // Giving orders to units. Every order goes through setOrder so stale paths are dropped.
-import { G, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
-import { MW, MH, TS, walkable } from './const.ts';
+import { G, onSeaGrid, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
+import { MW, MH, TS, walkable as walkableLand, floatable } from './const.ts';
+
+/** Terrain the group being moved can stand on: water for ships (the sea grid is in), else land. */
+const walkable = (t: number): boolean => (onSeaGrid() ? floatable(t) : walkableLand(t));
 import { clamp } from '../util/math.ts';
 import { WEAPON } from '../data/weapon.ts';
 import { nearestFree, pathFor } from './path.ts';

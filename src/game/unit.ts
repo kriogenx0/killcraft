@@ -1,4 +1,5 @@
 // Per-tick unit behaviour: idle scanning, moving, fighting and harvesting.
+import { updBoard, updBoat, updTransport } from './naval.ts';
 import { updCarrier, updHornet } from './carrier.ts';
 import { aiPace, leaderHandicap } from './ai.ts';
 import { LEADER_SPEED, MILL_BONUS } from '../data/economy.ts';
@@ -907,6 +908,8 @@ function act(u: Ent, dt: number): void {
   if (u.wild) { updWild(u, dt); return; } // guards its lair (data/creatures.ts)
   if (u.demon) { updDemon(u, dt); return; } // lurks by the Gate of Hell, or raids the leader (data/hell.ts)
   if (aetherHome(u, dt)) return; // Return Aether: banking comes before orders
+  if (d.trawl && updBoat(u, dt)) return; // a Work Boat fishing the sea (game/naval.ts)
+  if (d.hold) updTransport(u, dt); // a transport lands its troops, or comes in for troops boarding
   const o = u.order;
   // on Follow Orders (it holds where it was left), an idle fighter stands its ground and shoots only what's in range
   // (a jet can't stand anywhere: it always flies its attack runs, so it never holds like this)
@@ -1084,6 +1087,9 @@ function act(u: Ent, dt: number): void {
     }
     case 'escort':
       updEscort(u, o, dt);
+      break;
+    case 'board':
+      updBoard(u, o, dt);
       break;
     case 'harvest':
       if (isHarvester(u)) updHarvester(u, o, dt);
