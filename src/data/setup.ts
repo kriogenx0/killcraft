@@ -148,12 +148,12 @@ export const DAYNIGHT_MODES: Record<DayNightMode, { name: string; desc: string }
 export const isDayNightMode = (v: unknown): v is DayNightMode => typeof v === 'string' && v in DAYNIGHT_MODES;
 
 /**
- * Map (Alex, 2026-11-30: "More maps"): every map keeps the bases in the corners and the usual ore, oil
- * and woods (data/map.ts), and its terrain is drawn from the map number in its own shape (game/map.ts).
- * Classic is the mixed map there always was; Random picks one of the others at the start.
+ * Map shapes (Alex, 2026-11-30: "More maps"): every map keeps the bases in the corners and the usual
+ * ore, oil and woods (data/map.ts), and its ground is drawn from the map number in its own shape
+ * (game/map.ts). Players pick a named map (MAPS below), which is one shape in one land.
  */
 export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains' | 'coast' | 'islands';
-export const MAPS: Record<MapKind, { name: string; desc: string }> = {
+export const SHAPES: Record<MapKind, { name: string; desc: string }> = {
   classic: { name: 'Classic', desc: 'Rolling hills with lakes, a river or a sea now and then, and cliffs to climb.' },
   canyons: { name: 'Canyons', desc: 'Long walls of rock across the middle, crossed only by a few narrow passes.' },
   lake: { name: 'Great Lake', desc: 'A lake rings the middle of the map; the island in it, rich in ore and oil, is reached by shallow fords.' },
@@ -163,15 +163,8 @@ export const MAPS: Record<MapKind, { name: string; desc: string }> = {
   coast: { name: 'Coastline', desc: 'Open sea along the coast near every base, with ore shoals and oil out on the water for a Shipyard\'s Work Boats, and room for warships.' },
   islands: { name: 'Islands', desc: 'Every base on its own island, with ore shoals and oil out at sea and a rich island in the middle: troops cross by transport, or fly. No Gate of Hell.' },
 };
-export const MAP_KINDS = Object.keys(MAPS) as MapKind[];
-export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && v in MAPS;
-/** A setup's map choice: one map, or 'random' for any of them. */
-export type MapPick = MapKind | 'random';
-export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapKind(v);
-/** The map a pick plays: Random takes one at random. */
-export const mapOf = (pick: MapPick | undefined, rnd: () => number = Math.random): MapKind =>
-  isMapKind(pick) ? pick : MAP_KINDS[Math.floor(rnd() * MAP_KINDS.length)];
-
+export const MAP_KINDS = Object.keys(SHAPES) as MapKind[];
+export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && v in SHAPES;
 /**
  * Terrain (Alex, 2026-11-30: "Add desert terrain option"): Grassland is the green land; Snow is the
  * campaign's winter look; Desert is sand and dunes, with palms and cacti for wood, oases, mesas, and
@@ -185,11 +178,65 @@ export const TERRAINS: Record<TerrainMode, { name: string; desc: string }> = {
 };
 export const isTerrainMode = (v: unknown): v is TerrainMode => typeof v === 'string' && v in TERRAINS;
 
+
+/**
+ * The maps to pick from (Alex, 2026-11-30: "Lets make an actual list of maps the user can select, each
+ * with names"). Each is one shape in one land with its own map number, so a named map is the same
+ * map every time (a typed map number makes a variant of it). Random is any shape and land, new each game.
+ */
+export interface NamedMap { name: string; desc: string; kind: MapKind; terrain: TerrainMode; seed: number }
+export const MAPS = {
+  greenvale: { name: 'Greenvale', kind: 'classic', terrain: 'grass', seed: 1201, desc: 'Rolling green hills with woods, lakes and a few cliffs. The all-round map.' },
+  frostfield: { name: 'Frostfield', kind: 'classic', terrain: 'snow', seed: 3307, desc: 'Rolling hills under deep snow, with frozen woods and lakes.' },
+  dustbasin: { name: 'Dust Basin', kind: 'classic', terrain: 'desert', seed: 5150, desc: 'Sandy hills and mesas with palm-ringed oases. Sandstorms blow through.' },
+  brokenridge: { name: 'Broken Ridge', kind: 'canyons', terrain: 'grass', seed: 2718, desc: 'Long rock walls across green country, crossed only at a few narrow passes.' },
+  redgorge: { name: 'Red Gorge', kind: 'canyons', terrain: 'desert', seed: 4096, desc: 'Red sandstone canyons split the desert. Hold the passes.' },
+  mirrorlake: { name: 'Mirror Lake', kind: 'lake', terrain: 'grass', seed: 1618, desc: 'A lake rings the middle. Its island is rich in ore and oil and reached by shallow fords.' },
+  oasiscrown: { name: 'Oasis Crown', kind: 'lake', terrain: 'desert', seed: 7777, desc: 'A great oasis in the desert, with a rich island at its heart reached by fords.' },
+  icebound: { name: 'Icebound Lake', kind: 'lake', terrain: 'snow', seed: 9001, desc: 'A frozen country around a ringed lake, with a rich island in the middle.' },
+  twinfords: { name: 'Twin Fords', kind: 'rivers', terrain: 'grass', seed: 1414, desc: 'Two rivers between the bases, waded at a handful of fords.' },
+  deltasands: { name: 'Delta Sands', kind: 'rivers', terrain: 'desert', seed: 6022, desc: 'Two rivers wind through the sand. Palms line the banks; cross at the fords.' },
+  crags: { name: 'Highland Crags', kind: 'highlands', terrain: 'grass', seed: 8128, desc: 'Broken high ground: many cliffs and plateaus, climbed by ramps.' },
+  frozenpeaks: { name: 'Frozen Peaks', kind: 'highlands', terrain: 'snow', seed: 2047, desc: 'Snowy cliffs and plateaus. Hold the high ground and the ramps up to it.' },
+  steppe: { name: 'Open Steppe', kind: 'plains', terrain: 'grass', seed: 3141, desc: 'Flat and open grassland with few trees and no water in the way: armies meet fast.' },
+  saltflats: { name: 'Salt Flats', kind: 'plains', terrain: 'desert', seed: 5772, desc: 'Flat open desert with nowhere to hide. Short, fierce games.' },
+  harbor: { name: 'Harbor Coast', kind: 'coast', terrain: 'grass', seed: 4242, desc: 'Open sea near every base, with ore shoals and oil offshore for a Shipyard, and room for warships.' },
+  archipelago: { name: 'Archipelago', kind: 'islands', terrain: 'grass', seed: 1066, desc: 'Every base on its own island, with a rich island in the middle. Cross by transport, or fly. No Gate of Hell.' },
+} satisfies Record<string, NamedMap>;
+export type MapId = keyof typeof MAPS;
+export const MAP_IDS = Object.keys(MAPS) as MapId[];
+export const isMapId = (v: unknown): v is MapId => typeof v === 'string' && v in MAPS;
+/** A setup's map choice: a named map, or 'random'. */
+export type MapPick = MapId | 'random';
+export const RANDOM_MAP = { name: 'Random', desc: 'Any shape and land, with a new layout every game.' };
+/** A saved or linked map choice, taking a shape's id (from before maps had names) as its first named map. */
+export function mapPickOf(v: unknown): MapPick | null {
+  if (v === 'random' || isMapId(v)) return v;
+  if (isMapKind(v)) return MAP_IDS.find((id) => MAPS[id].kind === v) ?? null;
+  return null;
+}
+export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapId(v);
+/** The Map list's options: Random, then the named maps by land, the sea maps last. */
+export function mapOptions(): string {
+  const opt = (v: string, m: { name: string; desc: string }) => `<option value="${v}" title="${m.desc}">${m.name}</option>`;
+  const sea = (id: MapId) => MAPS[id].kind === 'coast' || MAPS[id].kind === 'islands';
+  const groups: [string, MapId[]][] = [
+    ...(Object.keys(TERRAINS) as TerrainMode[]).map((t): [string, MapId[]] => [TERRAINS[t].name, MAP_IDS.filter((id) => MAPS[id].terrain === t && !sea(id))]),
+    ['Sea', MAP_IDS.filter(sea)],
+  ];
+  return opt('random', RANDOM_MAP) + groups.filter(([, ids]) => ids.length).map(([label, ids]) => `<optgroup label="${label}">${ids.map((id) => opt(id, MAPS[id])).join('')}</optgroup>`).join('');
+}
+/** What a map choice plays: its shape, land and map number (a typed number replaces a named map's own). */
+export function mapPlay(pick: MapPick | undefined, seed: number | null = null, rnd: () => number = Math.random): { map: MapKind; terrain: TerrainMode; seed: number } {
+  const m: NamedMap = isMapId(pick) ? MAPS[pick] : MAPS[MAP_IDS[Math.floor(rnd() * MAP_IDS.length)]];
+  return { map: m.kind, terrain: m.terrain, seed: seed ?? (isMapId(pick) ? m.seed : Math.floor(rnd() * 1e6)) };
+}
+
 export interface GameSetup {
   mode: Mode;
   /** the computer in each seat (index = team); seat 0 is you, except in a match to watch */
   seats: SeatPick[];
-  /** map seed; null picks a random map */
+  /** map number; null plays the named map's own (or a new one on Random) */
   seed: number | null;
   resources: StartResources;
   army: StartArmy;
@@ -199,17 +246,17 @@ export interface GameSetup {
   weather: WeatherMode;
   /** day and night cycle, or always day (only the look; each player's own choice online) */
   daynight: DayNightMode;
-  /** the map's shape, or Random */
+  /** a named map (MAPS), or Random */
   map: MapPick;
-  /** grassland, snow or desert */
-  terrain: TerrainMode;
+  /** test pages only (?terrain=): play the map in this land instead of its own */
+  terrain?: TerrainMode;
   /** a campaign mission (data/campaign.ts): caps the ages and records a win */
   mission?: string;
   /** the team (colour and corner) you play as; left out, a game against the computer picks one at random */
   side?: number;
 }
 
-export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle', map: 'random', terrain: 'grass' };
+export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle', map: 'random' };
 export const SPEEDS = [0.5, 1, 2];
 
 /**

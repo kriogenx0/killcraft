@@ -3,7 +3,7 @@
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
-import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMapPick, isMode, isTerrainMode, isWeatherMode, mapOf, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isTerrainMode, isWeatherMode, mapPickOf, mapPlay, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
 import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, missionWorld, nextMission } from '../../data/campaign.ts';
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
 import { updateSnowCover } from './render3d/snowcover3d.ts';
@@ -304,9 +304,10 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const teamOf = demo || mission ? undefined : seatTeams(s.mode, s.side);
     const me = teamOf?.[0] ?? 0;
     const { teams, ally, absent, levels } = matchOf(s, demo, teamOf);
-    // the map's shape and terrain come from the New game screen (a campaign mission has its own)
-    const land = mission ? {} : { map: mapOf(s.map), desert: s.terrain === 'desert', snow: s.terrain === 'snow' };
-    initWorld(s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
+    // the named map picked on the New game screen gives the shape, land and map number (a campaign mission has its own)
+    const play = mission ? null : mapPlay(s.map, s.seed), terrain = s.terrain ?? play?.terrain;
+    const land = play ? { map: play.map, desert: terrain === 'desert', snow: terrain === 'snow' } : {};
+    initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
     Object.assign(G, { demo, visualOnly: false, viewer: me, human: Array.from({ length: teams }, (_, t) => t === me && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
@@ -810,13 +811,13 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?map=classic|canyons|lake|rivers|highlands|plains|random, ?terrain=grass|snow|desert, ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
+ * ?map=random or a named map (data/setup.ts MAPS, e.g. redgorge) or shape (canyons), ?terrain=grass|snow|desert plays it in that land, ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
  */
 function testSetup(q: URLSearchParams): GameSetup {
-  // test pages play the classic grassland map unless ?map= or ?terrain= ask for another
-  const s: GameSetup = { ...DEFAULT_SETUP, seed: null, map: 'classic' };
-  const map = q.get('map'), terrain = q.get('terrain');
-  if (isMapPick(map)) s.map = map;
+  // test pages play Greenvale (the classic grassland map) unless ?map= or ?terrain= ask for another
+  const s: GameSetup = { ...DEFAULT_SETUP, seed: null, map: 'greenvale' };
+  const map = mapPickOf(q.get('map')), terrain = q.get('terrain');
+  if (map) s.map = map;
   if (isTerrainMode(terrain)) s.terrain = terrain;
   const ai = q.get('ai'), res = q.get('res'), army = q.get('army');
   if (ai && ai in AI_LEVEL) s.seats = [0, 1, 2, 3].map(() => ai as Difficulty);

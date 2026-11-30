@@ -1,7 +1,7 @@
 // The new game screen: how the sides line up (one vs one, two vs two or a free-for-all), the computer
 // in each seat (its difficulty, or closed), map, starting resources and units, game speed, fog of war and weather,
 // before a game against the computer (or a match to watch). The last choices are remembered.
-import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, MAPS, MODES, TERRAINS, WEATHER_MODES, isMapPick, isTerrainMode, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, MAPS, MODES, RANDOM_MAP, WEATHER_MODES, isMapId, mapOptions, mapPickOf, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { seatRows } from '../../components/seats/seats.ts';
 
@@ -39,17 +39,15 @@ const MARKUP = `
     <div class="setup-row setup-row--map">
       <span class="setup-label">Map</span>
       <select class="setup-map-kind" name="setup-map" aria-label="Map">
-        <option value="random" title="A different map each game">Random</option>
-        ${Object.entries(MAPS).map(([value, m]) => `<option value="${value}" title="${m.desc}">${m.name}</option>`).join('')}
+        ${mapOptions()}
       </select>
     </div>
     <p class="setup-hint setup-map-desc"></p>
-    ${group('terrain', 'Terrain', Object.entries(TERRAINS).map(([value, t]) => ({ value, label: t.name, title: t.desc })))}
     <div class="setup-row" role="group" aria-label="Map number">
       ${rowLabel('Map number', 'Number')}
       <div class="setup-map">
-        <input class="ui-text-field-input setup-seed" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="Random" aria-label="Map number (blank for a random map)">
-        <button type="button" class="ui-button ui-button--small ui-button--secondary setup-reroll" title="Pick a random map number">New map</button>
+        <input class="ui-text-field-input setup-seed" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="Random" aria-label="Map number (blank plays the map as it is)">
+        <button type="button" class="ui-button ui-button--small ui-button--secondary setup-reroll" title="Pick a random map number: a new layout of this map">New layout</button>
       </div>
     </div>
   </form>
@@ -83,8 +81,9 @@ function load(): GameSetup {
     out.fog = fog === false ? 'off' : isFogMode(fog) ? fog : DEFAULT_SETUP.fog;
     if (!isWeatherMode(out.weather)) out.weather = DEFAULT_SETUP.weather;
     if (!isDayNightMode(out.daynight)) out.daynight = DEFAULT_SETUP.daynight;
-    if (!isMapPick(out.map)) out.map = DEFAULT_SETUP.map;
-    if (!isTerrainMode(out.terrain)) out.terrain = DEFAULT_SETUP.terrain;
+    // maps were shapes with a Terrain choice before they had names
+    out.map = mapPickOf(out.map) ?? DEFAULT_SETUP.map;
+    delete out.terrain;
     return out;
   } catch { return { ...DEFAULT_SETUP }; }
 }
@@ -106,7 +105,11 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
   const form = $<HTMLFormElement>('.setup-form'), seed = $<HTMLInputElement>('.setup-seed'), title = $('.setup-title'), desc = $('.setup-mode-desc');
   const seatsEl = $('.setup-seats'), seatsHint = $('.setup-seats-hint'), startBtn = $<HTMLButtonElement>('.setup-start');
   const mapSel = $<HTMLSelectElement>('.setup-map-kind'), mapDesc = $('.setup-map-desc');
-  const showMap = () => { mapDesc.textContent = isMapPick(mapSel.value) && mapSel.value !== 'random' ? MAPS[mapSel.value].desc : 'A different map each game.'; };
+  const showMap = () => {
+    const named = isMapId(mapSel.value);
+    mapDesc.textContent = named ? MAPS[mapSel.value as keyof typeof MAPS].desc : RANDOM_MAP.desc;
+    seed.placeholder = named ? 'Its own' : 'Random';
+  };
   mapSel.addEventListener('change', showMap);
   let watch = false;
   /** the computer picked for each seat, kept while switching between modes */
@@ -150,8 +153,7 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       fog: isFogMode(radio('fog')) ? radio('fog') as GameSetup['fog'] : DEFAULT_SETUP.fog,
       weather: isWeatherMode(radio('weather')) ? radio('weather') as GameSetup['weather'] : DEFAULT_SETUP.weather,
       daynight: isDayNightMode(radio('daynight')) ? radio('daynight') as GameSetup['daynight'] : DEFAULT_SETUP.daynight,
-      map: isMapPick(mapSel.value) ? mapSel.value : DEFAULT_SETUP.map,
-      terrain: isTerrainMode(radio('terrain')) ? radio('terrain') as GameSetup['terrain'] : DEFAULT_SETUP.terrain,
+      map: mapPickOf(mapSel.value) ?? DEFAULT_SETUP.map,
     };
   };
 
@@ -181,7 +183,6 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       set('fog', s.fog);
       set('weather', s.weather);
       set('daynight', s.daynight);
-      set('terrain', s.terrain);
       mapSel.value = s.map;
       showMap();
       seed.value = '';

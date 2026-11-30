@@ -7,7 +7,7 @@ import { deserialize, serialize } from 'node:v8';
 import type { SavedWorld } from '../../src/game/save.ts';
 import type { SideSummary } from '../../src/game/stats.ts';
 import { computerName, sidesTitle, type LiveGame, type MatchShape, type ServerMsg } from '../../src/net/protocol.ts';
-import { MODES, mapOf, type Difficulty, type FogMode, type MapKind, type Mode, type TerrainMode, type WeatherMode } from '../../src/data/setup.ts';
+import { MODES, mapPlay, type Difficulty, type FogMode, type MapKind, type Mode, type TerrainMode, type WeatherMode } from '../../src/data/setup.ts';
 import type { Player, RoomStart } from './lobby_service.ts';
 import type { MatchPerf, WorkerIn, WorkerOut } from '../workers/match_worker.ts';
 
@@ -131,13 +131,12 @@ export class MatchService {
       absent: Array.from({ length: shape.teams }, (_, t) => room.seats[t] == null),
       levels: Array.from({ length: shape.teams }, (_, t) => (typeof room.seats[t] === 'string' ? room.seats[t] as Difficulty : null)),
     };
-    // every match, quick ones too, picks its map now (Random unless the host chose one)
-    const map = mapOf(room.map);
-    const extra = { ...(room.fog && room.fog !== 'reveal' ? { fog: room.fog } : {}), ...(room.weather && room.weather !== 'storms' ? { weather: room.weather } : {}), ...land({ map, terrain: room.terrain }) };
+    // every match, quick ones too, picks its map now: the named map the host chose (its own map number), or Random
+    const { map, terrain, seed } = mapPlay(room.map);
+    const extra = { ...(room.fog && room.fog !== 'reveal' ? { fog: room.fog } : {}), ...(room.weather && room.weather !== 'storms' ? { weather: room.weather } : {}), ...land({ map, terrain }) };
     const setup: MatchSetup = Object.keys(extra).length ? { ...base, ...extra } : base;
     const players = Array.from({ length: setup.teams }, (_, t) => { const s = room.seats[t]; return s && typeof s === 'object' ? s : null; });
     const names = players.map((p, t) => p?.name ?? (setup.levels[t] ? computerName(setup.levels[t] as Difficulty) : ''));
-    const seed = Math.floor(Math.random() * 1e6);
     const m = this.run(room.id, players, names, setup, seed, players.map((p) => (p ? randomUUID() : null)), Date.now());
     players.forEach((p, team) => {
       if (!p) return;
