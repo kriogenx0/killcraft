@@ -575,6 +575,8 @@ export const bldDef = (e: Ent) => BUILDING[e.type as BldType];
 /** Living units (infantry and knights) bleed and heal; vehicles don't. */
 /** Anything that gathers ore: Workers until the Modern age, Harvesters after. */
 export const isHarvester = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).haul;
+/** An unarmed cloaked scout (the Spy): not an attack unit (Alex, 2026-11-30), so it's left out of the army. */
+export const isSpy = (e: Ent): boolean => e.kind === 'unit' && !unitDef(e).weapon && !!unitDef(e).cloak;
 /** Ore it carries per trip. */
 export const haulOf = (e: Ent): number => unitDef(e).haul ?? 0;
 /** Most ore a unit carries per trip (Workers carry less ore than wood or oil). */

@@ -1,6 +1,6 @@
 // Mouse, touch and keyboard controls for the 3D battlefield and the minimap.
 import { canBeEscorted, canEscort } from '../../game/order.ts';
-import { G, allied, bldDef, escort, isHarvester, targetable, tileOf, unitDef, type Ent } from '../../game/state.ts';
+import { G, allied, bldDef, escort, isHarvester, isSpy, targetable, tileOf, unitDef, type Ent } from '../../game/state.ts';
 import { isUnitProducer } from '../../data/building.ts';
 import { MW, MH, TREE, TS } from '../../game/const.ts';
 import { isWall } from '../../data/building.ts';
@@ -180,8 +180,9 @@ function unitsOnScreen(test: (sx: number, sy: number) => boolean): Ent[] {
 function boxSelect(x0: number, y0: number, x1: number, y1: number, add: boolean): void {
   const l = Math.min(x0, x1), r = Math.max(x0, x1), t = Math.min(y0, y1), b = Math.max(y0, y1);
   const us = unitsOnScreen((sx, sy) => sx >= l - 6 && sx <= r + 6 && sy >= t - 6 && sy <= b + 6);
-  // prefer combat units over harvesters in a box
-  const army = us.filter((u) => !isHarvester(u)), pick = army.length ? army : us;
+  // prefer combat units over Spies, and both over harvesters, in a box
+  const army = us.filter((u) => !isHarvester(u) && !isSpy(u)), rest = us.filter((u) => !isHarvester(u));
+  const pick = army.length ? army : rest.length ? rest : us;
   if (pick.length) setSelection(add ? [...new Set([...selectedUnits(), ...pick])] : pick);
   else if (!add) setSelection([]);
 }
@@ -257,7 +258,6 @@ export function selectSameTypes(): void {
   setSelection(unitsOnScreen((sx, sy) => sx >= r.left && sx <= r.right && sy >= r.top && sy <= r.bottom).filter((u) => types.has(u.type) && u.team === side));
 }
 
-/** All your fighting units, wherever they are (the touch bar's Army button). */
 /** Pick the army rally point with the next click or tap (again to cancel). */
 export function startRally(): void {
   V.keyGroup = null;
@@ -265,8 +265,9 @@ export function startRally(): void {
   refreshCommands(true);
 }
 
+/** All your fighting units, wherever they are (the touch bar's Army button). Spies aren't attack units: they stay where they are watching. */
 export function selectArmy(): void {
-  setSelection(G.ents.filter((e) => !e.dead && e.kind === 'unit' && e.team === V.team && !isHarvester(e) && !escort(e) && !unitDef(e).summoned));
+  setSelection(G.ents.filter((e) => !e.dead && e.kind === 'unit' && e.team === V.team && !isHarvester(e) && !isSpy(e) && !escort(e) && !unitDef(e).summoned));
 }
 
 function minimapWorld(ev: PointerEvent, mini: HTMLCanvasElement): [number, number] {
