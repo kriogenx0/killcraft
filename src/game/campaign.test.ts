@@ -186,7 +186,7 @@ describe('mission 2', () => {
     const land = Array.from(G.terr).filter((t) => t !== WATER && t !== SHALLOW).length;
     expect(land).toBeLessThan(96 * 96 * 0.6);
     expect(land).toBeGreaterThan(96 * 96 * 0.35);
-    expect(G.ents.filter((e) => e.type === 'yard').length).toBe(2);
+    expect(G.ents.filter((e) => e.type === 'yard').length).toBe(1);
   });
 });
 
@@ -265,13 +265,15 @@ describe('Winter Friends (Alex: too difficult)', () => {
   });
 });
 
-describe('mission 2 (Alex: too difficult)', () => {
-  it('gives the player a starting guard and holds the computer\'s attacks for 15 minutes', () => {
+describe('mission 2 (Alex: no ally, sparse enemies without a base)', () => {
+  it('gives the player a town and a starting guard; the enemy is only scattered soldiers', () => {
     const m = MISSIONS[1];
     initWorld(m.setup.seed ?? 1, 2, { units: ['worker', 'worker'], ...missionWorld(m) });
-    expect(G.calm).toBe(900);
+    expect(G.teams).toBe(2);
     expect(G.ents.filter((e) => e.team === 0 && e.kind === 'unit' && e.type !== 'worker').length).toBe(3);
-    expect(G.ents.filter((e) => e.team === 1 && e.kind === 'unit' && e.type !== 'worker')).toEqual([]);
+    expect(G.ents.filter((e) => e.team === 0 && e.type === 'yard').length).toBe(1);
+    expect(G.ents.filter((e) => e.team === 1 && e.kind === 'bld')).toEqual([]);
+    expect(G.ents.filter((e) => e.team === 1 && e.kind === 'unit').length).toBe(m.scatter!.length);
   });
 });
 
