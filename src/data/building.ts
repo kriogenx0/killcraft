@@ -136,3 +136,10 @@ export const UPGRADE_MIN_TIME = 8;
 /** Each age a building is upgraded through: this much more health, and this much more of what it does. */
 export const UPGRADE_HP = 0.4;
 export const UPGRADE_BONUS = 0.4;
+/**
+ * Structures with no upgrade: nothing they do grows with one (a Lumber Mill's wood bonus, a drop-off,
+ * an Aether structure), so it would only buy health and a new look (Alex, 2026-11-30). Walls are a
+ * different structure each age, so they don't upgrade either.
+ */
+export const NO_UPGRADE: BldType[] = ['mill', 'refinery', 'camp', 'works', 'shrine', 'wardstone', 'waygate'];
+export const upgradable = (t: string): boolean => !isWall(t) && !NO_UPGRADE.includes(t as BldType);

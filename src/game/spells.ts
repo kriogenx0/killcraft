@@ -14,7 +14,7 @@ import { dealDamage } from './combat.ts';
 import { UNIT } from '../data/unit.ts';
 import { WEAPON } from '../data/weapon.ts';
 import {
-  BURN_DPS, BURN_REACH, BURN_REST, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
+  BURN_COOL, BURN_DPS, BURN_MAX, BURN_REACH, BURN_REST, MEDIC_DOUSE, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
   SHIELD_HP, SLOW_ATTACK, SLUDGE_FIRE, SLUDGE_RELOAD, WATER_VS_FIRE, SLUDGE_SPEED, SLUDGE_TIME, SPELL, WET_SHOCK, WET_TIME, type Element, type SpellType,
 } from '../data/spells.ts';
 
@@ -92,7 +92,7 @@ export function applyElement(t: Ent, el: Element | undefined, src: Ent | null): 
       break;
     case 'sludge':
       t.sludgeT = Math.max(t.sludgeT ?? 0, now + SLUDGE_TIME);
-      if (burning(t)) t.burnT = Math.max(t.burnT ?? 0, (t.burnAt ?? now) + BURN_TIME * 1.5); // the coat catches: this burn runs half again as long
+      if (burning(t)) t.burnT = Math.min(Math.max(t.burnT ?? 0, (t.burnAt ?? now) + BURN_TIME * 1.5), (t.fireAt ?? now) + BURN_MAX); // the coat catches: this burn runs half again as long
       break;
     case 'water':
       if (burning(t)) steam(t);
@@ -104,14 +104,35 @@ export function applyElement(t: Ent, el: Element | undefined, src: Ent | null): 
   }
 }
 
-/** Can fire take hold of this unit now? Not while it's burning, nor for BURN_REST after a burn dies. */
-const ignitable = (t: Ent): boolean => !burning(t) && !(t.burnT && G.gameT < t.burnT + BURN_REST);
+/** Did this unit's last fire run all the way to BURN_MAX? Then it rests BURN_COOL rather than BURN_REST. */
+const burntOut = (t: Ent): boolean => !!t.burnT && t.fireAt != null && t.burnT >= t.fireAt + BURN_MAX - 1e-6;
 
-/** Set a unit alight for `secs`, counted against whoever lit it. */
+/**
+ * Can fire take hold of this unit now? Not while it's burning, nor for BURN_REST after a burn dies
+ * (BURN_COOL after a fire that ran its full BURN_MAX).
+ */
+const ignitable = (t: Ent): boolean => !burning(t) && !(t.burnT && G.gameT < t.burnT + (burntOut(t) ? BURN_COOL : BURN_REST));
+
+/**
+ * Set a unit alight for `secs`, counted against whoever lit it. A unit lit again soon after its last
+ * burn is still the same fire, and that fire is out by BURN_MAX after it first caught.
+ */
 function ignite(t: Ent, secs: number, by: number | undefined): void {
-  t.burnAt = G.gameT;
-  t.burnT = G.gameT + secs;
+  const now = G.gameT;
+  if (t.fireAt == null || !t.burnT || now > t.burnT + BURN_COOL) t.fireAt = now;
+  t.burnAt = now;
+  t.burnT = Math.min(now + secs, t.fireAt + BURN_MAX);
   t.burnBy = by;
+}
+
+/**
+ * A Medic tending a burning unit for `dt`: after MEDIC_DOUSE seconds of care (from any Medics) its
+ * flames are beaten out.
+ */
+export function beatOut(t: Ent, dt: number): void {
+  if (!burning(t) || wrecked(t)) return;
+  t.tendT = (t.tendT ?? 0) + dt;
+  if (t.tendT >= MEDIC_DOUSE - 1e-6) { t.burnT = 0; t.tendT = 0; }
 }
 
 /** A ground vehicle so badly hurt it's on fire. */
@@ -159,6 +180,7 @@ export function tickStatus(u: Ent, dt: number): void {
     u.burnT = Math.max(u.burnT ?? 0, G.gameT + DOT_TICK * 2);
   }
   const b = burning(u), p = poisoned(u);
+  if (!b) u.tendT = 0;
   if (!b && !p) { u.dotT = 0; return; }
   u.dotT = (u.dotT ?? 0) + dt;
   if (u.dotT < DOT_TICK) return;

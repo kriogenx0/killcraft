@@ -62,6 +62,16 @@ export const BURN_TIME = 9;
  */
 export const BURN_REST = 4;
 /**
+ * Nothing burns for good (Alex 2026-11-30): however often it's set alight again, a unit's fire goes
+ * out for good this many seconds after it first caught, and then it can't catch again for BURN_COOL.
+ * Burns that follow within BURN_COOL of the last one count as the same fire. Wrecked vehicles are
+ * the exception: they burn down until repaired.
+ */
+export const BURN_MAX = 30;
+export const BURN_COOL = 15;
+/** Seconds of a Medic's care it takes to beat out a unit's flames. */
+export const MEDIC_DOUSE = 5;
+/**
  * Fire spreads: a soldier or creature freshly alight (in the first half of its burn) can set a foot
  * soldier or creature touching it alight, this likely each tick, for half as long. Caught fire
  * doesn't spread again, so a packed crowd doesn't burn forever.

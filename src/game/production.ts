@@ -496,8 +496,10 @@ function deliver(team: number, type: UnitType, b: Ent): void {
 }
 
 function deliverUnit(team: number, type: UnitType, b: Ent, announce: boolean): void {
-  // Workers and harvesters ignore rally points: they come out the usual side and go to work
-  const haul = !!UNIT[type].haul, rally = haul ? null : b.rally;
+  // Workers and harvesters ignore rally points: they come out the usual side and go to work. A Spy
+  // isn't an attack unit, so it doesn't march to the army rally point (a building's own still sends it)
+  const muster = G.rally?.[team], spy = !UNIT[type].weapon && !!UNIT[type].cloak;
+  const haul = !!UNIT[type].haul, rally = haul || (spy && muster && b.rally && b.rally.x === muster.x && b.rally.y === muster.y) ? null : b.rally;
   const [x, y] = exitTile(b, rally ?? undefined), u = addUnit(type, team, (x + 0.5) * TS, (y + 0.5) * TS);
   u.face = u.tface = Math.PI / 2;
   noteTrained(team, type);

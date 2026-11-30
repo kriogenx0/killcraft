@@ -196,6 +196,10 @@ export interface Ent extends Target {
   burnT?: number;
   /** game time the unit's current (or last) burn began: a burn runs its course from here, then rests (BURN_REST) */
   burnAt?: number;
+  /** game time this fire first caught (re-lights soon after count as the same fire): it's out by fireAt + BURN_MAX */
+  fireAt?: number;
+  /** seconds of a Medic's care while burning, toward beating the flames out (MEDIC_DOUSE) */
+  tendT?: number;
   poisonT?: number;
   wetT?: number;
   sludgeT?: number;
@@ -575,6 +579,8 @@ export const bldDef = (e: Ent) => BUILDING[e.type as BldType];
 /** Living units (infantry and knights) bleed and heal; vehicles don't. */
 /** Anything that gathers ore: Workers until the Modern age, Harvesters after. */
 export const isHarvester = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).haul;
+/** An unarmed cloaked scout (the Spy): not an attack unit (Alex, 2026-11-30), so it's left out of the army. */
+export const isSpy = (e: Ent): boolean => e.kind === 'unit' && !unitDef(e).weapon && !!unitDef(e).cloak;
 /** Ore it carries per trip. */
 export const haulOf = (e: Ent): number => unitDef(e).haul ?? 0;
 /** Most ore a unit carries per trip (Workers carry less ore than wood or oil). */
