@@ -98,7 +98,16 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
     rows.set(k, r);
   }
   const half = Math.ceil(Math.max(1, ...[...at.values()].map((p) => Math.abs(p.lat))));
-  forms.set(fid, { pts, cum, jump, s: 0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1 });
+  // the block forms up where nobody has to turn back for their place (Alex, 2026-11-30: "units go
+  // too far back when in formation"): it starts on along the route far enough that the place of
+  // whoever is furthest ahead of theirs is level with them, so the rest hurry forward to theirs.
+  // (Never more than the block's depth on, nor past the goal.)
+  const lx = pts[1][0] - pts[0][0], ly = pts[1][1] - pts[0][1], ll = Math.hypot(lx, ly) || 1;
+  const depth = Math.max(...[...at.values()].map((p) => p.back)) - Math.min(...[...at.values()].map((p) => p.back));
+  let s0 = 0;
+  for (const u of ground) s0 = Math.max(s0, ((u.x - pts[0][0]) * lx + (u.y - pts[0][1]) * ly) / ll + (at.get(u.id) as Place).back * TS);
+  s0 = Math.min(s0, (depth + 1) * TS, cum[cum.length - 1] * 0.5, jump.findIndex((j) => j) > 0 ? cum[jump.findIndex((j) => j)] : Infinity);
+  forms.set(fid, { pts, cum, jump, s: s0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1 });
 }
 
 /**
@@ -200,14 +209,18 @@ function settled(f: Form, u: Ent, p: Spot): boolean {
   // standing further along the route than its place, and not far off it: let the place come to it
   // (only for a while: one that the place never reaches, shoved on by the ranks behind, goes back to it)
   const ahead = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy, side = Math.abs((u.x - p.x) * -p.dy + (u.y - p.y) * p.dx);
-  if (!(ahead > 0 && side <= IN_PLACE * TS && d < ASTRAY * TS)) { aheadSince.delete(u); return false; }
-  const t = aheadSince.get(u);
-  if (t == null || t > G.gameT || G.gameT - t > AHEAD_MAX + 1) { aheadSince.set(u, G.gameT); return true; }
-  return G.gameT - t <= AHEAD_MAX;
+  if (!(ahead > 0 && side <= IN_PLACE * TS && d < AHEAD_FAR * TS)) { aheadSince.delete(u); return false; }
+  const w = aheadSince.get(u);
+  if (!w || w.t > G.gameT || G.gameT - w.t > AHEAD_MAX + 1) { aheadSince.set(u, { t: G.gameT, d }); return true; }
+  // the place is coming: keep waiting (restarting the clock); not getting nearer: go back to it
+  if (d < w.d - TS * 0.5) { aheadSince.set(u, { t: G.gameT, d }); return true; }
+  return G.gameT - w.t <= AHEAD_MAX;
 }
-/** when each unit began waiting ahead of its place for it to come by, and how long (s) it waits at most */
-const aheadSince = new WeakMap<Ent, number>();
+/** when each unit began waiting ahead of its place for it to come by and how far off it was, and how long (s) it waits for it to come nearer */
+const aheadSince = new WeakMap<Ent, { t: number; d: number }>();
 const AHEAD_MAX = 2;
+/** A unit up to this many tiles ahead of its place waits for it rather than walking back. */
+const AHEAD_FAR = 6;
 
 /** Members still marching: alive, and on this formation's move order (not off fighting something). */
 const marching = (fid: number) => G.ents.filter((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !e.order.sub);
@@ -266,7 +279,17 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
     return false;
   }
   // left behind somewhere the tail can't stand (over a river, through a gate): make for where the march began
-  const [x, y] = sp.hold ? f.pts[0] : [sp.x, sp.y], d = Math.hypot(x - u.x, y - u.y);
+  let [x, y] = sp.hold ? f.pts[0] : [sp.x, sp.y];
+  if (!sp.hold && unitLeg(f, u) === sp.leg) {
+    // its place is behind it but off to one side (the block narrowing for a gap): step across into
+    // line with it, not back to it, and wait there for it to come by
+    const ahead = (u.x - x) * sp.dx + (u.y - y) * sp.dy;
+    if (ahead > IN_PLACE * TS && ahead < AHEAD_FAR * TS) {
+      const lx = x + sp.dx * ahead, ly = y + sp.dy * ahead;
+      if (open(lx, ly) && los(u.x, u.y, lx, ly, 4)) [x, y] = [lx, ly];
+    }
+  }
+  const d = Math.hypot(x - u.x, y - u.y);
   if (d > ASTRAY * TS || unitLeg(f, u) !== sp.leg || !los(u.x, u.y, x, y, 4)) {
     // well off: its own way there, worked out again now and then as the place moves
     if (!u.path?.length || G.gameT - (pathedAt.get(u) ?? -9) > 1) { u.path = pathFor(u, tileOf(x), tileOf(y)); pathedAt.set(u, G.gameT); }
