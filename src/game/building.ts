@@ -169,8 +169,9 @@ export function clearOfFoes(tx: number, ty: number, s: number, team: number, R =
 export function inReach(tx: number, ty: number, s: number, team: number, wall = false, reach: Reach | boolean = 'base'): boolean {
   const r = reach === true ? 'well' : reach === false ? 'base' : reach;
   if (r === 'well') return oilNear(tx, ty, s) > 0;
-  if (r === 'far') return nearBase(tx, ty, s, team) || clearOfFoes(tx, ty, s, team);
-  return nearBase(tx, ty, s, team, wall && r !== 'sea');
+  // a Shipyard, like a new Town Hall, may go by any explored shore away from the enemy
+  if (r === 'far' || r === 'sea') return nearBase(tx, ty, s, team) || clearOfFoes(tx, ty, s, team);
+  return nearBase(tx, ty, s, team, wall);
 }
 
 /**
@@ -189,8 +190,8 @@ export function buildZone(type: BldType, team: number, out: Uint8Array): Uint8Ar
     // any tile that reaches a well (DERRICK_REACH) counts, as oilNear sees it
     for (let i = 0; i < MW * MH; i++) if (G.oilField[i] > 0 && !floatable(G.terr[i])) { const x = i % MW, y = (i / MW) | 0; stamp(x - DERRICK_REACH, y - DERRICK_REACH, x + 1 + DERRICK_REACH, y + 1 + DERRICK_REACH); }
   } else {
-    if (isExpansion(type)) {
-      // a new Town Hall or Resource Drop: anywhere but up against an enemy base
+    if (isExpansion(type) || reachOf(type) === 'sea') {
+      // a new Town Hall or Resource Drop (or a Shipyard): anywhere but up against an enemy base
       stamp(0, 0, MW, MH);
       for (const e of G.ents) {
         if (e.dead || e.kind !== 'bld' || e.team < 0 || e.team === team || isWall(e.type)) continue;

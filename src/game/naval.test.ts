@@ -50,12 +50,13 @@ afterEach(() => {
 const shipyardAt = (team: number, tx: number, ty: number): Ent => { const b = addBuilding('shipyard', team, tx, ty, false); rebuildBlk(); return b; };
 
 describe('the Shipyard', () => {
-  it('goes on open water against the shore, near the base, never on land or far out at sea', () => {
+  it('goes on open water against any explored shore away from the enemy, never on land or far out at sea', () => {
     addBuilding('barracks', 0, SHORE - 4, 30, false);
     rebuildBlk();
     expect(canPlaceType('shipyard', SHORE, 29, 0)).toBe(true);
     expect(canPlaceType('shipyard', SHORE - 4, 34, 0)).toBe(false); // on land
-    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out of reach of the beach (and the base)
+    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out of reach of the beach
+    expect(canPlaceType('shipyard', SHORE + 20, 64, 0)).toBe(true); // a far shore: the spit of land down the coast
   });
 
   it('trains ships, which come out onto the water', () => {

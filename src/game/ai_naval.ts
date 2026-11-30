@@ -4,7 +4,7 @@
 import { ais } from './ai.ts';
 import { G, hostile, isShip, tileOf, unitDef, type Ent, type Tile } from './state.ts';
 import { MH, MW, TS } from './const.ts';
-import { BUILDING } from '../data/building.ts';
+import { BUILDING, isWall } from '../data/building.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
 import { countOf } from './entity.ts';
 import { canPlaceType } from './building.ts';
@@ -41,20 +41,21 @@ function wantsYard(team: number): boolean {
   return seaCatchLeft('ore') || seaCatchLeft('oil') || foeShips(team).length > 0;
 }
 
-/** A spot for a Shipyard against the shore by one of this side's buildings, or null. */
+/** Farthest a Shipyard goes from the base (tiles): the nearest shore, not one by the enemy. */
+const YARD_FAR = 30;
+
+/** The spot for a Shipyard against the shore nearest the base, or null. */
 function yardSite(team: number): Tile | null {
   const s = BUILDING.shipyard.size;
-  const own = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'bld' && e.done);
-  const home = own.find((e) => e.type === 'yard') ?? own[0];
-  if (!home) return null;
-  let best: Tile | null = null, bestD = Infinity;
-  for (const b of own) {
-    const bx = tileOf(b.x), by = tileOf(b.y), r = BUILDING[b.type as keyof typeof BUILDING].size + 5;
-    for (let ty = by - r; ty <= by + r; ty++) for (let tx = bx - r; tx <= bx + r; tx++) {
-      if (tx < 0 || ty < 0 || tx + s > MW || ty + s > MH || !seaFree(ty * MW + tx)) continue;
-      const d = Math.hypot(tx + s / 2 - home.x / TS, ty + s / 2 - home.y / TS);
-      if (d < bestD && canPlaceType('shipyard', tx, ty, team)) { best = [tx, ty]; bestD = d; }
-    }
+  const own = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'bld' && !isWall(e.type)).map((e) => [e.x / TS, e.y / TS]);
+  if (!own.length) return null;
+  let best: Tile | null = null, bestD = YARD_FAR;
+  for (let ty = 0; ty + s <= MH; ty++) for (let tx = 0; tx + s <= MW; tx++) {
+    if (!seaFree(ty * MW + tx)) continue;
+    const cx = tx + s / 2, cy = ty + s / 2;
+    let d = Infinity;
+    for (const [x, y] of own) d = Math.min(d, Math.hypot(cx - x, cy - y));
+    if (d < bestD && canPlaceType('shipyard', tx, ty, team)) { best = [tx, ty]; bestD = d; }
   }
   return best;
 }

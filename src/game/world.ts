@@ -2,7 +2,7 @@
 import type { FogMode, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
 import { placeSeaCatch } from './sea_map.ts';
-import { G, allied, hooks, isShip, isSpy, say, unitDef, withGrid, type Ent, type Goal, type Rush, type Tile } from './state.ts';
+import { G, allied, hooks, isShip, isSpy, say, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
 import { GRASS, MW, MH, TS } from './const.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS } from '../data/map.ts';
