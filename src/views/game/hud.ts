@@ -1,6 +1,7 @@
 // The top bar (ore, wood, oil, Aether once found, power, age, time) and the selection panel with its commands.
+import { isTransport } from '../../game/naval.ts';
 import { canEscort } from '../../game/order.ts';
-import { G, STANCES, allied, hostile, bldDef, loadOf, isHarvester, isOrganic, unitDef, valid, type Ent, type Stance } from '../../game/state.ts';
+import { G, STANCES, allied, hostile, bldDef, loadOf, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Stance } from '../../game/state.ts';
 import { UNIT, isUnitType, type UnitType } from '../../data/unit.ts';
 import { WEAPON, type ArmorClass, type WeaponType } from '../../data/weapon.ts';
 import { extraHall, scrapRefund } from '../../game/building.ts';
@@ -225,6 +226,9 @@ export function commandList(): Command[] {
           .map((st): Command => ({ id: st, label: STANCE_INFO[st].label, hotkey: COMMAND_KEYS[st], icon: ICON[st], tip: STANCE_INFO[st].tip, group: STANCE_GROUP, active: s.filter((u) => st !== 'tend' || u.type === 'worker').every((u) => u.stance === st) }))),
       // a Harvester's one job, a button to send it back to it
       ...(s.some(isHarvester) ? [{ id: 'harvest', label: 'Harvest', hotkey: COMMAND_KEYS['gather:ore'], icon: ICON.harvest, tip: 'Go and dig ore: the ore nearest your base first, bringing it to the nearest Refinery or Town Hall' }] : []),
+      // ships (game/naval.ts): Work Boats go fishing, loaded transports land their troops on the nearest shore
+      ...(s.some((u) => u.kind === 'unit' && unitDef(u).trawl) ? [{ id: 'fish', label: 'Fish', hotkey: '', icon: ICON.workboat ?? ICON.harvest, tip: 'Fish the sea ore or oil nearest your Shipyard and bring it home there. Right-click sea ore or an oil slick to pick the spot' }] : []),
+      ...(s.some((u) => isTransport(u) && !!u.aboard?.length) ? [{ id: 'unload', label: `Unload (${s.reduce((n, u) => n + (u.aboard?.length ?? 0), 0)})`, hotkey: '', icon: ICON.landing ?? ICON.move, tip: 'Land everyone aboard on the nearest shore. To land them somewhere else, right-click the ground there' }] : []),
       // on whenever a group is picked, and while it's on with any unit picked, so it can always be turned off
       ...(canToggleFormation() ? [formationCommand()] : []),
       aetherCommand(s),
@@ -278,6 +282,8 @@ export function runCommand(id: string): void {
   else if (id === 'move' || id === 'attack' || id === 'patrol' || id === 'escort' || id === 'rally') V.mode = { t: id };
   else if (id.startsWith('gather:')) dispatch({ c: 'gather', ids: ids(s.filter((u) => u.type === 'worker')), res: id.slice(7) as GatherRes });
   else if (id === 'harvest') dispatch({ c: 'gather', ids: ids(s.filter(isHarvester)), res: 'ore' });
+  else if (id === 'fish') for (const u of s.filter((e) => e.kind === 'unit' && unitDef(e).trawl)) dispatch({ c: 'harvest', ids: [u.id], tx: tileOf(u.x), ty: tileOf(u.y) });
+  else if (id === 'unload') for (const u of s.filter((e) => isTransport(e) && !!e.aboard?.length)) dispatch({ c: 'unload', ids: [u.id], tx: tileOf(u.x), ty: tileOf(u.y) });
   else if (isStance(id)) dispatch({ c: 'stance', ids: ids(s.filter((u) => u.kind === 'unit')), stance: id });
   else if (id === 'aether') { const us = s.filter((u) => u.kind === 'unit'); dispatch({ c: 'aether', ids: ids(us), on: !us.every((u) => !u.aeKeep) }); }
   else if (id === 'stop') dispatch({ c: 'stop', ids: ids(s.filter((u) => u.kind === 'unit')) });
@@ -333,10 +339,11 @@ export function unitAction(e: Ent): string {
   if (e.aeRun ?? wantsHome(e)) return 'Carrying Aether home';
   if (e.shot !== null && valid(e.shot)) return `Shooting at ${entName(e.shot)}`;
   if (!o) return 'Idle';
-  if (o.t === 'move') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : 'Moving';
+  if (o.t === 'move') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : o.land ? 'Sailing to land troops' : 'Moving';
   if (o.t === 'attack') return `Attacking ${entName(o.tgt)}`;
   if (o.t === 'heal') return `Healing ${entName(o.tgt)}`;
   if (o.t === 'escort') return o.sub !== null && valid(o.sub) ? `Fighting ${entName(o.sub)}` : `Escorting ${entName(o.tgt)}`;
+  if (o.t === 'board') return `Boarding ${entName(o.tgt)}`;
   if (o.res === 'wood' && o.st === 'gather') return 'Chopping wood';
   // on the way home it's what it carries that counts, which may not be what it's off to gather next
   const what = o.st === 'ret' || o.st === 'unload' ? e.cargo ?? 'ore' : o.res ?? 'ore';

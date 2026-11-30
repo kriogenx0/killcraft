@@ -1,6 +1,6 @@
 // A* on the tile grid (portals count as a one-step link between their two gates), then
 // string-pulled so units walk straight lines.
-import { G, blkAt, isAir, tileOf, type Ent, type Target, type Tile } from './state.ts';
+import { G, blkAt, isAir, isShip, onSeaGrid, tileOf, withGrid, type Ent, type Target, type Tile } from './state.ts';
 import { MW, MH, TS, SHALLOW } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
 import { clamp } from '../util/math.ts';
@@ -246,6 +246,8 @@ export function smoothPath(sx: number, sy: number, path: Tile[]): Tile[] {
 }
 
 export function pathFor(u: Ent, gx: number, gy: number): Tile[] {
+  // ships path on the sea grid (game/naval.ts)
+  if (isShip(u) && !onSeaGrid()) return withGrid(true, () => pathFor(u, gx, gy));
   // aircraft fly straight there, over anything
   if (isAir(u)) return tileOf(u.x) === gx && tileOf(u.y) === gy && Math.hypot(u.x - (gx + 0.5) * TS, u.y - (gy + 0.5) * TS) < 2 ? [] : [[clamp(gx, 0, MW - 1), clamp(gy, 0, MH - 1)]];
   return smoothPath(u.x, u.y, findPath(tileOf(u.x), tileOf(u.y), gx, gy, u.team));
@@ -274,6 +276,7 @@ export function adjTile(t: Target, u: { x: number; y: number }, jitter = true): 
  * the next nearest until one can actually be reached.
  */
 export function pathTo(u: Ent, t: Target): Tile[] | null {
+  if (isShip(u) && !onSeaGrid()) return withGrid(true, () => pathTo(u, t));
   if (!t.w || isAir(u)) {
     u.goal = [tileOf(t.x), tileOf(t.y)];
     return pathFor(u, u.goal[0], u.goal[1]);

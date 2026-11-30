@@ -54,6 +54,7 @@ const orderKey = (u: Ent): string => {
     case 'harvest': return `harvest ${o.st} ${o.tx},${o.ty}`;
     case 'heal': return `heal ${o.tgt}`;
     case 'escort': return `escort ${o.tgt} sub=${o.sub ?? '-'}`;
+    case 'board': return `board ${o.tgt}`;
   }
 };
 

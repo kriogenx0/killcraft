@@ -1,13 +1,13 @@
 // Seeded terrain generation: lakes and woods from smoothed noise, ore fields around crystal rocks,
 // and clearings for the bases.
-import { G, type Tile } from './state.ts';
+import { G, LAND_BLK, SEA_BLK, type Tile } from './state.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
-import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable } from './const.ts';
+import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable, floatable } from './const.ts';
 import { hash, mulberry32 } from '../util/math.ts';
 import type { MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, LAKE_IN, LAKE_OUT, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
@@ -110,6 +110,7 @@ function mapParams(kind: MapKind, desert: boolean): MapParams {
   else if (kind === 'rivers') Object.assign(p, { lake: 0.76, river: 0, coast: 0, plateau: 0.68 });
   else if (kind === 'highlands') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.5, ramp: 0.55, hills: HILL_HEIGHT * 1.3 });
   else if (kind === 'plains') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.66, treeOdds: 0.6, hills: HILL_HEIGHT * 0.45 });
+  else if (kind === 'coast') Object.assign(p, { lake: 0.72, river: 0, coast: 0, plateau: 0.68 });
   // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
   if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
   return p;
@@ -168,8 +169,24 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     };
     return { wet: Math.max(river(ax, ay), river(ay, ax)), wall: false };
   }
+  if (kind === 'coast') {
+    // a beach of shallows, then open sea
+    const sea = (d: number) => (d > 1.6 ? 1.2 : d > 0 ? 0.7 : 0);
+    if (!four) {
+      // the two empty corners, the shore wavering along a line across each
+      const shore = (wx: number, wy: number) => SEA_COAST - (wx + wy) - (n - 0.5) * 8 - Math.sin((wx - wy) * 0.09 + ph) * 3;
+      return { wet: Math.max(sea(shore(x, y)), sea(shore(MW - 1 - x, MH - 1 - y))), wall: false };
+    }
+    // a bay in the middle of each edge, between neighbouring bases
+    const ax = Math.abs(x - CX), ay = Math.abs(y - CY), wob = (n - 0.5) * 5;
+    const bay = (along: number, off: number) => SEA_BAY - Math.hypot(along, CX + 4 - off) - wob;
+    return { wet: Math.max(sea(bay(ax, ay)), sea(bay(ay, ax))), wall: false };
+  }
   return { wet: 0, wall: false };
 }
+
+/** Kinds of map whose water is a sea: oil wells that fall out in it stay out there, for Work Boats. */
+const SEA_KINDS: readonly MapKind[] = ['coast'];
 
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
 function genMap(seed: number): boolean {
@@ -301,6 +318,11 @@ function genMap(seed: number): boolean {
     });
   }
   for (const [x, y] of oil) {
+    // out at sea on a sea map: an offshore oil field on the water (game/sea_map.ts), not an island
+    if (SEA_KINDS.includes(kind) && terr[y * MW + x] === WATER) {
+      eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => { if (terr[i] === WATER) { ore[i] = 0; oilField[i] = Math.round(OIL_TILE_MAX * (1 - Math.hypot(tx - x, ty - y) / (OIL_WELL_RADIUS + 1.5))); } });
+      continue;
+    }
     clear(x, y, OIL_WELL_RADIUS + 2);
     eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => {
       ore[i] = 0;
@@ -443,13 +465,19 @@ export function generateMap(seed: number): number {
 }
 
 export function rebuildBlk(): void {
-  for (let i = 0; i < MW * MH; i++) G.blk[i] = walkable(G.terr[i]) ? 0 : 1;
+  const land = LAND_BLK, sea = SEA_BLK;
+  for (let i = 0; i < MW * MH; i++) { land[i] = walkable(G.terr[i]) ? 0 : 1; sea[i] = floatable(G.terr[i]) ? 0 : 1; }
   // the Gate of Hell in the middle (data/hell.ts)
-  if (G.hell?.gate) for (let y = GATE_TILE[1]; y < GATE_TILE[1] + GATE_SIZE; y++) for (let x = GATE_TILE[0]; x < GATE_TILE[0] + GATE_SIZE; x++) G.blk[y * MW + x] = 1;
+  if (G.hell?.gate) for (let y = GATE_TILE[1]; y < GATE_TILE[1] + GATE_SIZE; y++) for (let x = GATE_TILE[0]; x < GATE_TILE[0] + GATE_SIZE; x++) land[y * MW + x] = 1;
   for (const e of G.ents) if (!e.dead && e.w) setBlk(e, true);
 }
 
+/** Mark a footprint blocked (or open again) on both the land grid and the ships' sea grid. */
 export function setBlk(e: { tx: number; ty: number; w: number; h: number }, on: boolean): void {
   for (let y = e.ty; y < e.ty + e.h; y++)
-    for (let x = e.tx; x < e.tx + e.w; x++) G.blk[y * MW + x] = on || !walkable(G.terr[y * MW + x]) ? 1 : 0;
+    for (let x = e.tx; x < e.tx + e.w; x++) {
+      const i = y * MW + x;
+      LAND_BLK[i] = on || !walkable(G.terr[i]) ? 1 : 0;
+      SEA_BLK[i] = on || !floatable(G.terr[i]) ? 1 : 0;
+    }
 }
