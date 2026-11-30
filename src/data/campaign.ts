@@ -117,9 +117,10 @@ export const MISSIONS: Mission[] = [
   {
     id: 'first-camp', name: 'First Camp', maxEra: 0, small: 52,
     // Alex: "First camp should not have buildings. Just some beginning units"
-    army: [...rep('swordsman', 5), ...rep('crossbowman', 3)], patches: 7, // Alex: "too many enemies nearby. There should be just 7 patches"
-    scatter: ['swordsman', 'swordsman', 'crossbowman', 'swordsman', 'crossbowman', 'swordsman', 'swordsman', 'crossbowman'],
-    brief: 'No town to look after yet: just a band of Footmen and Crossbowmen on a small island. Enemy soldiers are camped across it. Hunt them all down.',
+    // Alex: "First mission should have basic units such as footman, knights, crossbowmen": only basic Medieval troops on both sides
+    army: [...rep('swordsman', 4), ...rep('knight', 2), ...rep('crossbowman', 3)], patches: 7, // Alex: "too many enemies nearby. There should be just 7 patches"
+    scatter: ['swordsman', 'swordsman', 'crossbowman', 'knight', 'crossbowman', 'swordsman', 'swordsman', 'crossbowman'],
+    brief: 'No town to look after yet: just a band of Footmen, Knights and Crossbowmen on a small island. Enemy soldiers are camped across it. Hunt them all down.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'low', army: 'squad', seed: 1101 }),
   },
   {

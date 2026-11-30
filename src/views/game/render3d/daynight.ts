@@ -18,22 +18,22 @@ export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 
 const DAWN: Mood = {
   name: 'dawn', sun: '#ffb48a', sunI: 1.5, bearing: 1.5, height: 0.15,
-  sky: '#b9b8e0', ground: '#4a4438', hemiI: 0.75, zenith: '#4d5f9c', horizon: '#f2b8a0', glow: '#ff9870', envI: 0.45,
-  haze: '#8e88a8', water: '#2c4f78', exposure: 1.1,
+  sky: '#b9b8e0', ground: '#4a4438', hemiI: 0.85, zenith: '#4d5f9c', horizon: '#f2b8a0', glow: '#ff9870', envI: 0.45,
+  haze: '#8e88a8', water: '#2c4f78', exposure: 1.15,
 };
 const DUSK: Mood = {
   name: 'dusk', sun: '#ff8a50', sunI: 1.6, bearing: -1.5, height: 0.15,
-  sky: '#b4a8d8', ground: '#5a4636', hemiI: 0.75, zenith: '#3d4a88', horizon: '#f0a070', glow: '#ff7a40', envI: 0.45,
-  haze: '#8a6e88', water: '#283f6a', exposure: 1.12,
+  sky: '#b4a8d8', ground: '#5a4636', hemiI: 0.85, zenith: '#3d4a88', horizon: '#f0a070', glow: '#ff7a40', envI: 0.45,
+  haze: '#8a6e88', water: '#283f6a', exposure: 1.16,
 };
-/** Moonlight: dim, blue-white, and a strong cool sky light so troops stay easy to pick out. */
+/** Moonlight: blue-white, a little brighter since Alex found night too dark (2026-11-30), and a strong cool sky light so troops stay easy to pick out. */
 const NIGHT: Mood = {
-  name: 'night', sun: '#a8c0ff', sunI: 0.95, bearing: 1.0, height: 0.9,
-  sky: '#7d92c8', ground: '#2a3040', hemiI: 0.95, zenith: '#101a38', horizon: '#34406a', glow: '#8ea8e0', envI: 0.35,
-  haze: '#1c2440', water: '#1a2c4c', exposure: 1.18,
+  name: 'night', sun: '#b4c8ff', sunI: 1.2, bearing: 1.0, height: 0.9,
+  sky: '#8ea2d4', ground: '#3a4256', hemiI: 1.2, zenith: '#16234a', horizon: '#3e4c7a', glow: '#9ab4ea', envI: 0.45,
+  haze: '#26304e', water: '#20365a', exposure: 1.3,
 };
 /** The moment the light swaps from sun to moon (and back): dim, so the swap isn't noticed. */
-const TWILIGHT: Mood = { ...NIGHT, name: 'twilight', sun: '#8a90c8', sunI: 0.2, sky: '#9a98d0', hemiI: 1.05, exposure: 1.18 };
+const TWILIGHT: Mood = { ...NIGHT, name: 'twilight', sun: '#8a90c8', sunI: 0.25, sky: '#a4a4d8', hemiI: 1.25, exposure: 1.3 };
 
 const [MORNING, MIDDAY, AFTERNOON, EVENING] = MOODS;
 
