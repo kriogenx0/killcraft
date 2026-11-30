@@ -168,7 +168,7 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
     if (Math.hypot(gx + 0.5 - lx / TS, gy + 0.5 - ly / TS) < 2) [lx, ly] = [cx, cy];
     const slots = formationSlots(us, gx, gy, lx, ly, tiles), heading = formHeading(gx, gy, lx, ly);
     slots.forEach((t, i) => send(us[i], t));
-    if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace, heading);
+    if (fid != null && pace) startForm(fid, us, formationSlots(us, gx, gy, lx, ly, tiles, true), gx, gy, pace, heading);
     // once there, the block faces the way it moved (Alex, 2026-11-29)
     for (const u of us) if (u.order?.t === 'move') u.faceTo = heading;
     return;
@@ -229,7 +229,7 @@ export function formHeading(gx: number, gy: number, cx: number, cy: number): num
 /** Each group's block as last drawn up (its rows of unit ids, front to back), kept by its lowest-id member. */
 const drawnUp = new WeakMap<Ent, { key: string; rows: number[][] }>();
 
-function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[]): Tile[] {
+function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[], march = false): Tile[] {
   const n = us.length, oct = formHeading(gx, gy, cx, cy);
   const fx = Math.round(Math.cos(oct)), fy = Math.round(Math.sin(oct)), px = -fy, py = fx; // forward, and to the right
   // rows front to back: each rank in rows of `width`, each row ordered from side to side. Worked out
@@ -267,13 +267,29 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
       });
       return worst;
     };
-    const base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
+    // (only so much wider, though: a very wide block jams in every gap on the way)
+    const base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6))), WIDEST = 1.5;
     rows = draw(base);
-    for (let w = base + 1, best = over(rows); best > 0 && w <= Math.max(base, Math.min(n, base * 3)); w++) {
+    for (let w = base + 1, best = over(rows); best > 0 && w <= Math.min(n, Math.ceil(base * WIDEST)); w++) {
       const rs = draw(w), o = over(rs);
       if (o < best) { rows = rs; best = o; }
     }
     drawnUp.set(keeper, { key, rows: rows.map((row) => row.map((i) => us[i].id)) });
+  }
+  // on the march the block keeps to its usual width, however wide it draws up at the goal: a wide
+  // block jams in every gap on the way. The same order front to back and side to side, in rows of that width
+  if (march) {
+    const ranks = groupRanks(us), base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
+    const narrow: number[][] = [];
+    let run: number[] = [];
+    rows.forEach((row, r) => {
+      run.push(...row);
+      if (r === rows.length - 1 || ranks[rows[r + 1][0]] !== ranks[row[0]]) {
+        for (let k = 0; k < run.length; k += base) narrow.push(run.slice(k, k + base));
+        run = [];
+      }
+    });
+    rows = narrow;
   }
   // a tank is longer than a tile: going straight along a row of tiles, a row with vehicles in it
   // keeps a tile clear before and after it, so they don't sit nose to tail (diagonal rows have room)
@@ -285,6 +301,7 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
     const back = Math.round(depth[r] - mid), side = Math.round(c - (row.length - 1) / 2);
     want[i] = [gx - fx * back + px * side, gy - fy * back + py * side];
   }));
+  if (march) return want;
   const taken = new Set<number>(), slots: Tile[] = new Array(n);
   const open = (x: number, y: number) => x >= 0 && y >= 0 && x < MW && y < MH && !G.blk[y * MW + x] && walkable(G.terr[y * MW + x]) && !taken.has(y * MW + x);
   // front rows claim their spots first

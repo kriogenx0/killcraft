@@ -10,7 +10,7 @@
 // the front line. It also counts units that stop short of their spot or stand stuck with an order,
 // how long each leg takes, and whether the block is back in shape once there.
 // Used by zigzag.test.ts and by `node src/sim/zigzag.ts [seed...]`
-// (ZZ_GROUP=mixed|ranged|tanks, ZZ_MAP=open|bridge|cliffs|town|canyon|waygate|all, ZZ_FOES=1, ZZ_DEBUG=1 per leg, ZZ_WHO=1 who and where).
+// (ZZ_GROUP=mixed|ranged|tanks, ZZ_MAP=open|bridge|cliffs|town|canyon|waygate|all, ZZ_CHOKE=1 starts strung out in the narrow place, ZZ_FOES=1, ZZ_DEBUG=1 per leg, ZZ_WHO=1 who and where).
 import { G, isAir, type Ent } from '../game/state.ts';
 import { GRASS, MH, MW, ROCK, STEP, TS, WATER, walkable } from '../game/const.ts';
 import { update } from '../game/world.ts';
@@ -52,6 +52,11 @@ export const MAPS: Record<string, () => void> = {
     for (let y = 0; y < MH; y++) for (let x = 28; x < 36; x++) G.terr[y * MW + x] = WATER;
     addBuilding('waygate', 0, 24, 30, false); addBuilding('waygate', 0, 38, 30, false);
   },
+};
+
+/** Where each map's narrow place is (tiles x0, y0, x1, y1): a group can start strung out in and around it. */
+export const CHOKES: Record<string, [number, number, number, number]> = {
+  open: [26, 26, 37, 34], bridge: [25, 21, 38, 26], cliffs: [27, 30, 36, 37], town: [26, 23, 40, 31], canyon: [26, 28, 37, 34], waygate: [20, 27, 42, 35],
 };
 
 /** The legs: where to, and how long (s) after the last order this one is given (Infinity: once everyone's there). */
@@ -97,7 +102,7 @@ function walkField(gx: number, gy: number): Float32Array {
   return d;
 }
 
-export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'): ZigzagResult {
+export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open', inChoke = false): ZigzagResult {
   openField();
   MAPS[map]();
   rebuildBlk();
@@ -107,7 +112,18 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
   const rnd = mulberry32(seed);
   const us: Ent[] = [];
   let k = 0;
-  for (const [t, n] of GROUPS[group]) for (let i = 0; i < n; i++, k++) us.push(addUnit(t, 0, (12 + (k % 5) + rnd()) * TS, (28 + Math.floor(k / 5) + rnd()) * TS));
+  // (in the choke: strung out through the narrow place and either side of it, as after a fight there)
+  const [bx0, by0, bx1, by1] = CHOKES[map], taken = new Set<number>();
+  const spot = (): [number, number] => {
+    for (;;) {
+      const x = bx0 + Math.floor(rnd() * (bx1 - bx0 + 1)), y = by0 + Math.floor(rnd() * (by1 - by0 + 1)), i = y * MW + x;
+      if (!taken.has(i) && !G.blk[i] && walkable(G.terr[i]) && G.warp[i] < 0) { taken.add(i); return [x, y]; }
+    }
+  };
+  for (const [t, n] of GROUPS[group]) for (let i = 0; i < n; i++, k++) {
+    if (inChoke) { const [x, y] = spot(); us.push(addUnit(t, 0, (x + 0.3 + rnd() * 0.4) * TS, (y + 0.3 + rnd() * 0.4) * TS)); }
+    else us.push(addUnit(t, 0, (12 + (k % 5) + rnd()) * TS, (28 + Math.floor(k / 5) + rnd()) * TS));
+  }
   // shuffle who stands where to start with
   for (let i = us.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [us[i].x, us[j].x] = [us[j].x, us[i].x]; [us[i].y, us[j].y] = [us[j].y, us[i].y]; }
   const ids = us.map((u) => u.id);
@@ -207,7 +223,7 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
 if (process.argv[1]?.endsWith('zigzag.ts')) {
   const seeds = process.argv.slice(2).map(Number), g = process.env.ZZ_GROUP ?? 'mixed', m = process.env.ZZ_MAP ?? 'open';
   for (const map of m === 'all' ? Object.keys(MAPS) : m.split(',')) for (const s of seeds.length ? seeds : [1, 2, 3]) {
-    const r = zigzag(s, !!process.env.ZZ_FOES, g, map);
+    const r = zigzag(s, !!process.env.ZZ_FOES, g, map, !!process.env.ZZ_CHOKE);
     console.log(`${g} on ${map} seed ${s}: ${r.secs}s for all legs (${r.legs.filter((l) => LEGS[l.leg - 1][2] === Infinity).map((l) => l.secs).join('/')}s to arrive), ${r.samples} looks, out in front: ${JSON.stringify(r.ahead)}; once there: ${JSON.stringify(r.finalAhead)}; stopped short ${r.strays}, stuck ${r.stuck}; walked back ${r.back} tiles a leg each on average, worst ${r.worstBack}`);
   }
 }

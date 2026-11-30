@@ -9,7 +9,7 @@
 // and drop back behind it, so the block files through and spreads out again beyond. A unit far from
 // its place, or with no straight way to it, finds its own path there. Once the centre reaches the
 // goal, everyone walks to their spot in the final block (order.ts formationSlots).
-import { G, blkAt, isAir, tileOf, unitDef, type Ent } from './state.ts';
+import { G, blkAt, isAir, tileOf, unitDef, type Ent, type Tile } from './state.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { findPath, los, nearestFree, pathFor } from './path.ts';
 
@@ -35,6 +35,8 @@ interface Form {
   /** everyone's place this tick, and the tick it was worked out */
   lay?: Map<number, Spot>;
   layT: number;
+  /** set by layout when the block had to file (a row split for narrow ground, or the tail held) */
+  narrowed?: boolean;
 }
 
 const forms = new Map<number, Form>();
@@ -70,6 +72,14 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   if (G.blk[ey * MW + ex] || !walkable(G.terr[ey * MW + ex])) [ex, ey] = [gx, gy];
   const route = findPath(sx, sy, ex, ey, us[0].team);
   if (route.length < 3) return; // nearly there: just walk to the spots
+  // a group split by a wall, a cliff or a river (some through a gap, some still the far side of it)
+  // isn't one block yet: each walks its own way to its spot and the block forms up there, rather
+  // than all trailing back round to where the group's middle happens to be (Alex, 2026-11-30)
+  const walk = (t: Tile[]) => t.reduce((d, p, i) => d + (i ? Math.hypot(p[0] - t[i - 1][0], p[1] - t[i - 1][1]) : 0), 0);
+  for (const u of ground) {
+    const ux = tileOf(u.x), uy = tileOf(u.y), straight = Math.hypot(ux - sx, uy - sy);
+    if (straight > 2 && walk(findPath(ux, uy, sx, sy, u.team)) > straight * 1.6 + 4) return;
+  }
   // (from the group's middle, or the nearest open tile to it when that's in water or rock)
   const mid: [number, number] = G.blk[tileOf(cy) * MW + tileOf(cx)] || !walkable(G.terr[tileOf(cy) * MW + tileOf(cx)]) ? [(sx + 0.5) * TS, (sy + 0.5) * TS] : [cx, cy];
   const pts: [number, number][] = [mid, ...route.map(([x, y]) => [(x + 0.5) * TS, (y + 0.5) * TS] as [number, number])];
@@ -108,6 +118,11 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   for (const u of ground) s0 = Math.max(s0, ((u.x - pts[0][0]) * lx + (u.y - pts[0][1]) * ly) / ll + (at.get(u.id) as Place).back * TS);
   s0 = Math.min(s0, (depth + 1) * TS, cum[cum.length - 1] * 0.5, jump.findIndex((j) => j) > 0 ? cum[jump.findIndex((j) => j)] : Infinity);
   forms.set(fid, { pts, cum, jump, s: s0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1 });
+  // starting in narrow ground (strung out through a gap, a canyon, a bridge): there's no room to
+  // draw up here, so it doesn't wait to form up: it files on in order and draws up beyond
+  const f = forms.get(fid) as Form;
+  layout(f, ground);
+  if (f.narrowed) f.formed = true;
 }
 
 /**
@@ -174,10 +189,11 @@ function layout(f: Form, members: Ent[]): Map<number, Spot> {
         return open(x, y) && los(c.x, c.y, x, y, 2) && (!open(on.x, on.y) || (open(ax, ay) && los(on.x, on.y, ax, ay, 2)));
       };
       const spot = (x: number, y: number, hold = false): Spot => ({ x, y, hold, dx: c.dx, dy: c.dy, leg: c.leg });
-      if (!open(c.x, c.y)) { for (const id of q.splice(0)) out.set(id, spot(c.x, c.y, true)); break; }
+      if (!open(c.x, c.y)) { f.narrowed = true; for (const id of q.splice(0)) out.set(id, spot(c.x, c.y, true)); break; }
       // the whole (rest of the) row fits as it stands
       if (q.every((id) => fits(lat(f, id)))) { for (const id of q.splice(0)) { const [x, y] = at(lat(f, id)); out.set(id, spot(x, y)); } break; }
       // too narrow: as many as there's room for, side by side across the gap, the rest a row back
+      f.narrowed = true;
       let lo = 0, hi = 0;
       while (lo > -f.half && fits(lo - 1)) lo--;
       while (hi < f.half && fits(hi + 1)) hi++;
