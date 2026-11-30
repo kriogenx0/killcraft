@@ -32,7 +32,8 @@ export type Stance = (typeof STANCES)[number];
  */
 /**
  * What a unit does when it's attacked (Alex, 2026-11-26). pursue: go after the attacker and fight it ·
- * hold: stay put, firing back only at what's in range (gatherers carry on working) · evade: run away
+ * hold ("Follow Orders", was "Stay still"): a move order is carried out whatever attacks it; idle, it stays
+ * put, firing back only at what's in range (gatherers carry on working) · evade: run away
  * from the attacker.
  */
 export const REACTS = ['pursue', 'hold', 'evade'] as const;
