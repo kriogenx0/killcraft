@@ -1,6 +1,6 @@
 // Mouse, touch and keyboard controls for the 3D battlefield and the minimap.
 import { canBeEscorted, canEscort } from '../../game/order.ts';
-import { berth, isTransport, seaOilAt, seaOreAt } from '../../game/naval.ts';
+import { berth, isTransport } from '../../game/naval.ts';
 import { G, allied, bldDef, escort, isHarvester, isSpy, targetable, tileOf, unitDef, type Ent } from '../../game/state.ts';
 import { isUnitProducer } from '../../data/building.ts';
 import { MW, MH, TREE, TS } from '../../game/const.ts';
@@ -89,10 +89,11 @@ export function worldCommand(wx: number, wy: number, hit: Ent | null, queue = fa
       return;
     }
   }
-  // Work Boats picked sea ore or an oil slick: they fish there; or the Shipyard: they bring their load in
-  const boats = units.filter((u) => unitDef(u).trawl), ti = ty * MW + tx;
-  if (boats.length && ((G.vis[ti] && (seaOreAt(ti) || seaOilAt(ti))) || (hit?.type === 'shipyard' && hit.team === V.team))) {
-    dispatch(hit?.type === 'shipyard' ? { c: 'return', ids: ids(boats) } : { c: 'harvest', ids: ids(boats), tx, ty });
+  // Work Boats picked an Oil Rig: they build it, or haul its oil; or the Shipyard: they bring their load in
+  const boats = units.filter((u) => unitDef(u).trawl);
+  const rig = hit?.type === 'oilrig' && hit.team === V.team ? hit : null;
+  if (boats.length && (rig || (hit?.type === 'shipyard' && hit.team === V.team))) {
+    dispatch(!rig ? { c: 'return', ids: ids(boats) } : !rig.done || rig.hp < rig.maxhp ? { c: 'fix', ids: ids(boats), target: rig.id } : { c: 'harvest', ids: ids(boats), tx: rig.tx, ty: rig.ty });
     const others = units.filter((u) => !boats.includes(u));
     if (others.length) dispatch({ c: 'move', ids: ids(others), tx, ty, ...inFormation(others) });
     mark(wx, wy, '#ff5');

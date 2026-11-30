@@ -124,7 +124,7 @@ function create(e: Ent, wallMask: number): Model {
   }
   if (e.kind === 'unit') { const k = UNIT_SCALE * (UNIT[e.type as UnitType]?.beast ? CREATURE_SCALE : 1); m.root.scale.setScalar(k); m.height *= k; }
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
-  const foot = e.kind === 'bld' && e.type !== 'shipyard' ? foundation(e) : null; // a Shipyard stands on piles in the water
+  const foot = e.kind === 'bld' && e.type !== 'shipyard' && e.type !== 'oilrig' ? foundation(e) : null; // a Shipyard stands on piles in the water
   if (foot) { m.root.add(foot); m.parts.foundation = foot; }
   // how far the model reaches from its origin, to tell when it's out of view (instancer.ts)
   m.root.updateMatrixWorld(true);

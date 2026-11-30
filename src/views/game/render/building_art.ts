@@ -380,7 +380,7 @@ function drawWaygate(g: G2, T: TeamColors): void {
 /** 2D art is only the fallback icon when WebGL is missing; newer structures draw as a plain block. */
 const ART: Partial<Record<BldType, (g: G2, T: TeamColors) => void>> = {
   yard: drawYard, power: drawPower, refinery: drawRefinery, barracks: drawBarracks, factory: drawFactory, turret: (g) => drawTurretBase(g), tower: drawTower,
-  mill: drawMill, derrick: drawDerrick, works: drawWorks, airfield: drawAirfield, flak: drawFlak, hospital: drawHospital, armory: drawArmory,
+  mill: drawMill, derrick: drawDerrick, oilrig: drawDerrick, works: drawWorks, airfield: drawAirfield, flak: drawFlak, hospital: drawHospital, armory: drawArmory,
   shrine: drawShrine, wardstone: drawWardstone, waygate: drawWaygate,
 };
 
