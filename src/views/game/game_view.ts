@@ -35,6 +35,7 @@ import { captureWorld, restoreWorld } from '../../game/save.ts';
 import { enterGameUrl, forgetGame, gameIdFromUrl, leaveGameUrl, loadGame, onlineKey, openSaves, pruneGames, rememberOnline, saveGame, type SavedGame } from './resume.ts';
 import { savedDayNight, type Setup } from '../setup/setup_view.ts';
 import { mountFullscreenButton } from './fullscreen.ts';
+import { shareGame } from './cast.ts';
 import { BUILDING, type BldType } from '../../data/building.ts';
 import { canPlaceType } from '../../game/building.ts';
 import { addBuilding, addUnit } from '../../game/entity.ts';
@@ -345,9 +346,13 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     setSelection([]);
     ready();
     saveNow();
+    share();
     void pruneGames().catch(() => {});
     if (mission) show(`${mission.name}: ${ageLimit(mission)}`);
   };
+
+  /** List the game this screen runs so anyone can watch it (not the test options' games). */
+  const share = () => { if (boot !== 'test' && root.dataset.gameId) shareGame(root.dataset.gameId, show); };
 
   /** Save the solo game in progress, so a refresh comes back to it. */
   const saveNow = () => {
@@ -392,6 +397,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     clampCam();
     setSelection([]);
     ready();
+    share();
     return true;
   };
 
@@ -564,9 +570,19 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     if (again) { show('Back to watching'); return; } // reconnected: snapshots carry on
     hold();
     closeModal(startModal);
+    // a campaign mission someone plays in their browser: its map comes from the mission's saved map
+    const mission = m.solo ? missionById(m.mission) : null;
+    if (!mission) { watchWorld(m, null); return; }
+    fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
+      .then((locked) => { if (watchingNames === m.players) watchWorld(m, locked); });
+  };
+  const watchWorld = (m: Extract<ServerMsg, { k: 'spectate' }>, locked: LockedMap | null) => {
     V.online = true;
     V.team = 0;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, ...landStart(m.terrain, !!m.seasons) });
+    const mission = m.solo ? missionById(m.mission) : null;
+    // a game from someone's browser names its land itself; a server match by its terrain
+    const land = m.solo ? { snow: !!m.snow, desert: !!m.desert, forest: !!m.forest, seasons: !!m.seasons } : landStart(m.terrain, !!m.seasons);
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, ...land, ...(mission ? { ...missionWorld(mission), locked } : {}) });
     for (const a of ais) a.on = false;
     setGameId(m.game);
     enterGameUrl(m.game);

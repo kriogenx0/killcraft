@@ -11,8 +11,8 @@ import { summarize, type SideSummary } from '../../src/game/stats.ts';
 import { captureWorld, restoreWorld, type SavedWorld } from '../../src/game/save.ts';
 import { applyCommand, parseCommand } from '../../src/game/command.ts';
 import { weatherSnap } from '../../src/game/weather.ts';
-import { encodeEnt, encodeOre, visibleTo, weaponIndex, type FxEvent } from '../../src/net/snapshot.ts';
-import type { SideStock, SnapMsg } from '../../src/net/protocol.ts';
+import { encodeEnt, encodeOre, sideStock, visibleTo, watchSnapshot, weaponIndex, type FxEvent } from '../../src/net/snapshot.ts';
+import type { SnapMsg } from '../../src/net/protocol.ts';
 import type { MatchSetup } from '../services/match_service.ts';
 
 /** a player's command, how many people are watching (spectator snapshots are made only while someone is),
@@ -151,19 +151,12 @@ const timer = setInterval(() => {
   }
 }, 1000 / 60);
 
-function stock(team: number): SideStock {
-  return {
-    credits: Math.floor(G.credits[team]), wood: Math.floor(G.wood[team]), oil: Math.floor(G.oil[team]), aether: Math.floor(G.aether[team] ?? 0), aetherFound: !!G.aetherFound[team], ward: !!G.ward[team], mech: !!G.mech[team],
-    tamed: G.tamed[team] ?? [], rally: G.rally[team] ?? null, era: G.era[team], heal: G.heal[team] ?? 0, upg: G.upg[team], prod: G.prod[team],
-  };
-}
-
 function sendSnapshots(): void {
   const ore = snaps++ % ORE_EVERY === 0 ? encodeOre() : undefined;
   const t = Math.round(G.gameT * 10) / 10, wx = weatherSnap();
   for (const team of TEAMS) {
     const snap: SnapMsg = {
-      k: 'snap', t, ...stock(team),
+      k: 'snap', t, ...sideStock(team),
       ents: G.ents.filter((e) => !e.dead && visibleTo(e, team)).map((e) => encodeEnt(e, e.team === team)),
       ev: pending[team].splice(0), ore, wx,
     };
@@ -171,7 +164,5 @@ function sendSnapshots(): void {
   }
   if (!watchers) { watched.length = 0; return; }
   // people watching see everything, with every side's details, as a player sees their own
-  const sides = ALL.map(stock);
-  const snap: SnapMsg = { k: 'snap', t, ...sides[0], sides, ents: G.ents.filter((e) => !e.dead).map((e) => encodeEnt(e, true)), ev: watched.splice(0), ore, wx };
-  port?.postMessage({ k: 'snap', team: -1, snap } satisfies WorkerOut);
+  port?.postMessage({ k: 'snap', team: -1, snap: watchSnapshot(watched.splice(0), ore) } satisfies WorkerOut);
 }

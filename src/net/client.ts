@@ -33,6 +33,11 @@ export class NetClient {
     });
   }
 
+  /** bytes queued on the socket and not yet sent (a slow upload) */
+  get backlog(): number {
+    return this.ws?.bufferedAmount ?? 0;
+  }
+
   send(msg: ClientMsg): void {
     if (this.connected) this.ws?.send(JSON.stringify(msg));
   }

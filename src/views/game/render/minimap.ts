@@ -50,6 +50,7 @@ export function shownToPlayer(e: Ent): boolean {
 
 /** Radar: terrain, ore, units and buildings, fog, alerts, and the ground the camera sees. */
 export function drawMinimap(m: CanvasRenderingContext2D, footprint: [number, number][]): void {
+  if (!terrain.mini) return; // no map drawn yet (a campaign mission's map is still coming in)
   const k = MINI / MW;
   m.imageSmoothingEnabled = true;
   m.drawImage(terrain.mini, 0, 0);

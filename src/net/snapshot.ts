@@ -15,6 +15,8 @@ import { AETHER_CARRY, AETHER_FFA_SHARE, AETHER_PER_DEPOSIT } from '../data/aeth
 import { SHIELD_HP } from '../data/spells.ts';
 import { clamp, lerp } from '../util/math.ts';
 import { maxMana } from '../game/spells.ts';
+import { weatherSnap } from '../game/weather.ts';
+import type { SideStock, SnapMsg } from './protocol.ts';
 
 export const TYPES: EntType[] = [...UNIT_TYPES, 'yard', 'power', 'refinery', 'barracks', 'factory', 'turret', 'tower', 'mill', 'derrick', 'airfield', 'flak', 'source', 'aether', 'hospital', 'works', 'armory',
   'palisade', 'stonewall', 'concretewall', 'pillbox', 'atturret', 'bertha',
@@ -92,6 +94,23 @@ export function encodeOre(): string {
   const pairs = new Int16Array(n * 2);
   for (let i = 0, k = 0; i < G.ore.length; i++) if (G.ore[i]) { pairs[k++] = i - 0x8000; pairs[k++] = G.ore[i]; }
   return bytesToBase64(new Uint8Array(pairs.buffer));
+}
+
+/** One side's stock as a snapshot carries it. */
+export function sideStock(team: number): SideStock {
+  return {
+    credits: Math.floor(G.credits[team]), wood: Math.floor(G.wood[team]), oil: Math.floor(G.oil[team]), aether: Math.floor(G.aether[team] ?? 0), aetherFound: !!G.aetherFound[team], ward: !!G.ward[team], mech: !!G.mech[team],
+    tamed: G.tamed[team] ?? [], rally: G.rally[team] ?? null, era: G.era[team], heal: G.heal[team] ?? 0, upg: G.upg[team], prod: G.prod[team],
+  };
+}
+
+/**
+ * The snapshot for people watching: everything on the map, with every side's details as a player sees
+ * their own. Made by the server for an online match, and by the player's own browser for a game it runs.
+ */
+export function watchSnapshot(ev: FxEvent[], ore?: string): SnapMsg {
+  const sides = Array.from({ length: G.teams }, (_, t) => sideStock(t));
+  return { k: 'snap', t: Math.round(G.gameT * 10) / 10, ...sides[0], sides, ents: G.ents.filter((e) => !e.dead).map((e) => encodeEnt(e, true)), ev, ore, wx: weatherSnap() };
 }
 
 export function decodeOre(b64: string): void {

@@ -4,6 +4,7 @@ import type { WebSocket } from 'ws';
 import { cleanName, sidesTitle, type ClientMsg, type ServerMsg } from '../../src/net/protocol.ts';
 import type { LobbyService } from '../services/lobby_service.ts';
 import type { MatchService } from '../services/match_service.ts';
+import type { CastService } from '../services/cast_service.ts';
 
 const MAX_PER_SECOND = 40;
 const KICK_PER_SECOND = 200;
@@ -13,10 +14,12 @@ export class SocketController {
 
   private lobby: LobbyService;
   private matches: MatchService;
+  private casts: CastService;
 
-  constructor(lobby: LobbyService, matches: MatchService) {
+  constructor(lobby: LobbyService, matches: MatchService, casts: CastService) {
     this.lobby = lobby;
     this.matches = matches;
+    this.casts = casts;
   }
 
   send(playerId: string, msg: ServerMsg): void {
@@ -65,7 +68,7 @@ export class SocketController {
       switch (msg.k) {
         case 'quick': this.lobby.quick(id); break;
         case 'create': {
-          const want = typeof msg.game === 'string' && !this.matches.has(msg.game) ? msg.game : undefined;
+          const want = typeof msg.game === 'string' && !this.matches.has(msg.game) && !this.casts.has(msg.game) ? msg.game : undefined;
           this.lobby.create(id, want);
           break;
         }
@@ -73,7 +76,7 @@ export class SocketController {
           const game = String(msg.game);
           if (this.lobby.join(id, game)) break;
           // a match already under way can be watched instead
-          const live = this.matches.live().find((g) => g.id === game);
+          const live = [...this.matches.live(), ...this.casts.live()].find((g) => g.id === game);
           if (live) { this.send(id, { k: 'error', msg: `That game has already started: ${live.title ?? live.players.join(' vs ')}.`, live }); break; }
           const why = this.lobby.hostOf(game) === id ? "That's your own game. Send the link to a friend."
             : this.lobby.hostOf(game) ? "Couldn't join that game right now."
@@ -85,12 +88,25 @@ export class SocketController {
         case 'begin': if (!this.lobby.begin(id)) this.send(id, { k: 'error', msg: 'Fill or close every open seat first, and put someone on each side.' }); break;
         case 'watch': {
           const me = this.lobby.players.get(id);
-          const players = me && me.status !== 'playing' ? this.matches.watch(id, String(msg.game)) : null;
+          const game = String(msg.game);
+          const players = me && me.status !== 'playing' ? this.matches.watch(id, game) ?? this.casts.watch(id, game) : null;
           if (players) this.lobby.watching(id, sidesTitle(players));
           else this.send(id, { k: 'error', msg: 'That game has ended.' });
           break;
         }
-        case 'unwatch': if (this.matches.unwatch(id)) this.lobby.finished(id); break;
+        case 'unwatch': if (this.matches.unwatch(id) || this.casts.unwatch(id)) this.lobby.finished(id); break;
+        case 'share': {
+          const me = this.lobby.players.get(id);
+          if (!me || (me.status === 'playing' && !this.casts.isHost(id))) break;
+          const listed = this.casts.share(id, msg);
+          if (!listed) break;
+          if (listed.playing) this.lobby.playing(id, listed.with);
+          else { this.matches.unwatch(id); this.casts.unwatch(id); this.lobby.watching(id, listed.with); }
+          break;
+        }
+        case 'cast': this.casts.cast(id, msg.snap); break;
+        case 'castEnd': if (this.casts.isHost(id)) { this.casts.over(id, msg.winner, msg.detail, msg.stats); this.lobby.finished(id); } break;
+        case 'unshare': if (this.casts.unshare(id)) this.lobby.finished(id); break;
         case 'leave': this.lobby.leave(id); this.broadcastLobby(); break;
         case 'invite': if (!this.lobby.invite(id, String(msg.to))) this.send(id, { k: 'error', msg: "That player isn't available right now." }); break;
         case 'accept': if (!this.lobby.accept(id, String(msg.from))) this.send(id, { k: 'error', msg: 'That challenge is no longer open.' }); break;
@@ -119,6 +135,8 @@ export class SocketController {
       // a dropped connection mid-match (usually a refresh) gets a while to rejoin before it counts as leaving
       this.matches.away(id);
       this.matches.unwatch(id);
+      this.casts.unwatch(id);
+      this.casts.hostGone(id);
       this.lobby.remove(id);
     });
   }
