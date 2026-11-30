@@ -4,7 +4,7 @@ import { MW, MH, TREE, WATER, SHALLOW, walkable } from './const.ts';
 import { initWorld } from './world.ts';
 import { mapLayout } from './map.ts';
 import { GATE_TILE } from '../data/hell.ts';
-import { MAP_KINDS, mapOf, type MapKind } from '../data/setup.ts';
+import { MAPS, MAP_IDS, MAP_KINDS, mapPickOf, mapPlay, type MapKind } from '../data/setup.ts';
 import { playMatch } from '../sim/match.ts';
 
 /** Tiles reachable on foot from a tile (4-way, terrain and buildings). */
@@ -80,9 +80,38 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
     expect(Array.from(G.terr).join('')).toBe(all[0]);
   });
 
-  it('Random picks one of the maps', () => {
-    expect(MAP_KINDS).toContain(mapOf('random'));
-    expect(mapOf('lake')).toBe('lake');
+  it('Random picks one of the named maps\' shapes and lands, with a new map number', () => {
+    const r = mapPlay('random', null, () => 0.5);
+    expect(MAP_KINDS).toContain(r.map);
+    expect(r.seed).toBe(500000);
+    expect(mapPlay('redgorge')).toEqual({ map: 'canyons', terrain: 'desert', seed: MAPS.redgorge.seed });
+    // a typed map number makes a new layout of the named map
+    expect(mapPlay('redgorge', 12).seed).toBe(12);
+    // saved choices from before maps had names
+    expect(mapPickOf('lake')).toBe('mirrorlake');
+    expect(mapPickOf('random')).toBe('random');
+    expect(mapPickOf('nowhere')).toBeNull();
+  });
+
+  // Alex, 2026-11-30: "Lets make an actual list of maps the user can select, each with names"
+  for (const id of MAP_IDS) it(`${MAPS[id].name}: names a map that plays fair for 2 and 4 players`, () => {
+    const m = MAPS[id];
+    expect(new Set(MAP_IDS.map((i) => MAPS[i].name)).size).toBe(MAP_IDS.length);
+    for (const teams of [2, 4]) {
+      const { map, terrain, seed } = mapPlay(id);
+      initWorld(seed, teams, { map, desert: terrain === 'desert', snow: terrain === 'snow' });
+      expect(G.map).toBe(m.kind);
+      expect(G.desert).toBe(terrain === 'desert');
+      expect(G.snow).toBe(terrain === 'snow');
+      const { yards } = mapLayout();
+      const home = reach(yards[0][0] + 4, yards[0][1] + 1);
+      for (const [x, y] of yards) {
+        if (m.kind !== 'islands') expect(home[(y + 1) * MW + x + 4]).toBe(1);
+        let near = 0;
+        for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) if (G.terr[(y + dy) * MW + x + dx] === TREE) near++;
+        expect(near).toBeGreaterThan(15);
+      }
+    }
   });
 
   it('the computer builds up and fights on the walled and watery maps', () => {

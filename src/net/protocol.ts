@@ -30,9 +30,8 @@ export interface RoomView {
   fog?: FogMode;
   /** weather the host picked */
   weather?: WeatherMode;
-  /** the map and terrain the host picked (Random and Grassland if left out) */
+  /** the named map the host picked (Random if left out) */
   map?: MapPick;
-  terrain?: TerrainMode;
   /** you're the host: you set the seats and start the game */
   host: boolean;
   hostName: string;
@@ -105,7 +104,7 @@ export type ClientMsg =
   | { k: 'create'; game?: string }
   | { k: 'join'; game: string }
   /** the host sets up their room: how the sides line up, or who sits in a seat (a computer, open for a person, or closed) */
-  | { k: 'room'; mode?: Mode; seat?: number; pick?: SeatPick | 'open'; fog?: FogMode; weather?: WeatherMode; map?: MapPick; terrain?: TerrainMode }
+  | { k: 'room'; mode?: Mode; seat?: number; pick?: SeatPick | 'open'; fog?: FogMode; weather?: WeatherMode; map?: MapPick }
   /** the host starts their room's game */
   | { k: 'begin' }
   | { k: 'leave' }
