@@ -11,7 +11,7 @@ import { fire } from '../game/combat.ts';
 import { nearPortal, rebuildBlk } from '../game/map.ts';
 import { warpFx } from '../game/fx.ts';
 import { addAether, addShard, cloakedFrom, syncWaygates } from '../game/aether.ts';
-import { AETHER_CARRY, AETHER_PER_DEPOSIT } from '../data/aether.ts';
+import { AETHER_CARRY, AETHER_FFA_SHARE, AETHER_PER_DEPOSIT } from '../data/aether.ts';
 import { SHIELD_HP } from '../data/spells.ts';
 import { clamp, lerp } from '../util/math.ts';
 import { maxMana } from '../game/spells.ts';
@@ -146,7 +146,7 @@ export function applySnapshot(rows: EntRow[], events: FxEvent[], onEvent: (ev: F
     }
     if (hp < e.hp) e.flash = 0.1;
     e.hp = hp;
-    e.maxhp = isUnitType(type) ? UNIT[type as UnitType].hp : type === 'source' ? 1 : type === 'aether' ? AETHER_PER_DEPOSIT : type === 'shard' ? Math.max(AETHER_CARRY, hp) : bldHp(type as BldType, lvl ?? 0);
+    e.maxhp = isUnitType(type) ? UNIT[type as UnitType].hp : type === 'source' ? 1 : type === 'aether' ? Math.round(AETHER_PER_DEPOSIT * (G.teams > 2 ? AETHER_FFA_SHARE : 1)) : type === 'shard' ? Math.max(AETHER_CARRY, hp) : bldHp(type as BldType, lvl ?? 0);
     if (e.kind === 'bld') { e.lvl = lvl ?? 0; e.upT = up != null && up >= 0 ? up / 100 : undefined; }
     // a transport sends how many it has aboard in place of a load (the client only shows the count)
     if (isUnitType(type) && UNIT[type as UnitType].hold) { e.carry = 0; e.aboard = Array.from({ length: carry }, () => e); } else e.carry = carry;

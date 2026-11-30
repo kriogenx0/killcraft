@@ -14,6 +14,7 @@ import { orderMove } from './order.ts';
 import { applyCommand } from './command.ts';
 import { cloakedFrom } from './aether.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
+import { clearGround } from './test_ground.ts';
 
 function run(seconds: number): void {
   for (let i = 0; i < seconds / STEP && !G.over; i++) update(STEP);
@@ -29,6 +30,7 @@ beforeEach(() => {
   ais[0].on = false;
   ais[1].on = false;
   initWorld(1234);
+  clearGround(54, 14, 78, 38); // open ground round MID
   // a clean field: only the creatures we place ourselves
   for (const b of wildBeasts()) { b.dead = true; G.byId.delete(b.id); }
   G.ents = G.ents.filter((e) => !e.dead);
@@ -46,12 +48,13 @@ const MID = { x: 66.5 * TS, y: 26.5 * TS };
 const beast = (type: UnitType = 'minotaur'): Ent => addBeast(type, MID.x, MID.y);
 
 describe('creatures of myth', () => {
-  it('puts a few lairs on every map, each with a different creature, none near a base', () => {
+  it('puts a few lairs on every map, a different creature in each mirrored pair, none near a base', () => {
     for (const seed of [1, 2, 3, 99, 1234, 4321]) {
       initWorld(seed);
       const bs = wildBeasts();
       expect(bs).toHaveLength(LAIR_PAIRS_PER_MAP * 2);
-      expect(new Set(bs.map((b) => b.type)).size).toBe(bs.length);
+      // each side faces the same creature on its half (Alex, 2026-11-30: fair maps)
+      expect(new Set(bs.map((b) => b.type)).size).toBe(LAIR_PAIRS_PER_MAP);
       for (const b of bs) {
         expect(BEASTS).toContain(b.type);
         expect(b.team).toBe(-1);

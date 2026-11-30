@@ -127,7 +127,7 @@ function mapParams(kind: MapKind, desert: boolean, forest = false): MapParams {
 let CX = (MW - 1) / 2, CY = (MH - 1) / 2;
 
 /** Every copy of a point that the layout's symmetry makes: its mirror through the centre (2 bases), or its four flips (4 bases). */
-const images = (x: number, y: number): [number, number][] =>
+export const images = (x: number, y: number): [number, number][] =>
   G.teams > 2 ? [[x, y], [MW - 1 - x, y], [x, MH - 1 - y], [MW - 1 - x, MH - 1 - y]] : [[x, y], [MW - 1 - x, MH - 1 - y]];
 
 /**
@@ -242,6 +242,9 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
 const SEA_KINDS: readonly MapKind[] = SEA_SHAPES;
 
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
+/** Fewest noise-grown trees on a 96-tile map (more woods, forests and palms come on top). */
+const MIN_WOOD = 560;
+
 function genMap(seed: number): boolean {
   const { terr, ore, oilField, treeWood, elev } = G;
   const { yards, ore: allSources, oil, forests } = mapLayout();
@@ -252,10 +255,25 @@ function genMap(seed: number): boolean {
   const kind: MapKind = G.layout || smallSize(G.small) || G.islands ? 'classic' : G.map;
   const P = mapParams(kind, G.desert, G.forest);
   const rnd = mulberry32(seed);
-  const w1 = valueGrid(rnd, 5), w2 = valueGrid(rnd, 11), t1 = valueGrid(rnd, 7), t2 = valueGrid(rnd, 15);
-  const h1 = valueGrid(rnd, 3), h2 = valueGrid(rnd, 7), h3 = valueGrid(rnd, 13), pl = valueGrid(rnd, 4), rp = valueGrid(rnd, 9);
+  // Fair maps (Alex, 2026-11-30: "Balance each map out so there are no advantages"): every map but a
+  // campaign mission's is the same for every side, under the layout's symmetry (images): water and
+  // walls are joined with their mirror images, the noise for hills, cliffs, ramps and woods is
+  // averaged over them, and each tile's dice are its mirror tiles' dice.
+  const fair = !G.layout && !smallSize(G.small) && !G.islands;
+  const canon = (i: number): number => { if (!fair) return i; let c = i; for (const [x, y] of images(i % MW, (i / MW) | 0)) c = Math.min(c, y * MW + x); return c; };
+  /** a tile's own dice, shared with its mirror tiles */
+  const dice = (i: number, k = 0): number => (fair ? hashTile(seed + k * 7919, canon(i)) : rnd());
+  const sym = (fn: (u: number, v: number) => number) => (fair ? (u: number, v: number): number => {
+    const ims = images(Math.round(u * MW), Math.round(v * MH));
+    let sum = 0;
+    for (const [x, y] of ims) sum += fn(x / MW, y / MH);
+    // averaging flattens the noise: stretch it back out about its middle
+    return 0.5 + (sum / ims.length - 0.5) * (ims.length > 2 ? 1.55 : 1.3);
+  } : fn);
+  const w1 = valueGrid(rnd, 5), w2 = valueGrid(rnd, 11), w1s = sym(w1), w2s = sym(w2), t1 = sym(valueGrid(rnd, 7)), t2 = valueGrid(rnd, 15), t2s = sym(t2);
+  const h1 = sym(valueGrid(rnd, 3)), h2 = sym(valueGrid(rnd, 7)), h3 = sym(valueGrid(rnd, 13)), pl = sym(valueGrid(rnd, 4)), rp = sym(valueGrid(rnd, 9));
   const river = rnd() < P.river ? riverCourse(rnd) : null;
-  const coast = rnd() < P.coast && G.teams <= 2 && !smallSize(G.small) ? (rnd() < 0.5 ? [0, 0] : [MW, MH]) : null, coastR = (13 + rnd() * 6) * K;
+  const coast = rnd() < P.coast && G.teams <= 2 && !smallSize(G.small) ? (rnd() < 0.5 ? [0, 0] : [MW, MH]) : null, coastR = (13 + rnd() * 6) * K * (fair ? 0.72 : 1); // fair: it's in both corners, so smaller
   // the shape's own dice come after the classic ones, so a classic map's terrain stays as it was
   const ph = kind === 'classic' ? 0 : rnd() * 6.3, pf = kind === 'highlands' ? valueGrid(rnd, 9) : null;
   terr.fill(GRASS);
@@ -268,8 +286,9 @@ function genMap(seed: number): boolean {
   for (let y = 0; y < MH; y++)
     for (let x = 0; x < MW; x++) {
       const i = y * MW + x, u = x / MW, v = y / MH;
-      const wn = (w1(u, v) + w2(u, v) * 0.5) / 1.5;
-      let w = smooth(P.lake, P.lake + 0.075, wn) * 1.2;
+      const wn = (w1s(u, v) + w2s(u, v) * 0.5) / 1.5;
+      const lake = P.lake + (fair ? (G.teams > 2 ? 0.03 : 0.01) : 0); // fair noise is stretched, so a touch higher
+      let w = smooth(lake, lake + 0.075, wn) * 1.2;
       if (kind !== 'classic') {
         // the shape's noise is folded by the layout's symmetry, so each side gets the same walls and water
         const fu = G.teams > 2 ? Math.min(x, MW - 1 - x) / MW : u, fv = G.teams > 2 ? Math.min(y, MH - 1 - y) / MH : v;
@@ -279,7 +298,7 @@ function genMap(seed: number): boolean {
       }
       if (river) {
         const { d, t } = distToLine(x + 0.5, y + 0.5, river.pts), ford = river.fords.some((f) => Math.abs(t - f) < 0.03 / K); // fords stay the same width in tiles
-        const r = river.width * (0.85 + w2(u, v) * 0.4);
+        const r = river.width * (0.85 + w2(u, v) * 0.4) * (fair ? (G.teams > 2 ? 0.55 : 0.75) : 1); // fair: it runs mirrored too, so narrower
         w = Math.max(w, d < r && !ford ? 1.2 : d < r + 1.3 ? 0.7 : 0);
       }
       if (coast) {
@@ -298,8 +317,13 @@ function genMap(seed: number): boolean {
         w = Math.max(w, d < 0 ? 1.2 : d < 1.5 ? 0.7 : w);
       }
       wet[i] = w;
-      terr[i] = w >= 1 ? WATER : w >= 0.5 ? SHALLOW : GRASS;
     }
+  // fair: each side's water and walls are the others' too
+  if (fair) {
+    const w0 = wet.slice(), k0 = walls.slice();
+    for (let i = 0; i < MW * MH; i++) for (const [x, y] of images(i % MW, (i / MW) | 0)) { wet[i] = Math.max(wet[i], w0[y * MW + x]); walls[i] |= k0[y * MW + x]; }
+  }
+  for (let i = 0; i < MW * MH; i++) terr[i] = wet[i] >= 1 ? WATER : wet[i] >= 0.5 ? SHALLOW : GRASS;
   const oases = G.desert ? placeOases(seed, yards, sources, oil) : [];
   // rolling hills everywhere, and plateaus ringed by cliffs (with ramps up) away from the water
   const dWater = distanceTo((i) => terr[i] !== GRASS);
@@ -310,7 +334,11 @@ function genMap(seed: number): boolean {
       const hills = (h1(u, v) + h2(u, v) * 0.5 + h3(u, v) * 0.2) / 1.7;
       elev[i] = (hills - 0.35) * P.hills;
       // desert dunes: long low ridges across the wind, wavering with the hills
-      if (G.desert) elev[i] += (Math.sin((x * 0.82 + y * 0.57) * 0.42 + hills * 9) * 0.5 + 0.5) * 0.32 * smooth(2, 6, dWater[i]);
+      if (G.desert) {
+        const dune = (dx: number, dy: number) => Math.sin((dx * 0.82 + dy * 0.57) * 0.42 + hills * 9) * 0.5 + 0.5;
+        const ims = fair ? images(x, y) : [[x, y]];
+        elev[i] += (ims.reduce((a, [dx, dy]) => a + dune(dx, dy), 0) / ims.length) * 0.32 * smooth(2, 6, dWater[i]);
+      }
       // highlands: a finer second noise breaks the high ground up, in two tiers
       const pn = pf ? (pl(u, v) + pf(u, v) * 0.8) / 1.8 : pl(u, v);
       if (pn > P.plateau && dWater[i] > 3 && !walls[i]) plateau[i] = pf && pn > P.plateau + 0.09 ? 2 : 1;
@@ -350,15 +378,22 @@ function genMap(seed: number): boolean {
           if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && plateau[ny * MW + nx]) elev[y * MW + x] = Math.max(elev[y * MW + x], raw[ny * MW + nx]);
         }
     }
+  // woods where the tree noise is high; a map whose noise came out flat (mirror-averaged noise is
+  // flatter) still gets a fair amount of wood: the threshold drops until there's enough
+  const woodable: [number, number][] = [];
   for (let y = 0; y < MH; y++)
     for (let x = 0; x < MW; x++) {
-      const i = y * MW + x, u = x / MW, v = y / MH, tn = (t1(u, v) + t2(u, v) * 0.6) / 1.6;
+      const i = y * MW + x, u = x / MW, v = y / MH;
       if (dWall && dWall[i] < 3) continue; // canyon floors and passes stay open
-      if (!G.oneWood && terr[i] === GRASS && tn > (lean ? 0.7 : P.trees) && rnd() < (lean ? 0.5 : P.treeOdds)) terr[i] = TREE;
+      if (!G.oneWood && terr[i] === GRASS && dice(i, 1) < (lean ? 0.5 : P.treeOdds)) woodable.push([i, Math.round(((t1(u, v) + t2s(u, v) * 0.6) / 1.6) * 1e5) / 1e5]);
     }
+  let treeCut = lean ? 0.7 : P.trees;
+  const minWood = lean || G.oneWood ? 0 : Math.round(MIN_WOOD * (MW * MH) / (96 * 96));
+  if (woodable.filter(([, tn]) => tn > treeCut).length < minWood) treeCut = Math.min(treeCut, woodable.map(([, tn]) => tn).sort((a, b) => b - a)[minWood] ?? 0);
+  for (const [i, tn] of woodable) if (tn > treeCut) terr[i] = TREE;
   // palms round each oasis
   for (const [cx, cy, r] of oases) eachInDisk(cx, cy, r + 3, (i, x, y) => { if (terr[i] === GRASS && Math.hypot(x - cx, y - cy) > r + 0.6 && hashTile(seed, i) < 0.6) terr[i] = TREE; });
-  for (const [cx, cy, r] of forests) eachInDisk(cx, cy, r, (i) => { if (terr[i] === GRASS && rnd() < 0.85) terr[i] = TREE; });
+  for (const [cx, cy, r] of forests) eachInDisk(cx, cy, r, (i) => { if (terr[i] === GRASS && dice(i, 2) < 0.85) terr[i] = TREE; });
   const flats: [number, number, number][] = [];
   const clear = (cx: number, cy: number, r: number) => { flats.push([cx, cy, r]); eachInDisk(cx, cy, r, (i) => { terr[i] = GRASS; }); };
   for (const [x, y] of yards) clear(x + 1, y + 1, 9);
@@ -368,7 +403,7 @@ function genMap(seed: number): boolean {
     eachInDisk(x, y, ORE_FIELD_RADIUS, (i, tx, ty) => {
       const d = Math.hypot(tx - x, ty - y);
       // dense and rich near the rock, thinning toward the edge
-      if ((tx !== x || ty !== y) && rnd() < 0.97 - d * 0.06) ore[i] = Math.round(ORE_TILE_MAX * (0.55 + 0.45 * rnd()) * (1 - d / (ORE_FIELD_RADIUS + 3)));
+      if ((tx !== x || ty !== y) && dice(i, 3) < 0.97 - d * 0.06) ore[i] = Math.round(ORE_TILE_MAX * (0.55 + 0.45 * dice(i, 4)) * (1 - d / (ORE_FIELD_RADIUS + 3)));
     });
   }
   for (const [x, y] of oil) {
@@ -386,6 +421,13 @@ function genMap(seed: number): boolean {
   // a forest: cut trails through the woods to every other base, the middle and each ore field
   if (G.forest) carveTrails(yardTile(yards[0]), [...yards.slice(1).map(yardTile), [GATE_TILE[0] + 1, GATE_TILE[1] + 1], ...sources]);
   shapeHeights(flats);
+  // fair: anything still uneven (a field that sits a tile off its mirror, the shared middle) takes its
+  // mirror tiles' ground, so every side has exactly the same map
+  if (fair) for (let i = 0; i < MW * MH; i++) {
+    const c = canon(i);
+    if (c === i) continue;
+    terr[i] = terr[c]; elev[i] = elev[c]; ore[i] = ore[c]; oilField[i] = oilField[c];
+  }
   for (let i = 0; i < MW * MH; i++) treeWood[i] = terr[i] === TREE ? TREE_WOOD : 0;
   // islands are meant to be cut off; elsewhere every base must reach the others on foot (and, on the
   // new shapes, the middle of the map, where the Gate of Hell and the middle ore field are)
@@ -393,8 +435,14 @@ function genMap(seed: number): boolean {
   if (kind === 'islands') return true;
   const home = reachable(yardTile(yards[0]));
   if (!yards.every(([x, y]) => home[(y + 1) * MW + x + 1] === 1)) return false;
+  // fair maps: wood within reach of every base
+  if (fair && !G.oneWood && !yards.every(([x, y]) => {
+    let near = 0;
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) if (terr[(y + dy) * MW + x + dx] === TREE) near++;
+    return near > 15;
+  })) return false;
   // the sea maps' middles and some ore stand out in the water, for boats
-  if (kind === 'classic' || SEA_SHAPES.includes(kind)) return true;
+  if ((SEA_SHAPES.includes(kind) && kind !== 'coast') || (kind === 'classic' && !fair)) return true;
   // walls and rings can shut a field in: every ore field must be reachable too
   return home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1] === 1 && sources.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx] === 1));
 }
@@ -514,6 +562,30 @@ function carveTrails(from: Tile, targets: Tile[]): void {
     }
     for (let i = best; i >= 0 && i !== start; i = prev[i]) fell(i % MW, (i / MW) | 0);
   }
+}
+
+/**
+ * Fair places for spots that mirror each other (Aether deposits, lairs; Alex 2026-11-30: "Balance each
+ * map out so there are no advantages"): each site goes to the nearest tile that `ok` allows, and a site
+ * that is the mirror image of one already placed takes the mirror image of that place, when it's allowed.
+ */
+export function fairPlaces(sites: Tile[], ok: (x: number, y: number) => boolean): (Tile | null)[] {
+  const done: { site: Tile; at: Tile }[] = [];
+  return sites.map(([sx, sy]) => {
+    for (const p of done) {
+      const ims = images(p.site[0], p.site[1]), ats = images(p.at[0], p.at[1]);
+      const k = ims.findIndex(([ix, iy]) => Math.abs(ix - sx) <= 1 && Math.abs(iy - sy) <= 1);
+      if (k > 0 && ok(ats[k][0], ats[k][1])) return ats[k];
+    }
+    let best: Tile | null = null, bd = 1e9;
+    for (let y = 1; y < MH - 1; y++)
+      for (let x = 1; x < MW - 1; x++) {
+        const d = Math.hypot(x - sx, y - sy);
+        if (d < bd && ok(x, y)) { bd = d; best = [x, y]; }
+      }
+    if (best) done.push({ site: [sx, sy], at: best });
+    return best;
+  });
 }
 
 /** Tiles reachable on foot from a tile. */

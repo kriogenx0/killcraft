@@ -50,7 +50,8 @@ export function updateSeasons(): void {
 }
 
 // ---- wildflowers ----
-const FLOWER_COLORS = ['#ff5c8a', '#ffd23a', '#ffffff', '#b36bff', '#ff7a2e', '#ff3b3b', '#6fb8ff'].map((c) => new THREE.Color(c));
+// spring's flowers lean blue, purple and pink (Alex, 2026-11-30: "less orange more blue and purple and pink")
+const FLOWER_COLORS = ['#ff6fae', '#f7a8d8', '#b36bff', '#8a5cff', '#5f8dff', '#7fc4ff', '#d9b8ff', '#ffffff'].map((c) => new THREE.Color(c));
 let flowers: THREE.InstancedMesh | null = null;
 /** where flowers grow: grassy tiles, a few to a patch, in clumps */
 let spots: [number, number, number][] = [];

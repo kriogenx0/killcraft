@@ -170,6 +170,9 @@ function scaleLayout(l: MapLayout): MapLayout {
   };
 }
 
+/** A spot given for the usual 96-tile map (an Aether deposit, a lair), moved out to fit a bigger one. */
+export const scaleSpot = ([x, y]: Tile): Tile => (MW === BASE_W && MH === BASE_W ? [x, y] : [Math.round((x + 0.5) * (MW / BASE_W) - 0.5), Math.round((y + 0.5) * (MH / BASE_W) - 0.5)]);
+
 /** The map layout for a number of players (2, or 4 for a free-for-all), and the map's shape. */
 export function layoutFor(teams: number, small: number | boolean = 0, kind: MapKind = 'classic'): MapLayout {
   const base: MapLayout = smallSize(small) && teams <= 2 ? { ...smallLayout(smallSize(small)), portals: [] }

@@ -593,6 +593,8 @@ const GRIDS = ['terr', 'elev', 'ore', 'scrap', 'oilField', 'treeWood', 'treeFire
  */
 export function setMapSize(w: number, h = w): void {
   G.mw = w; G.mh = h;
+  // the Gate of Hell stands in the middle of a map of any size (fair maps: the same way from every base)
+  GATE_TILE[0] = 47 + Math.round((w - 96) / 2); GATE_TILE[1] = 46 + Math.round((h - 96) / 2);
   if (w === MW && h === MH && G.terr.length === w * h) return;
   setDims(w, h);
   const live = G as unknown as Record<string, Uint8Array | Float32Array | Int16Array | Int32Array | Int8Array>;

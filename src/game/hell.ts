@@ -10,7 +10,7 @@ import {
   ARCHFIEND, ARCHFIEND_EVERY, ARCHFIEND_FIRST, BURST_GAP, DEMON_CAP, FIEND_SHARE, FIRST_RAID, GATE_CLEAR, GATE_LEASH, GATE_OPENS, GATE_SIZE, GATE_TILE,
   BRINK_AFTER, BRINK_FOES, BRINK_REACH, BRINK_SHARE, DRAKE_SHARE, LEADER_TRAINED, LEAD_MARGIN, KEEP_MARGIN, LINGER, RAID_LIMIT, RAID_REST, RESCUE_COOLDOWN, RESCUE_DRAKES, RESCUE_SIZE, RESCUE_STAY, LURK_RADIUS, LURK_REGEN, RAID_EVERY, RAID_SIZE, RAID_WARNING, WANDER_EVERY, WANDER_SIZE, WANDER_STAY,
 } from '../data/hell.ts';
-import { eachInDisk } from './map.ts';
+import { eachInDisk, images } from './map.ts';
 import { addUnit } from './entity.ts';
 import { attacker, canAttack, combatStep, isFoe } from './combat.ts';
 import { orderMove, setOrder } from './order.ts';
@@ -31,8 +31,12 @@ export const onGate = (tx: number, ty: number): boolean => tx >= GATE_TILE[0] &&
 export function placeGate(): void {
   const [gx, gy] = GATE_TILE, cx = gx + (GATE_SIZE - 1) / 2, cy = gy + (GATE_SIZE - 1) / 2;
   const h = Math.max(G.elev[Math.round(cy) * MW + Math.round(cx)], WATER_LEVEL + 0.08);
-  eachInDisk(cx, cy, GATE_CLEAR, (i) => { G.terr[i] = GRASS; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = h; });
-  eachInDisk(cx, cy, 2, (i) => { G.ore[i] = 0; }); // under the gate and its rim (the ore grows back round it)
+  // the gate can't stand exactly in the middle of an even map: clear round its mirror images too, so the
+  // ground round it is the same from every side (fair maps)
+  for (const [mx, my] of [[cx, cy], ...images(Math.round(cx), Math.round(cy)).slice(1)]) {
+    eachInDisk(mx, my, GATE_CLEAR, (i) => { G.terr[i] = GRASS; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = h; });
+    eachInDisk(mx, my, 2, (i) => { G.ore[i] = 0; }); // under the gate and its rim (the ore grows back round it)
+  }
   G.hell = { gate: true, spawnT: GATE_OPENS, raidT: Infinity, archT: Infinity, prey: -1, burst: 0, burstT: 0, stay: WANDER_STAY, stir: false };
 }
 

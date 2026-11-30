@@ -10,17 +10,22 @@ export const AETHER_SITES: Tile[] = [
   [29, 23],
   [66, 72],
 ];
-/** Four-player free-for-all: one deposit between each pair of neighbouring bases. */
+/**
+ * Four-player free-for-all: two smaller deposits between each pair of neighbouring bases, mirrored
+ * left-right and top-bottom like the bases, so every corner has the same ones as near (fair maps).
+ */
 export const AETHER_FFA_SITES: Tile[] = [
-  [47, 29],
-  [48, 66],
-  [29, 48],
-  [66, 47],
+  [40, 29], [55, 29], [40, 66], [55, 66],
+  [29, 40], [29, 55], [66, 40], [66, 55],
 ];
-/** The middle deposit only appears on some maps. */
-export const AETHER_MIDDLE: Tile = [41, 41];
+/** A free-for-all deposit holds this share of a full one (there are twice as many). */
+export const AETHER_FFA_SHARE = 0.6;
+/** The middle deposits only appear on some maps: a pair either side of the Gate of Hell, mirroring each other. */
+export const AETHER_MIDDLE: Tile[] = [[41, 41], [54, 54]];
 /** Chance a map gets the middle deposit. */
 export const AETHER_MIDDLE_CHANCE = 0.5;
+/** Each of the middle pair holds this share of a full deposit (together, as much as the one middle deposit used to). */
+export const AETHER_MIDDLE_SHARE = 0.5;
 
 /** Aether a deposit holds when full. */
 export const AETHER_PER_DEPOSIT = 200;

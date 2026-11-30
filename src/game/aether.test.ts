@@ -15,6 +15,7 @@ import { START_YARDS } from '../data/map.ts';
 import { AETHER_CARRY, AETHER_DRY, AETHER_PER_DEPOSIT, AETHER_RATE, AETHER_REGROW, CLOAK_DETECT } from '../data/aether.ts';
 import { UNIT, UNIT_TYPES } from '../data/unit.ts';
 import { TECH } from '../data/era.ts';
+import { clearGround } from './test_ground.ts';
 
 function run(seconds: number): void {
   for (let i = 0; i < seconds / STEP && !G.over; i++) update(STEP);
@@ -30,6 +31,7 @@ beforeEach(() => {
   ais[0].on = false;
   ais[1].on = false;
   initWorld(1234);
+  clearGround(56, 0, 78, 40); // the open ground the tests below play out on
 });
 
 afterEach(() => {
@@ -62,14 +64,14 @@ it('carries at most AETHER_CARRY per unit', () => {
 const beside = (d: Ent, type: 'swordsman' | 'rifleman', team: number): Ent => addUnit(type, team, d.x, d.y + TS);
 
 describe('Aether', () => {
-  it('puts two or three deposits in the middle ground, about as far from either base', () => {
+  it('puts two deposits (or four, with a half-size pair by the middle) in the middle ground, about as far from either base', () => {
     for (const seed of [1, 2, 3, 99, 1234, 4321]) {
       initWorld(seed);
       const ds = deposits();
-      expect(ds.length).toBeGreaterThanOrEqual(2);
-      expect(ds.length).toBeLessThanOrEqual(3);
+      expect([2, 4]).toContain(ds.length);
+      // the same Aether in all, either way (Alex, 2026-11-30: fair maps)
+      expect(ds.reduce((a, d) => a + d.hp, 0)).toBe(ds.length === 2 ? 2 * AETHER_PER_DEPOSIT : 3 * AETHER_PER_DEPOSIT);
       for (const d of ds) {
-        expect(d.hp).toBe(AETHER_PER_DEPOSIT);
         const [a, b] = START_YARDS.map(([x, y]) => Math.hypot(d.tx - x - 1, d.ty - y - 1));
         expect(Math.min(a, b)).toBeGreaterThan(20);
         expect(Math.abs(a - b)).toBeLessThan(10);

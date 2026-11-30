@@ -7,19 +7,20 @@ import { GRASS, MH, MW, TS, walkable } from './const.ts';
 import { mulberry32 } from '../util/math.ts';
 import { WATER_LEVEL } from '../data/map.ts';
 import {
-  AETHER_FFA_SITES, AETHER_MIDDLE, AETHER_MIDDLE_CHANCE, AETHER_PER_DEPOSIT, AETHER_RATE, AETHER_REGROW, AETHER_DRY, AETHER_BANK_REACH, AETHER_CARRY, AETHER_REACH, AETHER_RETURN_MIN, AETHER_SITES,
+  AETHER_FFA_SHARE, AETHER_FFA_SITES, AETHER_MIDDLE, AETHER_MIDDLE_CHANCE, AETHER_MIDDLE_SHARE, AETHER_PER_DEPOSIT, AETHER_RATE, AETHER_REGROW, AETHER_DRY, AETHER_BANK_REACH, AETHER_CARRY, AETHER_REACH, AETHER_RETURN_MIN, AETHER_SITES,
   CLOAK_DETECT, CLOAK_REVEAL, MAX_WAYGATES, SHARD_DANGER, SHARD_ENEMY_BASE, SHARD_PICKUP, SHARD_SEEK, SHRINE_HEAL, SHRINE_RANGE, SLOW_FACTOR, WARD_FACTOR, WARD_STONE_SIGHT,
 } from '../data/aether.ts';
 import { AETHER_BANKS, bankAt } from './haul.ts';
 import { edgeDist } from './path.ts';
-import { eachInDisk, mapLayout, nearPortal, setBlk } from './map.ts';
+import { eachInDisk, fairPlaces, images, mapLayout, nearPortal, setBlk } from './map.ts';
+import { scaleSpot } from '../data/map.ts';
 
 const teams = (): number[] => Array.from({ length: G.teams }, (_, t) => t);
 
-/** Ground tiles reachable on foot from the first base. */
+/** Ground tiles reachable on foot from any base (on island maps each side has its own). */
 function reachable(): Uint8Array {
-  const seen = new Uint8Array(MW * MH), [ax, ay] = mapLayout().yards[0], start = (ay + 1) * MW + ax + 1, q = [start];
-  seen[start] = 1;
+  const seen = new Uint8Array(MW * MH), q: number[] = [];
+  for (const [ax, ay] of mapLayout().yards) { const s = (ay + 1) * MW + ax + 1; if (!seen[s]) { seen[s] = 1; q.push(s); } }
   while (q.length) {
     const i = q.pop() as number, x = i % MW, y = (i / MW) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -35,14 +36,15 @@ function reachable(): Uint8Array {
 /** The deposit sites a map with this seed gets. */
 export function aetherSites(seed: number): Tile[] {
   const rnd = mulberry32(seed ^ 0x5eed);
-  if (G.teams > 2) return [...AETHER_FFA_SITES];
-  return rnd() < AETHER_MIDDLE_CHANCE ? [...AETHER_SITES, AETHER_MIDDLE] : [...AETHER_SITES];
+  // on a bigger map the sites move out with it
+  if (G.teams > 2) return AETHER_FFA_SITES.map(scaleSpot);
+  return (rnd() < AETHER_MIDDLE_CHANCE ? [...AETHER_SITES, ...AETHER_MIDDLE] : [...AETHER_SITES]).map(scaleSpot);
 }
 
 /** A deposit entity holding `amount` Aether (its hp). */
-export function addAether(tx: number, ty: number, amount = AETHER_PER_DEPOSIT): Ent {
+export function addAether(tx: number, ty: number, amount = AETHER_PER_DEPOSIT, full = AETHER_PER_DEPOSIT): Ent {
   const e: Ent = {
-    id: G.nextId++, kind: 'source', type: 'aether', team: -1, x: (tx + 0.5) * TS, y: (ty + 0.5) * TS, hp: amount, maxhp: AETHER_PER_DEPOSIT, dead: false, flash: 0,
+    id: G.nextId++, kind: 'source', type: 'aether', team: -1, x: (tx + 0.5) * TS, y: (ty + 0.5) * TS, hp: amount, maxhp: full, dead: false, flash: 0,
     tx, ty, w: 1, h: 1,
     order: null, path: null, goal: null, cd: 0, face: 0, tface: 0, carry: 0,
     scan: 0, rep: 0, px: 0, py: 0, stkT: 0, walk: 0, moving: false, atkT: 0, stance: 'engage', shot: null, breach: null, foe: null, foeT: -99,
@@ -65,17 +67,16 @@ export function placeAether(seed: number, deposits = true): void {
   G.mech = teams().map(() => false);
   G.waygates = [];
   G.warpTeam.fill(-1);
-  for (const [sx, sy] of deposits ? aetherSites(seed) : []) {
-    eachInDisk(sx, sy, 2, (i) => { G.terr[i] = GRASS; G.ore[i] = 0; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = Math.max(G.elev[i], WATER_LEVEL + 0.08); });
-    const ok = reachable();
-    let best: Tile | null = null, bd = 1e9;
-    for (let y = 1; y < MH - 1; y++)
-      for (let x = 1; x < MW - 1; x++) {
-        const d = Math.hypot(x - sx, y - sy);
-        if (d < bd && ok[y * MW + x] && G.ore[y * MW + x] === 0 && !G.oilField[y * MW + x] && !G.blk[y * MW + x] && !nearPortal(x, y, 3)) { bd = d; best = [x, y]; }
-      }
-    if (best) addAether(best[0], best[1]);
-  }
+  const sites = deposits ? aetherSites(seed) : [];
+  // the meadow round each site, and round its mirror images (a site a tile off its mirror stays fair)
+  for (const [sx, sy] of sites.flatMap(([x, y]) => images(x, y))) eachInDisk(sx, sy, 2, (i) => { G.terr[i] = GRASS; G.ore[i] = 0; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = Math.max(G.elev[i], WATER_LEVEL + 0.08); });
+  const ok = reachable();
+  // each side's deposits are the same way from its base (fair maps)
+  const places = fairPlaces(sites, (x, y) => !!ok[y * MW + x] && G.ore[y * MW + x] === 0 && !G.oilField[y * MW + x] && !G.blk[y * MW + x] && !nearPortal(x, y, 3) && !G.ents.some((e) => e.type === 'aether' && e.tx === x && e.ty === y));
+  places.forEach((at, k) => {
+    const full = Math.round(AETHER_PER_DEPOSIT * (G.teams > 2 ? AETHER_FFA_SHARE : k >= AETHER_SITES.length ? AETHER_MIDDLE_SHARE : 1));
+    if (at) addAether(at[0], at[1], full, full);
+  });
 }
 
 /** Deposits with Aether left to draw (a dry one stays on the map, growing back). */

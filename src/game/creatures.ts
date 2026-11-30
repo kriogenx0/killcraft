@@ -3,13 +3,13 @@
 import { G, defaultStance, hooks, isOrganic, say, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
 import { GRASS, MH, MW, TS, walkable } from './const.ts';
 import { mulberry32 } from '../util/math.ts';
-import { WATER_LEVEL } from '../data/map.ts';
+import { WATER_LEVEL, scaleSpot } from '../data/map.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
 import {
   BEASTS, CAPTURE_REACH, CAPTURE_TIME, GUARD_RADIUS, LAIR_FFA_SITES, LAIR_PAIRS, LAIR_PAIRS_PER_MAP, LEASH, PACK_CALL, PETRIFY_IMMUNE, PROVOKED_LEASH, PROVOKED_TIME, REBIRTH_HP, RISE_HP,
   RESPAWN_TIME, SONG_RANGE, SUBDUE_AT, SUBDUE_RECOVER, WILD_REGEN, BEE_LIFE, SWARM_EVERY, SWARM_MAX, SWARM_REACH,
 } from '../data/creatures.ts';
-import { eachInDisk, mapLayout, nearPortal } from './map.ts';
+import { eachInDisk, fairPlaces, images, mapLayout, nearPortal } from './map.ts';
 import { addUnit } from './entity.ts';
 import { acquire, canAttack, combatStep, isFoe } from './combat.ts';
 import { orderMove, setOrder } from './order.ts';
@@ -19,10 +19,10 @@ import { WEAPON, type WeaponType } from '../data/weapon.ts';
 
 const teams = (): number[] => Array.from({ length: G.teams }, (_, t) => t);
 
-/** Ground tiles reachable on foot from the first base. */
+/** Ground tiles reachable on foot from any base (on island maps each side has its own). */
 function reachable(): Uint8Array {
-  const seen = new Uint8Array(MW * MH), [ax, ay] = mapLayout().yards[0], start = (ay + 1) * MW + ax + 1, q = [start];
-  seen[start] = 1;
+  const seen = new Uint8Array(MW * MH), q: number[] = [];
+  for (const [ax, ay] of mapLayout().yards) { const s = (ay + 1) * MW + ax + 1; if (!seen[s]) { seen[s] = 1; q.push(s); } }
   while (q.length) {
     const i = q.pop() as number, x = i % MW, y = (i / MW) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -44,8 +44,9 @@ function shuffled<T>(xs: readonly T[], rnd: () => number): T[] {
 /** The lairs a map with this seed gets, and the creature in each. */
 export function lairsFor(seed: number): [Tile, UnitType][] {
   const rnd = mulberry32(seed ^ 0xbea57), kinds = shuffled(BEASTS, rnd);
-  if (G.teams > 2) return LAIR_FFA_SITES.map((t, i) => [t, kinds[i % kinds.length]]);
-  return shuffled(LAIR_PAIRS, rnd).slice(0, LAIR_PAIRS_PER_MAP).flat().map((t, i) => [t, kinds[i % kinds.length]]);
+  // fair maps: the lairs that mirror each other hold the same creature, so no side has the stronger one near
+  if (G.teams > 2) return LAIR_FFA_SITES.map((t) => [scaleSpot(t), kinds[0]]);
+  return shuffled(LAIR_PAIRS, rnd).slice(0, LAIR_PAIRS_PER_MAP).flatMap((pair, i) => pair.map((t): [Tile, UnitType] => [scaleSpot(t), kinds[i % kinds.length]]));
 }
 
 /** A wild creature guarding a lair at this point (px). */
@@ -66,22 +67,20 @@ export function placeCreatures(seed: number): void {
   G.tamed = teams().map(() => []);
   G.respawns = [];
   const yards = mapLayout().yards.filter((_, t) => !G.absent?.[t]);
-  for (const [[sx, sy], type] of lairsFor(seed)) {
-    // the lair sites suit the usual corner bases; a mission's own Town Hall spots can land right by one,
-    // and its creature then fights off the Workers from the first minute (campaign, Wonders), so skip it
-    if (yards.some(([x, y]) => Math.hypot(x + 1.5 - sx, y + 1.5 - sy) < LAIR_CLEAR)) continue;
-    eachInDisk(sx, sy, 2, (i) => { if (!G.blk[i]) { G.terr[i] = GRASS; G.ore[i] = 0; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = Math.max(G.elev[i], WATER_LEVEL + 0.08); } });
-    const ok = reachable();
-    let best: Tile | null = null, bd = 1e9;
-    for (let y = 1; y < MH - 1; y++)
-      for (let x = 1; x < MW - 1; x++) {
-        const d = Math.hypot(x - sx, y - sy), i = y * MW + x;
-        if (d < bd && ok[i] && !G.blk[i] && G.ore[i] === 0 && !G.oilField[i] && !nearPortal(x, y, 2)) { bd = d; best = [x, y]; }
-      }
-    if (!best) continue;
+  // the lair sites suit the usual corner bases; a mission's own Town Hall spots can land right by one,
+  // and its creature then fights off the Workers from the first minute (campaign, Wonders), so skip it
+  const lairs = lairsFor(seed).filter(([[sx, sy]]) => !yards.some(([x, y]) => Math.hypot(x + 1.5 - sx, y + 1.5 - sy) < LAIR_CLEAR));
+  for (const [sx, sy] of lairs.flatMap(([[x, y]]) => images(x, y))) eachInDisk(sx, sy, 2, (i) => { if (!G.blk[i]) { G.terr[i] = GRASS; G.ore[i] = 0; G.oilField[i] = 0; G.treeWood[i] = 0; G.elev[i] = Math.max(G.elev[i], WATER_LEVEL + 0.08); } });
+  const ok = reachable(), taken = new Set<number>();
+  // a lair that mirrors another sits the same way from its side's base (fair maps)
+  const at = fairPlaces(lairs.map(([t]) => t), (x, y) => { const i = y * MW + x; return !!ok[i] && !G.blk[i] && G.ore[i] === 0 && !G.oilField[i] && !nearPortal(x, y, 2) && !taken.has(i); });
+  lairs.forEach(([[sx], type], k) => {
+    const best = at[k];
+    if (!best) return;
+    taken.add(best[1] * MW + best[0]);
     const u = addBeast(type, (best[0] + 0.5) * TS, (best[1] + 0.5) * TS);
     u.face = u.tface = (seed % 8) * 0.8 + sx;
-  }
+  });
 }
 
 export const wildBeasts = (): Ent[] => G.ents.filter((e) => !e.dead && !!e.wild);

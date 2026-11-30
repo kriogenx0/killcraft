@@ -22,6 +22,7 @@ import { UNIT } from '../data/unit.ts';
 import { BUILDING, SCRAP_SHARE } from '../data/building.ts';
 import { HEAL_RATE, HOSPITAL_HEAL, TECH } from '../data/era.ts';
 import { mulberry32 } from '../util/math.ts';
+import { clearGround } from './test_ground.ts';
 
 // these tests time production exactly: switch off the leader's handicaps (one side always ends up far ahead here)
 vi.mock('../data/economy.ts', async (orig) => ({ ...(await orig<typeof import('../data/economy.ts')>()), LEADER_SPEED: 1, LEADER_PLANTS: 1 }));
@@ -603,6 +604,7 @@ describe('harvesters sharing a field', () => {
   function incomeWith(harvesters: number, seconds: number): { credits: number; clashes: number } {
     for (const a of ais) a.on = false;
     initWorld(1234);
+    clearGround(0, 40, 20, 56); // dry ground round the field
     addBuilding('power', 0, 10, 50, false);
     reachAge(0, 2); // Modern: the refinery brings one harvester
     for (const w of G.ents.filter((e) => e.type === 'worker')) kill(w); // only harvesters dig here
