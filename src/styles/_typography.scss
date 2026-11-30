@@ -1,6 +1,8 @@
 // Type scale and base text styles. Every font size in the app comes from here.
 
-$font-family: Georgia, 'Times New Roman', serif;
+// IM Fell English: a 17th-century printer's type, rustic but readable. Self-hosted so it works offline
+// (Vite bundles it into the build, so the service worker caches it). SIL Open Font License, see fonts/OFL.txt.
+$font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
 $font-xs: 11px;
 $font-sm: 13px;
 $font-md: 15px;
@@ -8,6 +10,26 @@ $font-lg: 18px;
 $font-xl: 22px;
 $font-display: clamp(40px, 10vw, 64px);
 $font-title: clamp(48px, 14vw, 96px);
+
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  // digits come from Georgia: Fell's old-style numerals read badly in resource counts and costs
+  unicode-range: U+0000-002F, U+003A-FFFF;
+  src: url('./fonts/im-fell-english.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  // digits come from Georgia: Fell's old-style numerals read badly in resource counts and costs
+  unicode-range: U+0000-002F, U+003A-FFFF;
+  src: url('./fonts/im-fell-english-italic.woff2') format('woff2');
+}
 
 body {
   font-family: $font-family;
