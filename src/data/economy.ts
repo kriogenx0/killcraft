@@ -33,7 +33,7 @@ export const CHOPPERS_PER_MILL = 2;
 export const DERRICK_STORE = 300;
 
 /** Oil per second an Oil Derrick pumps into its tank while its well has oil. */
-export const OIL_PER_DERRICK = 3;
+export const OIL_PER_DERRICK = 4; // Alex, 2026-11-30: "most games are resource struggles": 3 -> 4
 /**
  * Oil per second a Derrick on a dry well still seeps into its tank. Wells never refill; this keeps a
  * late game from grinding to a halt for want of oil (Alex, 2026-11-29: games ending for lack of
@@ -43,7 +43,7 @@ export const OIL_TRICKLE = 1;
 /** A derrick pumps from oil tiles under its footprint and this many tiles around it. */
 export const DERRICK_REACH = 1;
 /** Oil in a pool tile at the middle of a well; pools are this many tiles across from the middle. */
-export const OIL_TILE_MAX = 700;
+export const OIL_TILE_MAX = 900; // 700 -> 900 (2026-11-30): wells last as long at the faster pump
 export const OIL_WELL_RADIUS = 2;
 
 /** Share of a unit's or building's ore price left behind as ore when it's destroyed. */

@@ -61,7 +61,7 @@ interface AiState {
   /** early raids made so far, and when the next may go (G.raids) */
   raids?: number;
   raidAt?: number;
-  /** when the next raid between waves may go (Hard and Brutal, AiLevel.raidEvery), and when a wave was last out */
+  /** when the next raid between waves may go (AiLevel.raidEvery), and when a wave was last out */
   harassAt?: number;
   outT?: number;
 }
@@ -913,10 +913,11 @@ function training(team: number): void {
   const keep = workerKeep();
   // raided lately: troops come before the structure being saved for (but not before an alarm defense)
   const L = lvl(team), fighters = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e)).length;
+  // (an alarm defense still comes first: a raided side that spent its bank on troops never got its tower up)
   // Hard and Brutal never let the army dwindle away while saving for a building: a small army trains first
   // (a structure plan that can't be paid for would otherwise leave it with nothing to attack with for many minutes)
   const short = !G.mission && fighters < L.minArmy;
-  const alarm = (alarmed(team) && !alarmDefense(team, available(team, 'structure'), false)) || short;
+  const alarm = alarmed(team) ? !alarmDefense(team, available(team, 'structure'), false) : short;
   const prod = G.prod[team], credits = G.credits[team] - (alarm ? keep : Math.max(ais[team].reserve, keep)) - (alarm ? 0 : ais[team].refitSave ?? 0);
   // saving up for the next structure
   const saving = credits < 150;
@@ -1258,7 +1259,7 @@ function allyPush(team: number): { ally: number; x: number; y: number } | undefi
 const RAID_TARGETS = new Set<string>(['refinery', 'mill', 'derrick', 'power', 'camp']);
 
 /**
- * A raid between the main waves (Hard and Brutal, AiLevel.raidEvery): the fastest few idle troops go
+ * A raid between the main waves (AiLevel.raidEvery): the fastest few idle troops go
  * for the enemy's least-guarded Worker or outlying building, so a player who sits tight still gets
  * visited every couple of minutes. Waits a little and looks again if there aren't enough troops.
  */
@@ -1271,7 +1272,9 @@ function harass(team: number, foe: number, free: Ent[], from: { x: number; y: nu
   // the least guarded first, the nearer of two alike
   const cost = (e: Ent) => forceNear(e.x, e.y, 8, (t) => t === foe) * 3 + Math.hypot(e.x - from.x, e.y - from.y) / TS;
   const mark = marks.reduce((a, e) => (cost(e) < cost(a) ? e : a));
-  const party = [...idle].sort((a, b) => unitDef(b).spd - unitDef(a).spd).slice(0, L.raidSize);
+  // at least raidSize, and a third of what's idle at home once the army has grown (three troops against a
+  // big defence die before they land a blow)
+  const party = [...idle].sort((a, b) => unitDef(b).spd - unitDef(a).spd).slice(0, Math.max(L.raidSize, Math.floor(idle.length / 3)));
   A.harassAt = G.gameT + L.raidEvery;
   aiNote(team, `raiding side ${foe + 1}'s ${named(mark.type)} with ${party.length} troops`);
   for (const u of party) advance(u, tileOf(mark.x), tileOf(mark.y));
@@ -1353,16 +1356,13 @@ function military(team: number): void {
   }
   const enemyArmy = G.ents.filter((e) => !e.dead && e.team === foe && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e)).length;
   // attack in waves, or press on whenever the enemy army is clearly smaller
-  const L = lvl(team), start = Math.max(L.firstAttack, G.calm), ready = G.gameT >= start && G.gameT >= (A.regroupT ?? 0) && !bigRaid;
+  const L = lvl(team), start = Math.max(G.mission ? L.campaignAttack : L.firstAttack, G.calm), ready = G.gameT >= start && G.gameT >= (A.regroupT ?? 0) && !bigRaid;
   // a guard stays home while the wave is out (Normal and up)
   const guard = A.home ??= new Set();
   for (const id of guard) { const g = G.byId.get(id); if (!g || g.dead) guard.delete(id); }
   const out = army.filter((u) => !guard.has(u.id));
   if (A.attacking) A.outT = G.gameT;
-  // between the waves, Hard and Brutal send small raids (not in the campaign, whose missions set their own pace)
-  //  at the enemy's Workers and outlying buildings
-  if (L.raidEvery && !G.mission && !G.raids && !threat && !A.attacking && G.gameT >= start && G.gameT >= (A.harassAt ?? 0)) harass(team, foe, army.filter((u) => !guard.has(u.id)), from);
-  // restless (Hard, Brutal): a long spell without a wave out sends the next with what there is
+  // restless (every level with it set): a long spell without a wave out sends the next with what there is
   const restless = !!L.restless && !G.mission && G.gameT - Math.max(start, A.outT ?? 0) >= L.restless && army.length >= Math.max(4, Math.ceil(A.attackAt / 2));
   if (ready && (army.length >= A.attackAt || restless || (army.length >= 6 && army.length >= enemyArmy * 2))) {
     if (!A.attacking) {
@@ -1380,6 +1380,11 @@ function military(team: number): void {
   } else if (A.attacking && home) {
     for (const u of idle) if (!guard.has(u.id) && Math.hypot(u.x - home.x, u.y - home.y) > 10 * TS) orderMove(u, tileOf(tgt.x), tileOf(tgt.y));
   }
+  // small raids at the enemy's Workers and outlying buildings (every level with raidEvery; not in the
+  // campaign, whose missions set their own pace). Decided after the wave, from whatever is still idle at
+  // home: fresh troops while a wave is out, so a wave stuck fighting in the field doesn't leave the
+  // enemy's base in peace for minutes
+  if (L.raidEvery && !G.mission && !G.raids && !threat && G.gameT >= start && G.gameT >= (A.harassAt ?? 0)) harass(team, foe, army.filter((u) => !guard.has(u.id)), from);
   // a wave clearly beaten at the front falls back home to regroup, rather than die to the last troop
   // and leave the base bare (Normal and up)
   if (A.attacking && home && careful(team)) {

@@ -17,6 +17,8 @@ export interface AiLevel {
   waveStep: number;
   /** no attack waves before this many seconds (it still defends) */
   firstAttack: number;
+  /** the same in a campaign mission, whose ramp stays gentle (the values before 2026-11-30) */
+  campaignAttack: number;
   /** Workers on the ore per refinery, and the most Workers it keeps */
   workers: number;
   maxWorkers: number;
@@ -35,9 +37,10 @@ export interface AiLevel {
   /** how fast its Barracks, factories, research and building sites work (1 = full speed) */
   pace: number;
   /**
-   * Raids between the main waves (Alex, 2026-11-29: "Playing Hard, I expect more base attacks"): a small
-   * party of this many troops goes for the enemy's Workers and outlying buildings every `raidEvery`
-   * seconds from the first attack time on (0 = no raids).
+   * Raids between the main waves (Alex, 2026-11-29: "Playing Hard, I expect more base attacks"; 2026-11-30:
+   * "I'm not getting attacked by computer enough", so every level but Brutal raids now): a small party of
+   * this many troops goes for the enemy's Workers and outlying buildings every `raidEvery` seconds from
+   * the first attack time on (0 = no raids). Off in the campaign.
    */
   raidEvery: number;
   raidSize: number;
@@ -49,20 +52,20 @@ export interface AiLevel {
 
 export const AI_LEVEL: Record<Difficulty, AiLevel> = {
   easy: {
-    name: 'Easy', desc: 'Slow to react and to build, a small economy and at most 8 troops. Leaves you alone for 12 minutes, then attacks in small groups.',
-    think: 3, firstWave: 3, waveStep: 1, firstAttack: 720, workers: 2, maxWorkers: 6, harvesters: 1, sites: 1, queue: 1, armyCap: 8, defendRange: 9, bonus: 1, pace: 0.5, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
+    name: 'Easy', desc: 'Slow to react and to build, a small economy and at most 8 troops. Leaves you alone for 9 minutes, then visits every few minutes in small groups.',
+    think: 3, firstWave: 3, waveStep: 1, firstAttack: 540, campaignAttack: 720, workers: 2, maxWorkers: 6, harvesters: 1, sites: 1, queue: 1, armyCap: 8, defendRange: 9, bonus: 1, pace: 0.5, raidEvery: 210, raidSize: 2, restless: 300, minArmy: 0,
   },
   normal: {
-    name: 'Normal', desc: 'A relaxed opponent. Builds slower than you can, keeps at most 25 troops, and gives you 8 minutes before its first small attack.',
-    think: 2, firstWave: 5, waveStep: 1, firstAttack: 480, workers: 3, maxWorkers: 11, harvesters: 2, sites: 1, queue: 1, armyCap: 25, defendRange: 11, bonus: 1, pace: 0.7, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
+    name: 'Normal', desc: 'A relaxed opponent. Builds slower than you can and keeps at most 25 troops. Gives you 6 minutes, then raids your Workers now and then and attacks every few minutes.',
+    think: 2, firstWave: 5, waveStep: 1, firstAttack: 360, campaignAttack: 480, workers: 3, maxWorkers: 11, harvesters: 2, sites: 1, queue: 1, armyCap: 25, defendRange: 11, bonus: 1, pace: 0.7, raidEvery: 140, raidSize: 2, restless: 240, minArmy: 0,
   },
   hard: {
-    name: 'Hard', desc: 'Reacts fast, runs a bigger economy, builds three sites at once, raids your Workers and outer buildings from 4 minutes and attacks in larger waves every few minutes.',
-    think: 1, firstWave: 6, waveStep: 2, firstAttack: 240, workers: 4, maxWorkers: 16, harvesters: 3, sites: 3, queue: 2, armyCap: 50, defendRange: 16, bonus: 1, pace: 0.75, raidEvery: 100, raidSize: 3, restless: 180, minArmy: 8,
+    name: 'Hard', desc: 'Reacts fast, runs a bigger economy, builds three sites at once, raids your Workers and outer buildings from 3½ minutes and attacks in larger waves every couple of minutes.',
+    think: 1, firstWave: 6, waveStep: 2, firstAttack: 210, campaignAttack: 240, workers: 4, maxWorkers: 16, harvesters: 3, sites: 3, queue: 2, armyCap: 50, defendRange: 16, bonus: 1, pace: 0.75, raidEvery: 70, raidSize: 3, restless: 150, minArmy: 10,
   },
   brutal: {
     name: 'Brutal', desc: 'Plays like Hard but builds much faster, runs a bigger economy, starts with 50% more ore and wood, and attacks in bigger waves after 2 minutes.',
-    think: 0.5, firstWave: 10, waveStep: 4, firstAttack: 120, workers: 5, maxWorkers: 26, harvesters: 4, sites: 4, queue: 3, armyCap: 80, defendRange: 18, bonus: 1.5, pace: 1.3, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
+    think: 0.5, firstWave: 10, waveStep: 4, firstAttack: 120, campaignAttack: 120, workers: 5, maxWorkers: 26, harvesters: 4, sites: 4, queue: 3, armyCap: 80, defendRange: 18, bonus: 1.5, pace: 1.3, raidEvery: 0, raidSize: 0, restless: 0, minArmy: 0,
   },
 };
 

@@ -91,8 +91,9 @@ describe('when a patch of ore runs out', () => {
 
         expect(dug.get(u.id) ?? 0).toBeGreaterThan(most * 0.65);
       }
-      // mostly from the rich patches
-      expect(before - oreIn(east) - oreIn(south)).toBeGreaterThan(crew.length * 500);
+      // mostly from the rich patches (the crumbs the rock regrows by the Refinery get picked up too,
+      // more since fields grew back faster on 2026-11-30)
+      expect(before - oreIn(east) - oreIn(south)).toBeGreaterThan(crew.length * 300);
       // and they spread out: no two scoop the same tile
       const scooping = crew.filter((u) => u.order?.t === 'harvest' && u.order.st === 'gather').map((u) => u.order?.t === 'harvest' ? u.order.ty * MW + u.order.tx : -1);
       expect(new Set(scooping).size).toBe(scooping.length);

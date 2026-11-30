@@ -9,7 +9,7 @@ import { orderHarvest, orderHaul } from './order.ts';
 import { ageNeeds, available, cancel, enqueue, lockedResearch, sitesOf, startSite } from './production.ts';
 import { advanceSite, canPlace, scrap } from './building.ts';
 import { refitTime, toggleRefit } from './refit.ts';
-import { OIL_TRICKLE } from '../data/economy.ts';
+import { OIL_PER_DERRICK, OIL_TRICKLE } from '../data/economy.ts';
 import { oilLeft, oilRate, salvageOf, treesNear, woodNear } from './economy.ts';
 import { nearestTree } from './chop.ts';
 import { applyCommand } from './command.ts';
@@ -410,8 +410,8 @@ describe('production', () => {
     run(10);
     // pumped into the derrick's own store, not the bank
     expect(G.oil[0]).toBe(0);
-    expect(d.carry).toBeGreaterThan(20);
-    expect(d.carry).toBeLessThan(40);
+    expect(d.carry).toBeGreaterThan(OIL_PER_DERRICK * 10 * 0.7);
+    expect(d.carry).toBeLessThan(OIL_PER_DERRICK * 10 * 1.3);
     expect(far.carry).toBeCloseTo(OIL_TRICKLE * 10, 0); // away from a well: only the trickle
     expect(oilLeft(d)).toBeCloseTo(start - d.carry, 0);
     // drain it: the well never refills, but still seeps a little into the tank

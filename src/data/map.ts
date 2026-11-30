@@ -115,7 +115,8 @@ export const layoutFor = (teams: number, small: number | boolean = 0): MapLayout
     ? { yards: FFA_YARDS, ore: FFA_ORE_SOURCES, oil: FFA_OIL_WELLS, forests: FFA_FORESTS, portals: [] }
     : { yards: START_YARDS, ore: ORE_SOURCES, oil: OIL_WELLS, forests: FORESTS, portals: PORTAL_LAYOUTS };
 
-export const START_CREDITS = 3500;
+/** Alex, 2026-11-30: "most games are resource struggles": 3500 -> 4000. */
+export const START_CREDITS = 4000;
 export const START_WOOD = 400;
 export const START_OIL = 0;
 /** Every side starts with its Town Hall and two Workers to build with (Alex, 2026-11-23). */

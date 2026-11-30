@@ -1,11 +1,11 @@
 // Ore economy tuning.
 
-/** Most ore (in credits) a single tile can hold. */
-export const ORE_TILE_MAX = 500;
+/** Most ore (in credits) a single tile can hold. Alex, 2026-11-30: "most games are resource struggles": 500 -> 650, so every field starts 30% bigger. */
+export const ORE_TILE_MAX = 650;
 /** Radius in tiles of the field seeded around each crystal rock at the start. */
 export const ORE_FIELD_RADIUS = 5;
 /** Every second each crystal rock adds this much ore to each of ORE_REGROW_TILES tiles near it (Alex, 2026-11-25: grow back faster, twice what it was). */
-export const ORE_REGROW = 8;
+export const ORE_REGROW = 10; // Alex, 2026-11-30: "most games are resource struggles": 8 -> 10
 export const ORE_REGROW_TILES = 2;
 export const ORE_REGROW_RADIUS = 5;
 /**
@@ -15,7 +15,7 @@ export const ORE_REGROW_RADIUS = 5;
  * up to 1 + ORE_REGROW_BARE times as fast when bare, and stops growing once it holds ORE_FIELD_FULL
  * (about what a fresh field starts with) within ORE_REGROW_RADIUS + 1 tiles of its rock.
  */
-export const ORE_FIELD_FULL = 14000;
+export const ORE_FIELD_FULL = 18000; // 14000 -> 18000 with the bigger fields (2026-11-30)
 export const ORE_REGROW_BARE = 1.5;
 /**
  * Ore a tile needs before a gatherer bothers walking to it while richer ground exists anywhere:
