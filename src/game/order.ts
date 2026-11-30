@@ -154,7 +154,14 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   }
   const cx = us.reduce((s, u) => s + u.x, 0) / n, cy = us.reduce((s, u) => s + u.y, 0) / n;
   if (form) {
-    const slots = formationSlots(us, gx, gy, cx, cy, tiles), heading = formHeading(gx, gy, cx, cy);
+    // the block faces the way from the last spot it was sent to (Alex, 2026-11-30: "the direction the
+    // formation faces is based on previous location set"): where each unit was going, if it was still
+    // on its way there, else where it stands
+    const was = us.map((u): [number, number] => (u.order?.t === 'move' && !u.order.sub ? [(u.order.gx + 0.5) * TS, (u.order.gy + 0.5) * TS] : [u.x, u.y]));
+    let lx = was.reduce((s, p) => s + p[0], 0) / n, ly = was.reduce((s, p) => s + p[1], 0) / n;
+    // (sent back to about where it was already going: face from where it stands instead)
+    if (Math.hypot(gx + 0.5 - lx / TS, gy + 0.5 - ly / TS) < 2) [lx, ly] = [cx, cy];
+    const slots = formationSlots(us, gx, gy, lx, ly, tiles), heading = formHeading(gx, gy, lx, ly);
     slots.forEach((t, i) => send(us[i], t));
     if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace, heading);
     // once there, the block faces the way it moved (Alex, 2026-11-29)
@@ -220,7 +227,6 @@ const drawnUp = new WeakMap<Ent, { key: string; rows: number[][] }>();
 function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[]): Tile[] {
   const n = us.length, oct = formHeading(gx, gy, cx, cy);
   const fx = Math.round(Math.cos(oct)), fy = Math.round(Math.sin(oct)), px = -fy, py = fx; // forward, and to the right
-  const width = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
   // rows front to back: each rank in rows of `width`, each row ordered from side to side. Worked out
   // once for a group (Alex, 2026-11-30: "once a formation with a group is determined, it doesn't need
   // to change"): the same group ordered on keeps everyone where they stand in the block, which just
@@ -232,15 +238,35 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
     const at = new Map(us.map((u, i) => [u.id, i]));
     rows = kept.rows.map((row) => row.map((id) => at.get(id) as number));
   } else {
-    rows = [];
     const ranks = groupRanks(us);
-    for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
-      const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
-      // fill rows front to back, picking for each row the members furthest forward now; in the front
-      // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
-      const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
-      ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
-      for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+    const draw = (width: number): number[][] => {
+      const out: number[][] = [];
+      for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
+        const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
+        // fill rows front to back, picking for each row the members furthest forward now; in the front
+        // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
+        const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
+        ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
+        for (let k = 0; k < ids.length; k += width) out.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+      }
+      return out;
+    };
+    // nobody further behind the front line than their reach less two tiles, so they can still hit
+    // what the front line is fighting (Alex, 2026-11-30: "in formation, units should be as far away as
+    // their range - 2"): a block too deep for that is drawn up wider instead
+    const over = (rs: number[][]): number => {
+      let d = 0, worst = 0;
+      rs.forEach((row, r) => {
+        if (r) d += rs[r - 1].some((i) => unitDef(us[i]).cls === 'vehicle') || row.some((i) => unitDef(us[i]).cls === 'vehicle') ? 2 : 1;
+        for (const i of row) { const w = unitDef(us[i]).weapon; if (w && us[i].type !== 'medic') worst += Math.max(0, d - Math.max(1, Math.ceil(WEAPON[w].range - 2))); }
+      });
+      return worst;
+    };
+    const base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
+    rows = draw(base);
+    for (let w = base + 1, best = over(rows); best > 0 && w <= Math.max(base, Math.min(n, base * 3)); w++) {
+      const rs = draw(w), o = over(rs);
+      if (o < best) { rows = rs; best = o; }
     }
     drawnUp.set(keeper, { key, rows: rows.map((row) => row.map((i) => us[i].id)) });
   }
