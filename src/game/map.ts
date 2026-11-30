@@ -486,7 +486,11 @@ export function generateMap(seed: number): number {
   return s;
 }
 
+/** Bumped whenever the blocked grids are rebuilt from the terrain, so caches drawn from it know to redo. */
+export let terrVer = 0;
+
 export function rebuildBlk(): void {
+  terrVer++;
   const land = LAND_BLK, sea = SEA_BLK;
   for (let i = 0; i < MW * MH; i++) { land[i] = walkable(G.terr[i]) ? 0 : 1; sea[i] = floatable(G.terr[i]) ? 0 : 1; }
   // the Gate of Hell in the middle (data/hell.ts)

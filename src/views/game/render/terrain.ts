@@ -26,16 +26,25 @@ function sampler(layer: ArrayLike<number>): (px: number, py: number) => number {
   };
 }
 
+/**
+ * Canvas pixels per tile of the ground picture: TS on the usual map, fewer on a big one (the water
+ * maps) so the picture stays within what every GPU takes as one texture.
+ */
+const MAX_TEX = 4096;
+const groundPx = (): number => Math.min(TS, Math.floor(MAX_TEX / Math.max(MW, MH)));
+
 function paintGround(g: CanvasRenderingContext2D): void {
-  const W = MW * TS, img = g.createImageData(W, W), d = img.data;
+  const PX = groundPx(), K = TS / PX, W = MW * PX, H = MH * PX, img = g.createImageData(W, H), d = img.data;
   const wt = new Float32Array(MW * MH), rk = new Float32Array(MW * MH);
   for (let i = 0; i < MW * MH; i++) {
     wt[i] = G.terr[i] === WATER ? 1 : G.terr[i] === SHALLOW ? 0.62 : 0;
     rk[i] = G.terr[i] === ROCK ? 1 : 0;
   }
   const wetAt = sampler(wt), rockAt = sampler(rk), elevAt = sampler(G.elev), oilAt = sampler(G.oilField.map((v) => (v > 0 ? 1 : 0)));
-  for (let py = 0; py < W; py++) {
-    for (let px = 0; px < W; px++) {
+  for (let cy = 0; cy < H; cy++) {
+    for (let cx = 0; cx < W; cx++) {
+      // painted in world pixels, whatever the picture's own size
+      const px = cx * K, py = cy * K;
       // the wet mask gives rounded coasts; noise roughens them
       let w = wetAt(px, py);
       if (w > 0) w += (vnoise(px * 0.09, py * 0.09) - 0.5) * 0.3;
@@ -96,12 +105,15 @@ function paintGround(g: CanvasRenderingContext2D): void {
         // lakes and rivers under thin ice
         r = lerp(r, 170, 0.35); gg = lerp(gg, 196, 0.35); b = lerp(b, 214, 0.35);
       }
-      const o = (py * W + px) * 4;
+      const o = (cy * W + cx) * 4;
       d[o] = r + grain; d[o + 1] = gg + grain; d[o + 2] = b + grain; d[o + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);
+  g.save();
+  g.scale(1 / K, 1 / K);
   paintDetails(g);
+  g.restore();
 }
 
 /**
@@ -195,7 +207,7 @@ function drawTree(g: CanvasRenderingContext2D, tx: number, ty: number): void {
 
 export function initTerrain(seed: number): void {
   seedNoise(mulberry32(seed + 7));
-  terrain.ground = mkCanvas(MW * TS, MH * TS);
+  terrain.ground = mkCanvas(MW * groundPx(), MH * groundPx());
   paintGround(ctx2d(terrain.ground));
   // the radar's picture: the ground shrunk down, with the woods drawn over it at that size
   terrain.mini = mkCanvas(MINI, MINI);

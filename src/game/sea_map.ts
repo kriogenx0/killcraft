@@ -10,7 +10,7 @@ import { SEA_BODY_MIN, SEA_OIL_PER, SEA_SPOT_MAX } from '../data/naval.ts';
 import { eachInDisk, mapLayout } from './map.ts';
 
 /** Tiles of each body of water (4-connected), keyed by a label per tile (0: dry land). */
-function waterBodies(): { label: Int32Array; size: number[] } {
+export function waterBodies(): { label: Int32Array; size: number[] } {
   const label = new Int32Array(MW * MH), size = [0];
   for (let s = 0; s < MW * MH; s++) {
     if (label[s] || !floatable(G.terr[s])) continue;

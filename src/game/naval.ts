@@ -25,6 +25,9 @@ import { beastDied } from './creatures.ts';
 import { groupMove, orderMove, setOrder } from './order.ts';
 import { noteGathered } from './stats.ts';
 import { part } from './fx.ts';
+import { terrVer } from './map.ts';
+import { waterBodies } from './sea_map.ts';
+import { SEA_BODY_MIN } from '../data/naval.ts';
 
 /** How close (px) a soldier must get to a transport to climb aboard. */
 export const BOARD_REACH = 2.2 * TS;
@@ -73,12 +76,23 @@ const ON_LAND = 3, ON_WATER = 3;
  * the shore: some of it on open beach and some out on the water, nothing in the way, with the beach
  * beside it for Workers to build from and open water beside it for ships to sail out on.
  */
+/** The open sea's tiles (bodies of water of SEA_BODY_MIN tiles or more), redone when the terrain is. */
+let sea: { ver: number; mw: number; open: Uint8Array } | null = null;
+export function openSeaAt(i: number): boolean {
+  if (!sea || sea.ver !== terrVer || sea.mw !== MW * MH) {
+    const { label, size } = waterBodies(), open = new Uint8Array(MW * MH);
+    for (let k = 0; k < MW * MH; k++) open[k] = label[k] && size[label[k]] >= SEA_BODY_MIN ? 1 : 0;
+    sea = { ver: terrVer, mw: MW * MH, open };
+  }
+  return !!sea.open[i];
+}
+
 export function shipyardFits(tx: number, ty: number, s: number): boolean {
   let land = 0, water = 0;
   for (let y = ty; y < ty + s; y++)
     for (let x = tx; x < tx + s; x++) {
       const i = y * MW + x;
-      if (seaFree(i)) water++;
+      if (seaFree(i) && openSeaAt(i)) water++; // the sea, not a pond
       else if (G.terr[i] === GRASS && !LAND_BLK[i]) land++;
       else return false;
     }

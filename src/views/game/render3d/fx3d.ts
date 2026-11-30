@@ -1,7 +1,7 @@
 // Particles, tracers, projectiles and ground marks in 3D.
 import * as THREE from 'three';
 import { G, valid, type Ent, type FxKind, type Particle } from '../../../game/state.ts';
-import { TS } from '../../../game/const.ts';
+import { MW, TS } from '../../../game/const.ts';
 import { seenAt } from '../../../game/fog.ts';
 import { lerp, mulberry32 } from '../../../util/math.ts';
 import { mkCanvas, ctx2d } from '../../../util/canvas.ts';
@@ -275,7 +275,7 @@ const surface = (x: number, y: number): number => surfaceY(x / TS, y / TS);
 function updateDecals(): void {
   let ns = 0;
   for (const d of G.decals) {
-    if (d.kind !== 'rubble' || !G.vis[Math.floor(d.y / TS) * 64 + Math.floor(d.x / TS)]) continue;
+    if (d.kind !== 'rubble' || !G.vis[Math.floor(d.y / TS) * MW + Math.floor(d.x / TS)]) continue;
     const fade = Math.min(1, (d.max - d.t) / (d.max * 0.3)), x = d.x / TS, z = d.y / TS;
     const rnd = mulberry32(d.seed);
     for (let i = 0; i < d.w * 6 && ns < 1200; i++) {
