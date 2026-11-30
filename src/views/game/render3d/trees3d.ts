@@ -8,11 +8,27 @@ import { TREE_WOOD } from '../../../data/economy.ts';
 import { TREE_BURN } from '../../../data/wildfire.ts';
 import { hash } from '../../../util/math.ts';
 import { heightAt, slopeAt } from './heights.ts';
+import { desertKind } from '../../../game/map.ts';
 import { M, lumpy, mat } from './materials.ts';
 import { addSnow } from './snowcover3d.ts';
 
-type Kind = 'pine' | 'fir' | 'oak' | 'birch';
-const KINDS: Kind[] = ['pine', 'fir', 'oak', 'birch'];
+type Kind = 'pine' | 'fir' | 'oak' | 'birch' | 'palm' | 'cactus';
+const KINDS: Kind[] = ['pine', 'fir', 'oak', 'birch', 'palm', 'cactus'];
+
+/** The palm's trunk leans this far over (x) at the crown, which sits this high. */
+const PALM_LEAN = 0.16, PALM_TOP = 1.32;
+
+/** One palm frond: a long flat leaf arching out from the crown and drooping at the tip. */
+function frond(a: number, droop: number): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, 8, 4);
+  const pos = g.attributes.position;
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k) * 0.42, z = pos.getZ(k) * 0.09 * (1 - Math.abs(pos.getX(k)) * 0.5), t = (x + 0.42) / 0.84;
+    pos.setXYZ(k, x + 0.4, pos.getY(k) * 0.025 - t * t * droop, z);
+  }
+  g.computeVertexNormals();
+  return g.rotateY(a).translate(PALM_LEAN, PALM_TOP, 0);
+}
 
 /** Shade a geometry darker toward its base (cheap ambient occlusion), as vertex colours. */
 function shaded(g: THREE.BufferGeometry, lo: number, hi: number, dark = 0.55): THREE.BufferGeometry {
@@ -52,6 +68,16 @@ const LEAVES: Record<Kind, () => THREE.BufferGeometry> = {
     blob(0.26, 0.04, 1.02, -0.12, 4), blob(0.24, -0.05, 0.72, 0.26, 5),
   ]), 0.4, 1.2, 0.5),
   birch: () => shaded(merged([blob(0.24, 0, 0.98, 0, 6), blob(0.19, 0.12, 0.82, 0.06, 7), blob(0.18, -0.1, 1.16, -0.04, 8)]), 0.65, 1.3, 0.6),
+  palm: () => shaded(merged([
+    ...Array.from({ length: 8 }, (_, k) => frond(k * 0.785 + (k % 2) * 0.3, 0.32 + (k % 3) * 0.08)),
+    new THREE.SphereGeometry(0.07, 8, 6).translate(PALM_LEAN, PALM_TOP - 0.03, 0), // the crown's heart
+  ]), PALM_TOP - 0.45, PALM_TOP, 0.55),
+  // a saguaro: a ribbed column with two arms; it's all "leaves", so a felled one leaves only its stump
+  cactus: () => shaded(merged([
+    new THREE.CylinderGeometry(0.1, 0.11, 0.95, 10).translate(0, 0.52, 0), new THREE.SphereGeometry(0.1, 10, 6).translate(0, 1.0, 0),
+    new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8).rotateZ(Math.PI / 2).translate(0.16, 0.5, 0), new THREE.CylinderGeometry(0.06, 0.06, 0.3, 8).translate(0.25, 0.65, 0), new THREE.SphereGeometry(0.06, 8, 5).translate(0.25, 0.8, 0),
+    new THREE.CylinderGeometry(0.055, 0.055, 0.17, 8).rotateZ(Math.PI / 2).translate(-0.14, 0.38, 0), new THREE.CylinderGeometry(0.055, 0.055, 0.24, 8).translate(-0.22, 0.5, 0), new THREE.SphereGeometry(0.055, 8, 5).translate(-0.22, 0.62, 0),
+  ]), 0.05, 1.1, 0.6),
 };
 
 const TRUNKS: Record<Kind, () => THREE.BufferGeometry> = {
@@ -63,11 +89,18 @@ const TRUNKS: Record<Kind, () => THREE.BufferGeometry> = {
     new THREE.CylinderGeometry(0.03, 0.05, 0.32, 5).rotateZ(0.8).translate(-0.12, 0.58, 0),
   ]),
   birch: () => new THREE.CylinderGeometry(0.035, 0.05, 1.0, 10).translate(0, 0.5, 0),
+  // a palm's ringed trunk, curving over toward the crown
+  palm: () => merged(Array.from({ length: 6 }, (_, k) => {
+    const t0 = k / 6, t1 = (k + 1) / 6, y0 = t0 * PALM_TOP, y1 = t1 * PALM_TOP, x0 = PALM_LEAN * t0 * t0, x1 = PALM_LEAN * t1 * t1;
+    const seg = new THREE.CylinderGeometry(0.05 - t1 * 0.012, 0.062 - t0 * 0.012, Math.hypot(y1 - y0, x1 - x0) + 0.01, 8);
+    return seg.rotateZ(-Math.atan2(x1 - x0, y1 - y0)).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  })),
+  cactus: () => new THREE.CylinderGeometry(0.1, 0.12, 0.12, 10).translate(0, 0.06, 0),
 };
 
 /** Leaf colour per kind: hue, saturation, lightness (instances vary around it). */
 const SNOW = new THREE.Color('#eef3fa');
-const TINT: Record<Kind, [number, number, number]> = { pine: [0.34, 0.5, 0.17], fir: [0.38, 0.45, 0.14], oak: [0.26, 0.55, 0.22], birch: [0.2, 0.6, 0.3] };
+const TINT: Record<Kind, [number, number, number]> = { pine: [0.34, 0.5, 0.17], fir: [0.38, 0.45, 0.14], oak: [0.26, 0.55, 0.22], birch: [0.2, 0.6, 0.3], palm: [0.22, 0.5, 0.3], cactus: [0.29, 0.36, 0.3] };
 
 const wind = { value: 0 };
 
@@ -108,6 +141,7 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quate
 
 /** Which kind grows on a tile: conifers on high ground, broadleaves low down, birches here and there. */
 function kindAt(x: number, y: number): Kind {
+  if (G.desert) return desertKind(x, y);
   const h = hash(x, y), e = G.elev[y * MW + x];
   if (h < 0.12) return 'birch';
   const conifer = 0.42 + e * 0.18;
@@ -125,10 +159,11 @@ export function initTrees(parent: THREE.Object3D): void {
       trees.push({ i, kind, set });
       counts.set(set, (counts.get(set) ?? 0) + 1);
     }
-  const bark = M.darkWood(), birchBark = mat('#e6e0d2', { rough: 0.8 });
+  const bark = M.darkWood(), birchBark = mat('#e6e0d2', { rough: 0.8 }), palmBark = mat('#8a6a46', { rough: 0.9 }), cactusBase = mat('#5c6a3a', { rough: 0.85 });
   const leafGeo = Object.fromEntries(KINDS.map((k) => [k, LEAVES[k]()])) as Record<Kind, THREE.BufferGeometry>;
   const trunkGeo = Object.fromEntries(KINDS.map((k) => [k, TRUNKS[k]()])) as Record<Kind, THREE.BufferGeometry>;
-  const leafMat = Object.fromEntries(KINDS.map((k) => [k, swaying(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, vertexColors: true, envMapIntensity: 0.35 }))])) as unknown as Record<Kind, THREE.Material>;
+  // a cactus stands stiff in the wind
+  const leafMat = Object.fromEntries(KINDS.map((k) => { const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, vertexColors: true, envMapIntensity: 0.35, side: k === 'palm' ? THREE.DoubleSide : THREE.FrontSide }); return [k, k === 'cactus' ? m : swaying(m)]; })) as unknown as Record<Kind, THREE.Material>;
   const cols = Math.ceil(MW / PATCH);
   sets = new Map();
   for (const [key, n] of counts) {
@@ -136,7 +171,7 @@ export function initTrees(parent: THREE.Object3D): void {
     // a fixed sphere round the patch (trees regrow and fall, so three's own would go stale)
     const bounds = new THREE.Sphere(new THREE.Vector3(px + PATCH / 2, 1, py + PATCH / 2), PATCH * 0.75 + 2);
     const leaves = new THREE.InstancedMesh(leafGeo[k], leafMat[k], n);
-    const trunk = new THREE.InstancedMesh(trunkGeo[k], k === 'birch' ? birchBark : bark, n);
+    const trunk = new THREE.InstancedMesh(trunkGeo[k], k === 'birch' ? birchBark : k === 'palm' ? palmBark : k === 'cactus' ? cactusBase : bark, n);
     for (const im of [leaves, trunk]) { im.boundingSphere = bounds; im.castShadow = true; im.receiveShadow = true; im.count = 0; group.add(im); }
     sets.set(key, { leaves, trunk, n: 0 });
   }
@@ -153,7 +188,7 @@ function placeBoulders(): void {
     for (let x = 0; x < MW; x++) {
       const t = G.terr[y * MW + x], h = hash(x * 1.3 + 5, y * 0.7 - 3);
       if (t === ROCK && h < 0.7) spots.push([x + 0.2 + hash(x, y * 3) * 0.6, y + 0.2 + hash(y * 7, x) * 0.6, 0.12 + hash(x * 2.1, y + 1) * 0.16]);
-      else if (t === GRASS && h < 0.025 && !G.ore[y * MW + x] && !G.oilField[y * MW + x]) spots.push([x + 0.5, y + 0.5, 0.1 + h * 4]);
+      else if (t === GRASS && h < (G.desert ? 0.035 : 0.025) && !G.ore[y * MW + x] && !G.oilField[y * MW + x]) spots.push([x + 0.5, y + 0.5, 0.1 + h * 4]);
     }
   const g = lumpy(1, 3, 0.7);
   boulders = new THREE.InstancedMesh(g, mat('#ffffff', { rough: 0.95, tex: 'stone' }), Math.max(1, spots.length));
@@ -164,7 +199,8 @@ function placeBoulders(): void {
     q.setFromAxisAngle(up, hash(x, z) * 6.3);
     m4.compose(v.set(x, heightAt(x, z) + s * 0.25, z), q, sc.set(s * (1 + hash(z, x) * 0.5), s, s));
     boulders?.setMatrixAt(k, m4);
-    boulders?.setColorAt(k, color.setHSL(0.08, 0.07, 0.3 + hash(x * 2, z) * 0.14));
+    // desert stones: red-brown sandstone
+    boulders?.setColorAt(k, G.desert ? color.setHSL(0.05, 0.32, 0.34 + hash(x * 2, z) * 0.12) : color.setHSL(0.08, 0.07, 0.3 + hash(x * 2, z) * 0.14));
   });
   group.add(boulders);
 }
@@ -197,7 +233,8 @@ export function refreshTrees(force = false): void {
     const s = (0.8 + h2 * 0.4) * (0.25 + 0.75 * grown), px = x + 0.5 + (h - 0.5) * 0.3, pz = y + 0.5 + (h2 - 0.5) * 0.3;
     // lean a little with the slope, and a little at random
     const [sx, sz] = slopeAt(px, pz);
-    q2.setFromUnitVectors(up, nrm.set(-sx * 0.3 + (h - 0.5) * 0.08, 1, -sz * 0.3 + (h2 - 0.5) * 0.08).normalize());
+    const lean = t.kind === 'cactus' ? 0.05 : 0.3; // a cactus grows straight up
+    q2.setFromUnitVectors(up, nrm.set(-sx * lean + (h - 0.5) * 0.08 * lean / 0.3, 1, -sz * lean + (h2 - 0.5) * 0.08 * lean / 0.3).normalize());
     q.setFromAxisAngle(up, h * Math.PI * 2).premultiply(q2);
     m4.compose(v.set(px, heightAt(px, pz) - 0.03, pz), q, sc.set(s, s * (0.9 + h * 0.3), s));
     const [hue, sat, lit] = TINT[t.kind];

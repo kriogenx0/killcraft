@@ -42,7 +42,7 @@ export function initWeather(mode: WeatherMode, seed = G.seed): void {
 }
 
 /** Can snow fall on this map? Not on a winter map (white already) or a desert one. */
-export const snowCanFall = (): boolean => !G.snow;
+export const snowCanFall = (): boolean => !G.snow && !G.desert;
 
 /** Snow sets in now (also the ?snow test option). */
 export function startSnow(): void {

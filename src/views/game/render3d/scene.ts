@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TS } from '../../../game/const.ts';
 import { eye } from '../camera_rig.ts';
 import { V } from '../view_state.ts';
-import { MOODS, skyEnvironment, sunDirection, type Mood } from './mood.ts';
+import { MOODS, skyEnvironment, sunDirection, type Climate, type Mood } from './mood.ts';
 import { darkness, lightAt } from './daynight.ts';
 import { groundY, surfaceY, WATER_LEVEL } from './heights.ts';
 
@@ -69,7 +69,7 @@ function applyLight(m: Mood): void {
 }
 
 /** Day and night: on (following the game clock), and on a snow map (whiter days). */
-let cycle: { snow: boolean } | null = null;
+let cycle: { climate: Climate } | null = null;
 
 /** Light the scene for a map's time of day (a fixed light: the day and night cycle is off). */
 export function setMood(m: Mood): void {
@@ -85,8 +85,8 @@ export function setMood(m: Mood): void {
 export const dayNightOn = (): boolean => !!cycle;
 
 /** Turn the day and night cycle on for this map (call after setMood); `updateDayNight` then moves the light. */
-export function startDayNight(snow: boolean): void {
-  cycle = { snow };
+export function startDayNight(climate: Climate): void {
+  cycle = { climate };
 }
 
 /** How often (share of a day) the reflected sky is redrawn to follow the light: every few seconds of play. */
@@ -96,7 +96,7 @@ let skyAt = -1;
 /** Move the light to this hour of the day (daynight.ts). Cheap: a few colours a frame, and a new (tiny) reflected sky every few seconds. */
 export function updateDayNight(hour: number): void {
   if (!cycle) return;
-  const mood = lightAt(hour, cycle.snow);
+  const mood = lightAt(hour, cycle.climate);
   S.mood = mood;
   S.dark = darkness(hour);
   applyLight(mood);

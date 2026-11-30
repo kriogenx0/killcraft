@@ -3,7 +3,7 @@
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
-import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isWeatherMode, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
+import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMapPick, isMode, isTerrainMode, isWeatherMode, mapOf, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
 import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, missionWorld, nextMission } from '../../data/campaign.ts';
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
 import { updateSnowCover } from './render3d/snowcover3d.ts';
@@ -205,9 +205,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const setupWorldView = (daynight = isDayNightMode(q.get('daynight')) ? q.get('daynight') as 'cycle' | 'day' : savedDayNight()) => {
     initTerrain(G.seed);
     const mood = q.get('mood');
-    setMood(moodFor(G.seed, mood ?? (G.snow ? 'winter' : null)));
+    setMood(moodFor(G.seed, mood ?? (G.snow ? 'winter' : G.desert ? 'desert' : null)));
     // day and night follows the game clock; a light picked with ?mood= stays put
-    if (daynight === 'cycle' && !mood) startDayNight(G.snow);
+    if (daynight === 'cycle' && !mood) startDayNight(G.snow ? 'snow' : G.desert ? 'desert' : null);
     initFog(refreshFog);
     initWorld3d();
     initPortals3d();
@@ -282,7 +282,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const teamOf = demo || mission ? undefined : seatTeams(s.mode, s.side);
     const me = teamOf?.[0] ?? 0;
     const { teams, ally, absent, levels } = matchOf(s, demo, teamOf);
-    initWorld(s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...(mission ? missionWorld(mission) : {}), locked });
+    // the map's shape and terrain come from the New game screen (a campaign mission has its own)
+    const land = mission ? {} : { map: mapOf(s.map), desert: s.terrain === 'desert', snow: s.terrain === 'snow' };
+    initWorld(s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
     Object.assign(G, { demo, visualOnly: false, viewer: me, human: Array.from({ length: teams }, (_, t) => t === me && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
@@ -483,7 +485,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     setWatchedGame(null);
     V.online = true;
     V.team = m.team;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, desert: m.terrain === 'desert', snow: m.terrain === 'snow' });
     for (const a of ais) a.on = false;
     G.reveal = q.has('reveal') || m.fog === 'off'; // not left over from a match watched before
     onlineNames = m.names ?? null;
@@ -521,7 +523,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     closeModal(startModal);
     V.online = true;
     V.team = 0;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, desert: m.terrain === 'desert', snow: m.terrain === 'snow' });
     for (const a of ais) a.on = false;
     setGameId(m.game);
     enterGameUrl(m.game);
@@ -770,10 +772,14 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
+ * ?map=classic|canyons|lake|rivers|highlands|plains|random, ?terrain=grass|snow|desert, ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
  */
 function testSetup(q: URLSearchParams): GameSetup {
-  const s: GameSetup = { ...DEFAULT_SETUP, seed: null };
+  // test pages play the classic grassland map unless ?map= or ?terrain= ask for another
+  const s: GameSetup = { ...DEFAULT_SETUP, seed: null, map: 'classic' };
+  const map = q.get('map'), terrain = q.get('terrain');
+  if (isMapPick(map)) s.map = map;
+  if (isTerrainMode(terrain)) s.terrain = terrain;
   const ai = q.get('ai'), res = q.get('res'), army = q.get('army');
   if (ai && ai in AI_LEVEL) s.seats = [0, 1, 2, 3].map(() => ai as Difficulty);
   if (res && res in START_RESOURCES) s.resources = res as GameSetup['resources'];

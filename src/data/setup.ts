@@ -144,6 +144,42 @@ export const DAYNIGHT_MODES: Record<DayNightMode, { name: string; desc: string }
 };
 export const isDayNightMode = (v: unknown): v is DayNightMode => typeof v === 'string' && v in DAYNIGHT_MODES;
 
+/**
+ * Map (Alex, 2026-11-30: "More maps"): every map keeps the bases in the corners and the usual ore, oil
+ * and woods (data/map.ts), and its terrain is drawn from the map number in its own shape (game/map.ts).
+ * Classic is the mixed map there always was; Random picks one of the others at the start.
+ */
+export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains';
+export const MAPS: Record<MapKind, { name: string; desc: string }> = {
+  classic: { name: 'Classic', desc: 'Rolling hills with lakes, a river or a sea now and then, and cliffs to climb.' },
+  canyons: { name: 'Canyons', desc: 'Long walls of rock across the middle, crossed only by a few narrow passes.' },
+  lake: { name: 'Great Lake', desc: 'A lake rings the middle of the map; the island in it, rich in ore and oil, is reached by shallow fords.' },
+  rivers: { name: 'Twin Rivers', desc: 'Two rivers between the bases, waded at a handful of fords.' },
+  highlands: { name: 'Highlands', desc: 'Broken high ground: many cliffs and plateaus, climbed by ramps.' },
+  plains: { name: 'Open Plains', desc: 'Flat and open with few trees and no water in the way: armies meet fast.' },
+};
+export const MAP_KINDS = Object.keys(MAPS) as MapKind[];
+export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && v in MAPS;
+/** A setup's map choice: one map, or 'random' for any of them. */
+export type MapPick = MapKind | 'random';
+export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapKind(v);
+/** The map a pick plays: Random takes one at random. */
+export const mapOf = (pick: MapPick | undefined, rnd: () => number = Math.random): MapKind =>
+  isMapKind(pick) ? pick : MAP_KINDS[Math.floor(rnd() * MAP_KINDS.length)];
+
+/**
+ * Terrain (Alex, 2026-11-30: "Add desert terrain option"): Grassland is the green land; Snow is the
+ * campaign's winter look; Desert is sand and dunes, with palms and cacti for wood, oases, mesas, and
+ * blowing sand in place of rain.
+ */
+export type TerrainMode = 'grass' | 'snow' | 'desert';
+export const TERRAINS: Record<TerrainMode, { name: string; desc: string }> = {
+  grass: { name: 'Grassland', desc: 'Green fields and woods.' },
+  snow: { name: 'Snow', desc: 'A winter land under snow, with snow falling.' },
+  desert: { name: 'Desert', desc: 'Sand and dunes, palms and cacti for wood, oases and mesas. Sand blows in place of rain, and sandstorms in place of hail.' },
+};
+export const isTerrainMode = (v: unknown): v is TerrainMode => typeof v === 'string' && v in TERRAINS;
+
 export interface GameSetup {
   mode: Mode;
   /** the computer in each seat (index = team); seat 0 is you, except in a match to watch */
@@ -158,13 +194,17 @@ export interface GameSetup {
   weather: WeatherMode;
   /** day and night cycle, or always day (only the look; each player's own choice online) */
   daynight: DayNightMode;
+  /** the map's shape, or Random */
+  map: MapPick;
+  /** grassland, snow or desert */
+  terrain: TerrainMode;
   /** a campaign mission (data/campaign.ts): caps the ages and records a win */
   mission?: string;
   /** the team (colour and corner) you play as; left out, a game against the computer picks one at random */
   side?: number;
 }
 
-export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle' };
+export const DEFAULT_SETUP: GameSetup = { mode: '1v1', seats: ['normal', 'normal', 'normal', 'normal'], seed: null, resources: 'standard', army: 'workers', speed: 1, fog: 'reveal', weather: 'storms', daynight: 'cycle', map: 'random', terrain: 'grass' };
 export const SPEEDS = [0.5, 1, 2];
 
 /**

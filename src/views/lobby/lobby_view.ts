@@ -2,7 +2,7 @@
 // or challenge a specific player.
 import { net } from '../../net/client.ts';
 import { MAX_NAME, cleanName, type LiveGame, type LobbyMsg, type OnlinePlayer, type RoomView, type ServerMsg } from '../../net/protocol.ts';
-import { FOG_MODES, MODES, WEATHER_MODES, isFogMode, isMode, isWeatherMode } from '../../data/setup.ts';
+import { FOG_MODES, MAPS, MODES, TERRAINS, WEATHER_MODES, isFogMode, isMapPick, isMode, isTerrainMode, isWeatherMode } from '../../data/setup.ts';
 import { seatRows } from '../../components/seats/seats.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { copyButton } from '../../components/copy_button/copy_button.ts';
@@ -56,6 +56,19 @@ const MARKUP = `
       <span class="lobby-room-fog-label">Weather</span>
       <div class="ui-segmented" role="radiogroup" aria-label="Weather">
         ${Object.entries(WEATHER_MODES).map(([value, w]) => `<label class="ui-segmented-option" title="${w.desc}"><input type="radio" autocomplete="off" name="lobby-weather" value="${value}"><span>${w.name}</span></label>`).join('')}
+      </div>
+    </div>
+    <div class="lobby-room-fog lobby-room-map">
+      <span class="lobby-room-fog-label">Map</span>
+      <select class="lobby-room-map-select" aria-label="Map">
+        <option value="random" title="A different map each game">Random</option>
+        ${Object.entries(MAPS).map(([value, m]) => `<option value="${value}" title="${m.desc}">${m.name}</option>`).join('')}
+      </select>
+    </div>
+    <div class="lobby-room-fog lobby-room-terrain">
+      <span class="lobby-room-fog-label">Terrain</span>
+      <div class="ui-segmented" role="radiogroup" aria-label="Terrain">
+        ${Object.entries(TERRAINS).map(([value, t]) => `<label class="ui-segmented-option" title="${t.desc}"><input type="radio" autocomplete="off" name="lobby-terrain" value="${value}"><span>${t.name}</span></label>`).join('')}
       </div>
     </div>
   </div>
@@ -157,7 +170,7 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   const quick = $<HTMLButtonElement>('.lobby-quick'), create = $<HTMLButtonElement>('.lobby-create'), cancel = $<HTMLButtonElement>('.lobby-cancel');
   let waiting: 'quick' | 'host' | 'room' | 'invite' | null = null, connectedAs = '';
   const roomBox = $('.lobby-room'), roomTitle = $('.lobby-room-title'), roomSeats = $('.lobby-seats'), begin = $<HTMLButtonElement>('.lobby-begin');
-  const roomMode = $('.lobby-room-mode'), roomFog = $('.lobby-room-fog'), roomWeather = $('.lobby-room-weather');
+  const roomMode = $('.lobby-room-mode'), roomFog = $('.lobby-room-fog'), roomWeather = $('.lobby-room-weather'), roomTerrain = $('.lobby-room-terrain'), roomMap = $<HTMLSelectElement>('.lobby-room-map-select');
   let last: LobbyMsg | null = null, lastAt = 0;
   const link = $('.lobby-invite-box'), linkUrl = $<HTMLInputElement>('.lobby-link-url'), copy = $<HTMLButtonElement>('.lobby-copy');
   const share = $<HTMLButtonElement>('.lobby-share');
@@ -206,6 +219,9 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
     // everyone sees the fog the host picked; only the host can change it
     roomFog.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === (r.fog ?? 'reveal'); i.disabled = !r.host; });
     roomWeather.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === (r.weather ?? 'storms'); i.disabled = !r.host; });
+    roomTerrain.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === (r.terrain ?? 'grass'); i.disabled = !r.host; });
+    roomMap.value = r.map ?? 'random';
+    roomMap.disabled = !r.host;
     roomSeats.innerHTML = seatRows(r.mode, r.seats.map((s) => ({ ...s, editable: r.host && s.kind !== 'person', openable: true })), me);
     roomSeats.querySelectorAll<HTMLSelectElement>('.seat-select').forEach((sel) => {
       if (r.mode === '1v1') sel.querySelector('option[value="closed"]')?.remove();
@@ -375,6 +391,8 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   roomMode.addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value; if (isMode(v)) net.send({ k: 'room', mode: v }); });
   roomFog.addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value; if (isFogMode(v)) net.send({ k: 'room', fog: v }); });
   roomWeather.addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value; if (isWeatherMode(v)) net.send({ k: 'room', weather: v }); });
+  roomTerrain.addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value; if (isTerrainMode(v)) net.send({ k: 'room', terrain: v }); });
+  roomMap.addEventListener('change', () => { const v = roomMap.value; if (isMapPick(v)) net.send({ k: 'room', map: v }); });
   begin.addEventListener('click', () => { begin.disabled = true; net.send({ k: 'begin' }); });
   quick.addEventListener('click', () => ensure(() => net.send({ k: 'quick' })));
   create.addEventListener('click', () => ensure(() => net.send({ k: 'create' })));

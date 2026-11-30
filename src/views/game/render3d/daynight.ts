@@ -5,7 +5,7 @@
 // same hour because it follows the game clock (G.gameT), and nothing in the game rules changes.
 import * as THREE from 'three';
 import { lerp } from '../../../util/math.ts';
-import { MOODS, WINTER, type Mood } from './mood.ts';
+import { DESERT, MOODS, WINTER, type Climate, type Mood } from './mood.ts';
 
 /** Length of one whole day and night, in game seconds. */
 export const DAY_LENGTH = 20 * 60;
@@ -38,8 +38,9 @@ const TWILIGHT: Mood = { ...NIGHT, name: 'twilight', sun: '#8a90c8', sunI: 0.25,
 const [MORNING, MIDDAY, AFTERNOON, EVENING] = MOODS;
 
 /** The light at points through the day (0 = first light). */
-function keys(snow: boolean): [number, Mood][] {
-  const day = (m: Mood) => (snow ? { ...WINTER, name: m.name } : m);
+function keys(climate: Climate): [number, Mood][] {
+  // a desert keeps its own hot light through the day, warming toward evening
+  const day = (m: Mood) => (climate === 'snow' ? { ...WINTER, name: m.name } : climate === 'desert' ? (m === EVENING ? { ...DESERT, name: m.name, sun: '#ffc888', bearing: m.bearing, height: m.height, horizon: '#f4c890', haze: '#d0a070', exposure: 1.02 } : { ...DESERT, name: m.name }) : m);
   return [
     [0, DAWN],
     [0.08, day(MORNING)],
@@ -76,8 +77,8 @@ export function phaseOf(h: number): Phase {
  * The light at an hour: colours and strengths blended between the nearest keys, the sun (or moon)
  * placed along its arc. Returns one shared object, rewritten on every call.
  */
-export function lightAt(h: number, snow: boolean): Mood {
-  const ks = keys(snow);
+export function lightAt(h: number, climate: Climate): Mood {
+  const ks = keys(climate);
   let i = 0;
   while (i < ks.length - 2 && h >= ks[i + 1][0]) i++;
   const [ta, a] = ks[i], [tb, b] = ks[i + 1], lin = tb > ta ? (h - ta) / (tb - ta) : 0;
