@@ -5,9 +5,9 @@ import { ais, aiThink } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addBuilding, power } from './entity.ts';
 import { applyCommand, parseCommand } from './command.ts';
-import { behind, bldHp, canRefit, refitBonus, refitPrice, refitTime } from './refit.ts';
+import { behind, bldHp, canRefit, refitBonus, refitPrice, refitTime, toggleRefit, updRefit } from './refit.ts';
 import { encodeEnt } from '../net/snapshot.ts';
-import { BUILDING, UPGRADE_BONUS, UPGRADE_HP } from '../data/building.ts';
+import { BUILDING, NO_UPGRADE, UPGRADE_BONUS, UPGRADE_HP } from '../data/building.ts';
 import { mulberry32 } from '../util/math.ts';
 
 function run(seconds: number): void {
@@ -36,6 +36,26 @@ afterEach(() => {
 });
 
 describe('building upgrades', () => {
+  it('offers no upgrade on structures it would do nothing for, and refunds one started in an old save', () => {
+    const yard = yardOf(0);
+    G.era[0] = 1;
+    G.credits[0] = 5000; G.wood[0] = 1000;
+    const mill = addBuilding('mill', 0, yard.tx + 5, yard.ty, false);
+    mill.lvl = 0;
+    expect(NO_UPGRADE).toContain('mill');
+    expect(behind(mill)).toBe(false);
+    expect(toggleRefit(mill)).toBe(false);
+    expect(G.credits[0]).toBe(5000);
+    // an old save with an upgrade under way: the price comes back and it stays as it was
+    const p = refitPrice(mill);
+    G.credits[0] -= p.ore; G.wood[0] -= p.wood; mill.upT = 0.5;
+    updRefit(mill, 1, false);
+    expect(mill.upT).toBeUndefined();
+    expect(mill.lvl).toBe(0);
+    expect(G.credits[0]).toBe(5000);
+    expect(G.wood[0]).toBe(1000);
+  });
+
   it('keeps the look of the age a building was built in', () => {
     const yard = yardOf(0);
     expect(yard.lvl).toBe(0);
