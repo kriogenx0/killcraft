@@ -1,6 +1,7 @@
-// When attacked: units evade, pursue or follow orders as they're set to.
+// When attacked: the attack mode decides it. Move & attack follows orders, Attack & Pursue pursues, Don't attack evades.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { G, reactOf, type Ent, type React } from './state.ts';
+import { G, reactOf, type Ent, type Stance } from './state.ts';
+import { captureWorld, restoreWorld } from './save.ts';
 import { GRASS, STEP, TS } from './const.ts';
 import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
@@ -32,15 +33,26 @@ function openField(): void {
   rebuildBlk();
 }
 
-/** A swordsman set to `react`, shot at from 3 tiles by a rifleman that holds its ground; returns how far it ends up from the rifleman, in tiles. */
-function shotAt(react: React | null, seconds = 3): { gap: number; moved: number; s: Ent } {
+/** A swordsman on `stance`, shot at from 3 tiles by a rifleman that holds its ground; returns how far it ends up from the rifleman, in tiles. */
+function shotAt(stance: Stance, seconds = 3): { gap: number; moved: number; s: Ent } {
   openField();
   const s = addUnit('swordsman', 0, 30.5 * TS, 30.5 * TS), r = addUnit('rifleman', 1, 33.5 * TS, 30.5 * TS);
-  s.stance = 'engage';
+  applyCommand(0, { c: 'stance', ids: [s.id], stance });
   r.react = 'hold';
-  if (react) applyCommand(0, { c: 'react', ids: [s.id], react });
   run(seconds);
   return { gap: Math.hypot(s.x - r.x, s.y - r.y) / TS, moved: Math.hypot(s.x - 30.5 * TS, s.y - 30.5 * TS) / TS, s };
+}
+
+/** Send `u` from where it is to tile (40, 30); returns how far it ever strayed from row 30, and whether it stopped to fight. */
+function sendPast(u: Ent, steps = 80): { off: number; fought: boolean } {
+  applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
+  let off = 0, fought = false;
+  for (let k = 0; k < steps && u.order && !u.dead; k++) {
+    run(0.25);
+    off = Math.max(off, Math.abs(u.y - 30.5 * TS) / TS);
+    if (u.order && (u.order.t !== 'move' || u.order.sub != null)) fought = true;
+  }
+  return { off, fought };
 }
 
 describe('when attacked', () => {
@@ -56,42 +68,54 @@ describe('when attacked', () => {
     ais[1].on = true;
   });
 
-  it('is a command with three choices', () => {
-    expect(parseCommand({ c: 'react', ids: [1], react: 'evade' })).toEqual({ c: 'react', ids: [1], react: 'evade' });
-    expect(parseCommand({ c: 'react', ids: [1], react: 'flee' })).toBeNull();
+  it('has no separate command: the attack mode decides it', () => {
+    expect(parseCommand({ c: 'react', ids: [1], react: 'evade' })).toBeNull();
   });
 
-  it('defaults: fighters pursue, Workers and Harvesters evade, Medics carry on, units on Don\'t attack evade', () => {
+  it('from the attack mode: Move & attack follows orders, Attack & Pursue pursues, Don\'t attack evades; Workers and Harvesters evade, Medics carry on', () => {
     openField();
-    expect(reactOf(addUnit('rifleman', 0, 20 * TS, 20 * TS))).toBe('pursue');
-    expect(reactOf(addUnit('rifleman', 1, 20 * TS, 22 * TS))).toBe('pursue');
+    const unitOn = (type: Parameters<typeof addUnit>[0], stance: Stance) => { const u = addUnit(type, 0, 20 * TS, 20 * TS); applyCommand(0, { c: 'stance', ids: [u.id], stance }); return u; };
+    expect(reactOf(addUnit('rifleman', 0, 20 * TS, 20 * TS))).toBe('hold'); // a person's troops start on Move & attack
+    expect(reactOf(addUnit('rifleman', 1, 20 * TS, 22 * TS))).toBe('pursue'); // the computer's on Attack & Pursue
+    expect(reactOf(unitOn('rifleman', 'skirmish'))).toBe('hold');
+    expect(reactOf(unitOn('rifleman', 'engage'))).toBe('pursue');
+    expect(reactOf(unitOn('rifleman', 'passive'))).toBe('evade');
     expect(reactOf(addUnit('worker', 0, 22 * TS, 20 * TS))).toBe('evade');
     expect(reactOf(addUnit('harvester', 1, 24 * TS, 20 * TS))).toBe('evade');
     expect(reactOf(addUnit('medic', 0, 26 * TS, 20 * TS))).toBe('hold');
-    const p = addUnit('swordsman', 0, 28 * TS, 20 * TS);
-    p.stance = 'passive';
-    expect(reactOf(p)).toBe('evade');
   });
 
-  it('Pursue: goes after the attacker', () => {
-    const { gap } = shotAt('pursue');
+  it('an old When attacked pick goes: changing the attack mode clears it, and so does loading a save', () => {
+    openField();
+    const u = addUnit('rifleman', 0, 20 * TS, 20 * TS), v = addUnit('rifleman', 0, 22 * TS, 20 * TS);
+    u.react = 'evade'; v.react = 'evade';
+    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
+    expect(reactOf(u)).toBe('pursue');
+    expect(restoreWorld(structuredClone(captureWorld()))).toBe(true);
+    const w = G.byId.get(v.id)!;
+    expect(w.react).toBeUndefined();
+    expect(reactOf(w)).toBe('hold');
+  });
+
+  it('Attack & Pursue: goes after the attacker', () => {
+    const { gap } = shotAt('engage');
     expect(gap).toBeLessThan(1.5);
   });
 
-  it('Follow Orders: stands where it is', () => {
-    const { moved } = shotAt('hold');
+  it('Move & attack: stands where it is', () => {
+    const { moved } = shotAt('skirmish');
     expect(moved).toBeLessThan(0.3);
   });
 
-  it('Evade: runs away from the attacker', () => {
-    const { gap } = shotAt('evade');
+  it('Don\'t attack: runs away from the attacker', () => {
+    const { gap } = shotAt('passive');
     expect(gap).toBeGreaterThan(5);
   });
 
-  it('Follow Orders: a shooter fires back at what is in range without moving', () => {
+  it('Move & attack: a shooter fires back at what is in range without moving', () => {
     openField();
     const a = addUnit('rifleman', 0, 30.5 * TS, 30.5 * TS), b = addUnit('rifleman', 1, 33.5 * TS, 30.5 * TS);
-    a.react = 'hold'; b.react = 'hold';
+    b.react = 'hold';
     run(4);
     expect(Math.hypot(a.x - 30.5 * TS, a.y - 30.5 * TS)).toBeLessThan(0.3 * TS);
     expect(b.hp).toBeLessThan(b.maxhp);
@@ -110,76 +134,50 @@ describe('when attacked', () => {
     for (const u of us) expect(Math.hypot(u.x - foe.x, u.y - foe.y)).toBeLessThan(3 * TS);
   });
 
-  it('Follow Orders: on its way somewhere, it never turns aside to chase an enemy it sees', () => {
-    for (const stance of ['engage', 'skirmish'] as const) {
-      openField();
-      const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 30.5 * TS, 35.5 * TS);
-      foe.react = 'hold';
-      applyCommand(0, { c: 'stance', ids: [u.id], stance });
-      applyCommand(0, { c: 'react', ids: [u.id], react: 'hold' });
-      applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
-      let off = 0;
-      for (let k = 0; k < 60 && u.order; k++) { run(0.25); off = Math.max(off, Math.abs(u.y - 30.5 * TS) / TS); }
-      expect(off).toBeLessThan(1);
-      expect(u.x).toBeGreaterThan(39 * TS);
-    }
+  it('Move & attack: on its way somewhere, it never turns aside to chase an enemy it sees', () => {
+    openField();
+    const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 30.5 * TS, 35.5 * TS);
+    foe.react = 'hold';
+    const { off } = sendPast(u, 60);
+    expect(off).toBeLessThan(1);
+    expect(u.x).toBeGreaterThan(39 * TS);
   });
 
-  it('Follow Orders: sent somewhere on Stop & attack, it keeps going while shot at and fires on the way', () => {
+  it('Move & attack: sent somewhere, it keeps going while shot at and fires on the way', () => {
     openField();
     const u = addUnit('rifleman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 26.5 * TS, 32.5 * TS);
     foe.react = 'hold';
-    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
-    applyCommand(0, { c: 'react', ids: [u.id], react: 'hold' });
-    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
-    let x = u.x, stalled = 0;
-    for (let k = 0; k < 60 && u.order; k++) {
-      run(0.25);
-      if (!u.dead && u.x - x < 0.05 * TS) stalled++;
-      x = u.x;
-    }
+    const { fought } = sendPast(u, 60);
     expect(u.dead).toBe(false);
-    expect(stalled).toBeLessThan(3); // never stood and fought
+    expect(fought).toBe(false);
     expect(u.x).toBeGreaterThan(39 * TS);
     expect(foe.hp).toBeLessThan(foe.maxhp); // shot back on the way
   });
 
-  it('Follow Orders: a melee unit sent somewhere and hit on the way never stops to fight its attacker', () => {
+  it('Move & attack: a melee unit sent somewhere and hit on the way never stops to fight its attacker', () => {
     openField();
     const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('swordsman', 1, 22.5 * TS, 30.5 * TS);
     foe.react = 'hold';
-    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
-    applyCommand(0, { c: 'react', ids: [u.id], react: 'hold' });
-    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
-    let fought = false;
-    for (let k = 0; k < 80 && u.order && !u.dead; k++) {
-      run(0.25);
-      if (u.order?.t === 'move' && u.order.sub != null) fought = true;
-      if (u.order && u.order.t !== 'move') fought = true;
-    }
+    const { fought } = sendPast(u);
     expect(fought).toBe(false);
     expect(u.x).toBeGreaterThan(39 * TS);
   });
 
-  it('Pursue on Stop & attack: the same move stops to fight the enemy on the way', () => {
+  it('Attack & Pursue: the same move stops to fight the enemy on the way', () => {
     openField();
     const u = addUnit('rifleman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 26.5 * TS, 32.5 * TS);
     foe.react = 'hold';
     applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
-    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
-    let stopped = false;
-    for (let k = 0; k < 40 && u.order; k++) { run(0.25); if (u.order?.t === 'move' && u.order.sub === foe.id) stopped = true; }
-    expect(stopped).toBe(true);
+    const { fought } = sendPast(u, 40);
+    expect(fought).toBe(true);
   });
 
-  it('Pursue: on its way on Stop & attack, it does go after an enemy it sees', () => {
+  it('Attack & Pursue: on its way, it does go after an enemy it sees', () => {
     openField();
     const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 30.5 * TS, 35.5 * TS);
     foe.react = 'hold';
     applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
-    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
-    let off = 0;
-    for (let k = 0; k < 40; k++) { run(0.25); off = Math.max(off, Math.abs(u.y - 30.5 * TS) / TS); }
+    const { off } = sendPast(u, 40);
     expect(off).toBeGreaterThan(3);
   });
 

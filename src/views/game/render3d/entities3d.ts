@@ -3,7 +3,7 @@
 import { inHail } from '../../../game/weather.ts';
 import { updateBuildZone } from './build_zone3d.ts';
 import * as THREE from 'three';
-import { G, allied, loadOf, valid, type Cargo, type Ent } from '../../../game/state.ts';
+import { G, allied, loadOf, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
 import { WOOD_LOAD } from '../../../data/economy.ts';
 import { MH, MW, TS } from '../../../game/const.ts';
 import { BUILDING, isWall, type BldType } from '../../../data/building.ts';
@@ -605,16 +605,16 @@ export function syncEntities(dt: number): void {
       if (e.type === 'aether') r.scale.setScalar(0.35 + 0.65 * Math.min(1, e.hp / (e.maxhp || 1)));
     }
   }
-  let killed: Map<number, string> | null = null;
+  let killed: Map<number, Decal> | null = null;
   for (const [id, o] of objs) {
     if (seen.has(id)) continue;
     objs.delete(id);
     const ice = o.model.root.userData.ice as THREE.Object3D | undefined;
     if (ice) { o.model.root.remove(ice); o.model.root.userData.ice = undefined; }
     // a unit that just died leaves its body (or wreck) behind; anything else simply goes
-    killed ??= new Map(G.decals.filter((d) => d.kind === 'corpse' || d.kind === 'wreck').map((d) => [d.seed, d.kind]));
-    const kind = killed.get(id);
-    if (kind && o.model.root.visible) fall(o.model, kind === 'wreck');
+    killed ??= new Map(G.decals.filter((d) => d.kind === 'corpse' || d.kind === 'wreck').map((d) => [d.seed, d]));
+    const dead = killed.get(id);
+    if (dead && o.model.root.visible) fall(o.model, dead.kind === 'wreck' ? dead.tiles ?? [] : null);
     else { holder.remove(o.model.root); dropHit(o.model); }
   }
   updateFallen();
@@ -727,10 +727,12 @@ function dropHit(m: Model): void {
 const LIE = 3, SINK = 5, TOPPLE = 0.35;
 /** Dead units turn grey: black and white, and darker (their shading still shows the detail). */
 const DEAD_DARK = 0.45;
-interface Fallen { model: Model; t0: number; wreck: boolean; sinkT: number; y0: number; fly: number; tip: number; mats: THREE.Material[] }
+interface Fallen { model: Model; t0: number; wreck: boolean; /** a wreck's salvage tiles */ tiles: number[]; sinkT: number; y0: number; fly: number; tip: number; mats: THREE.Material[] }
 const fallen: Fallen[] = [];
 
-function fall(m: Model, wreck: boolean): void {
+/** A unit's model falls: a body (`tiles` null) or a wreck that stays until the salvage on `tiles` is dug. */
+function fall(m: Model, tiles: number[] | null): void {
+  const wreck = !!tiles;
   const r = m.root, mats: THREE.Material[] = [];
   dropHit(m);
   // grey, on its own copies of the materials (the originals are shared by every model of its kind)
@@ -746,24 +748,23 @@ function fall(m: Model, wreck: boolean): void {
     o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
   });
   const x = r.position.x, z = r.position.z;
-  fallen.push({ model: m, t0: G.gameT, wreck, sinkT: wreck ? Infinity : G.gameT + LIE, y0: heightAt(x, z), fly: r.position.y - heightAt(x, z), tip: wreck ? 0 : (r.rotation.z || 0), mats });
+  fallen.push({ model: m, t0: G.gameT, wreck, tiles: tiles ?? [], sinkT: wreck ? Infinity : G.gameT + LIE, y0: heightAt(x, z), fly: r.position.y - heightAt(x, z), tip: wreck ? 0 : (r.rotation.z || 0), mats });
 }
 
-/** Scrap (ore) still lying where a wreck stands: the wreck stays until it has been carried off. */
-function scrapLeft(x: number, z: number): boolean {
-  const cx = Math.floor(x), cz = Math.floor(z);
-  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    const tx = cx + dx, tz = cz + dz;
-    if (tx >= 0 && tz >= 0 && tx < MW && tz < MH && G.ore[tz * MW + tx] > 0) return true;
-  }
-  return false;
+/**
+ * Salvage still lying round a wreck: the wreck stays until it has all been carried off. Online the
+ * server drops the salvage and only the ore map comes over, so a client goes by the ore on the tiles
+ * it would have been spread over.
+ */
+function scrapLeft(tiles: number[]): boolean {
+  return tiles.some((i) => G.ore[i] > 0 && (G.visualOnly || G.scrap[i] === 1));
 }
 
 function updateFallen(): void {
   const now = G.gameT;
   for (let i = fallen.length - 1; i >= 0; i--) {
     const f = fallen[i], r = f.model.root, x = r.position.x, z = r.position.z, age = now - f.t0;
-    if (f.wreck && f.sinkT === Infinity && age > LIE && !scrapLeft(x, z)) f.sinkT = now;
+    if (f.wreck && f.sinkT === Infinity && age > LIE && !scrapLeft(f.tiles)) f.sinkT = now;
     const sink = Math.max(0, (now - f.sinkT) / SINK);
     if (sink >= 1 || now < f.t0) {
       holder.remove(r);

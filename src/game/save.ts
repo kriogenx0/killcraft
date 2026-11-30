@@ -36,6 +36,8 @@ export function restoreWorld(s: SavedWorld): boolean {
     if (isTyped(cur) && isTyped(v) && cur.length === v.length) cur.set(v as never);
     else live[k] = v;
   }
+  // the When attacked setting is gone (2026-11-30): the attack mode decides it, so drop old picks
+  for (const e of G.ents) delete e.react;
   G.fx = [];
   G.vis = G.sight[G.viewer] ?? G.sight[0];
   ais.length = 0;

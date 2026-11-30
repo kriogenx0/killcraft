@@ -131,8 +131,8 @@ function gather(u: Ent, r: Res): void {
   } else setOrder(u, { t: 'harvest', st: 'go', tx: x, ty: y, wait: 0, res: r === 'wood' ? 'wood' : undefined, auto: true });
 }
 
-/** How many of a side's Auto Workers leave their wood at once to dig salvage. */
-const SALVAGE_CREW = 2;
+/** How many of a side's Auto Workers leave their wood at once to dig salvage: at least 2, or a third of them. */
+const SALVAGE_CREW = 2, SALVAGE_SHARE_OF_CREW = 1 / 3;
 
 /**
  * Send an Auto Worker to dig the salvage nearest base, as an errand: once it's all carried home the
@@ -141,7 +141,8 @@ const SALVAGE_CREW = 2;
 function salvageErrand(u: Ent, back: Res): boolean {
   let on = 0;
   for (const e of G.ents) if (e !== u && !e.dead && e.team === u.team && e.type === 'worker' && errandFrom.get(e) === back && jobOf(e) === 'ore') on++;
-  if (on >= SALVAGE_CREW) return false;
+  const crew = G.ents.filter((e) => !e.dead && e.team === u.team && e.type === 'worker').length;
+  if (on >= Math.max(SALVAGE_CREW, Math.ceil(crew * SALVAGE_SHARE_OF_CREW))) return false;
   const t = salvageFor(u);
   if (!t) return false;
   errandFrom.set(u, back);
