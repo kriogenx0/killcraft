@@ -4,7 +4,7 @@ import { G, LAND_BLK, SEA_BLK, type Tile } from './state.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
 import { BASE_W, MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable, floatable } from './const.ts';
 import { hash, mulberry32 } from '../util/math.ts';
-import type { MapKind } from '../data/setup.ts';
+import { SEA_SHAPES, type MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
   layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, ISLET_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
@@ -113,6 +113,9 @@ function mapParams(kind: MapKind, desert: boolean, forest = false): MapParams {
   else if (kind === 'plains') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.66, treeOdds: 0.6, hills: HILL_HEIGHT * 0.45 });
   else if (kind === 'coast') Object.assign(p, { lake: 0.72, river: 0, coast: 0, plateau: 0.68 });
   else if (kind === 'islands') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.7, trees: 0.58, treeOdds: 0.85 });
+  else if (kind === 'strait') Object.assign(p, { lake: 0.76, river: 0, coast: 0, plateau: 0.7 });
+  else if (kind === 'inland') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.7 });
+  else if (kind === 'swamp') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.5, treeOdds: 0.85, hills: HILL_HEIGHT * 0.22 });
   // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
   if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
   // a forest: woods nearly everywhere, but thinner trees so armies still wind through
@@ -174,6 +177,35 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     };
     return { wet: Math.max(river(ax, ay), river(ay, ax)), wall: false };
   }
+  if (kind === 'strait' || kind === 'inland' || kind === 'swamp') {
+    const f = BASE_W / MW, bx = x * f, by = y * f, bc = (BASE_W - 1) / 2;
+    const sea = (d: number) => (d > 1.4 ? 1.2 : d > 0 ? 0.7 : 0);
+    if (kind === 'strait') {
+      // a sea channel between the sides, with one neck of land across its middle
+      // (two bases lie bottom left and top right, so the strait runs from the top-left corner to the bottom right)
+      const wob = (n - 0.5) * 4 + Math.sin((four ? bx + by : bx + by) * 0.09 + ph) * 2.5;
+      const neck = four ? Math.hypot(bx - bc, by - bc) < 15 : Math.abs(bx + by - 2 * bc) < 5 + (n - 0.5) * 2;
+      if (neck) return { wet: 0, wall: false };
+      const width = 8;
+      const d = four ? Math.max(width - Math.abs(bx - bc - wob * 0.5), width - Math.abs(by - bc - wob * 0.5)) : width - Math.abs(bx - by - wob);
+      return { wet: sea(d), wall: false };
+    }
+    if (kind === 'inland') {
+      // a wide sea in the middle, its shore bays and headlands; ore fields out in it stand on islands
+      const r = 30 + (n - 0.5) * 8 + Math.sin(Math.atan2(by - bc, bx - bc) * (four ? 4 : 3) + ph) * 4;
+      return { wet: sea(r - Math.hypot(bx - bc, by - bc)), wall: false };
+    }
+    // swamp: wide shallows among hummocks, a few deep winding channels, and open sea on the coasts
+    const marsh = n * 0.75 + 0.25 * (0.5 + 0.5 * Math.sin(bx * 0.23 + ph) * Math.sin(by * 0.19 - ph));
+    // each base stands on firm ground, with its woods round it
+    const dHome = Math.min(...mapLayout().yards.map(([yx, yy]) => Math.hypot(bx - (yx + 1.5) * f, by - (yy + 1.5) * f)));
+    let wet = marsh > 0.47 + Math.max(0, 1 - dHome / 18) ? 0.7 : 0;
+    const chan = Math.abs(Math.sin((bx - by) * 0.06 + n * 2.5 + ph)) < 0.07 || Math.abs(Math.sin((bx + by) * 0.05 + n * 2 - ph)) < 0.05;
+    if (chan && marsh > 0.35) wet = 1.2;
+    const coast = four ? Math.max(SEA_BAY - 6 - Math.hypot(Math.abs(bx - bc) * 0.8, bc + 6 - Math.abs(by - bc)), SEA_BAY - 6 - Math.hypot(Math.abs(by - bc) * 0.8, bc + 6 - Math.abs(bx - bc)))
+      : Math.max(SEA_COAST - 8 - (bx + by) - (n - 0.5) * 7, SEA_COAST - 8 - (2 * (BASE_W - 1) - bx - by) - (n - 0.5) * 7);
+    return { wet: Math.max(wet, sea(coast)), wall: false };
+  }
   if (kind === 'coast' || kind === 'islands') {
     // drawn in layout tiles (data/map.ts), so the shapes spread out with the bigger map
     const f = BASE_W / MW, bx = x * f, by = y * f, bc = (BASE_W - 1) / 2;
@@ -207,7 +239,7 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
 }
 
 /** Kinds of map whose water is a sea: oil wells that fall out in it stay out there, for Work Boats. */
-const SEA_KINDS: readonly MapKind[] = ['coast', 'islands'];
+const SEA_KINDS: readonly MapKind[] = SEA_SHAPES;
 
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
 function genMap(seed: number): boolean {
@@ -361,7 +393,8 @@ function genMap(seed: number): boolean {
   if (kind === 'islands') return true;
   const home = reachable(yardTile(yards[0]));
   if (!yards.every(([x, y]) => home[(y + 1) * MW + x + 1] === 1)) return false;
-  if (kind === 'classic') return true;
+  // the sea maps' middles and some ore stand out in the water, for boats
+  if (kind === 'classic' || SEA_SHAPES.includes(kind)) return true;
   // walls and rings can shut a field in: every ore field must be reachable too
   return home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1] === 1 && sources.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx] === 1));
 }

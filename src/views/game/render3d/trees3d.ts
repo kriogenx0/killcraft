@@ -144,6 +144,8 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quate
 function kindAt(x: number, y: number): Kind {
   if (G.desert) return desertKind(x, y);
   const h = hash(x, y), e = G.elev[y * MW + x];
+  // a swamp: palms, with broadleaves among them (and the odd cypress-like fir)
+  if (G.map === 'swamp' && !G.snow) return h < 0.55 ? 'palm' : h < 0.85 ? 'oak' : 'fir';
   if (h < 0.12) return 'birch';
   const conifer = 0.42 + e * 0.18;
   return h < conifer ? (hash(y * 1.7, x * 0.3) < 0.4 ? 'fir' : 'pine') : 'oak';

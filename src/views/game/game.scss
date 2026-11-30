@@ -504,6 +504,11 @@ $sidebar-width: 248px;
     transform: scale(1.35) translateY(4%);
   }
 
+  // creatures' pictures are framed wider, so they're zoomed more here
+  .attack-alert-img--beast {
+    transform: scale(1.7) translateY(6%);
+  }
+
   // a storm on its way, or something with no picture: a warning mark instead
   .attack-alert-pic--mark {
     display: grid;

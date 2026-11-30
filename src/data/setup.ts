@@ -152,7 +152,7 @@ export const isDayNightMode = (v: unknown): v is DayNightMode => typeof v === 's
  * ore, oil and woods (data/map.ts), and its ground is drawn from the map number in its own shape
  * (game/map.ts). Players pick a named map (MAPS below), which is one shape in one land.
  */
-export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains' | 'coast' | 'islands';
+export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains' | 'coast' | 'islands' | 'strait' | 'inland' | 'swamp';
 export const SHAPES: Record<MapKind, { name: string; desc: string }> = {
   classic: { name: 'Classic', desc: 'Rolling hills with lakes, a river or a sea now and then, and cliffs to climb.' },
   canyons: { name: 'Canyons', desc: 'Long walls of rock across the middle, crossed only by a few narrow passes.' },
@@ -162,8 +162,13 @@ export const SHAPES: Record<MapKind, { name: string; desc: string }> = {
   plains: { name: 'Open Plains', desc: 'Flat and open with few trees and no water in the way: armies meet fast.' },
   coast: { name: 'Coastline', desc: 'A big map: one broad land between the bases with open ocean beyond its coasts, oil offshore for a Shipyard\'s Work Boats, and room for warships.' },
   islands: { name: 'Islands', desc: 'A big map: every base on its own island, a rich island in the middle and ore on islets between: troops cross by transport, or fly. No Gate of Hell.' },
+  strait: { name: 'Strait', desc: 'A big map: a sea strait splits the sides, crossed on foot only at one narrow neck of land in the middle. Ships rule the water.' },
+  inland: { name: 'Inland Sea', desc: 'A big map: a wide sea fills the middle, ringed by land, with rich islands out in it. No Gate of Hell.' },
+  swamp: { name: 'Swamp', desc: 'A big, flat, watery map: wide shallows to wade, deep channels for boats, palm hummocks, and the sea beyond.' },
 };
 export const MAP_KINDS = Object.keys(SHAPES) as MapKind[];
+/** The shapes with a sea for ships (bigger maps, with Shipyards). */
+export const SEA_SHAPES: readonly MapKind[] = ['coast', 'islands', 'strait', 'inland', 'swamp'];
 export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && v in SHAPES;
 /**
  * Terrain (Alex, 2026-11-30: "Add desert terrain option"): Grassland is the green land; Snow is the
@@ -222,6 +227,12 @@ export const MAPS = {
   deepwood: { name: 'Deepwood', kind: 'classic', terrain: 'forest', seed: 6174, desc: 'Rolling hills under thick forest. Wood for everyone, and few open fields to fight in.' },
   wildfords: { name: 'Wildwood Fords', kind: 'rivers', terrain: 'forest', seed: 2357, desc: 'Two rivers through deep woods, crossed at a handful of fords.' },
   harbor: { name: 'Harbor Coast', kind: 'coast', terrain: 'grass', seed: 4242, desc: 'A big coastal map: one broad land between the bases, open ocean beyond, oil offshore for a Shipyard, and room for warships.' },
+  florida: { name: 'Florida', kind: 'swamp', terrain: 'grass', seed: 3050, desc: 'Swamp country: palms and hummocks among wide shallows that slow troops, deep channels for boats, and the open sea on the coasts. Lots of water.' },
+  narrows: { name: 'The Narrows', kind: 'strait', terrain: 'grass', seed: 1588, desc: 'A sea strait between the sides, crossed on foot only at one narrow neck of land. Hold the neck, or land troops by sea.' },
+  frozenstrait: { name: 'Frozen Strait', kind: 'strait', terrain: 'snow', seed: 7071, desc: 'A cold strait between snowy shores, crossed on foot at one neck of land.' },
+  inlandsea: { name: 'Inland Sea', kind: 'inland', terrain: 'grass', seed: 2925, desc: 'A wide sea in the middle with rich islands out in it, and the bases round its shores.' },
+  sunkensea: { name: 'Sunken Sea', kind: 'inland', terrain: 'desert', seed: 8086, desc: 'A sea in the desert: sandy shores round a wide blue middle with rich islands to take by boat.' },
+  pirateisles: { name: 'Pirate Isles', kind: 'islands', terrain: 'desert', seed: 6502, desc: 'Sandy islands with palms, every base on its own. Cross by transport, or fly.' },
   archipelago: { name: 'Archipelago', kind: 'islands', terrain: 'grass', seed: 1066, desc: 'A big map of islands: every base on its own, a rich one in the middle and ore on islets between. Cross by transport, or fly. No Gate of Hell.' },
 } satisfies Record<string, NamedMap>;
 export type MapId = keyof typeof MAPS;
@@ -240,7 +251,7 @@ export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapId
 /** The Map list's options: Random, then the named maps by land, the sea maps last. */
 export function mapOptions(): string {
   const opt = (v: string, m: { name: string; desc: string }) => `<option value="${v}" title="${m.desc}">${m.name}</option>`;
-  const sea = (id: MapId) => MAPS[id].kind === 'coast' || MAPS[id].kind === 'islands';
+  const sea = (id: MapId) => SEA_SHAPES.includes(MAPS[id].kind);
   const groups: [string, MapId[]][] = [
     ...(Object.keys(TERRAINS) as TerrainMode[]).map((t): [string, MapId[]] => [TERRAINS[t].name, MAP_IDS.filter((id) => MAPS[id].terrain === t && !sea(id))]),
     ['Sea', MAP_IDS.filter(sea)],

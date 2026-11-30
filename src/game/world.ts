@@ -128,7 +128,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   generateMap(seed);
   const locked = start.locked && applyGround(start.locked) ? start.locked : null;
   // no Gate of Hell on the Islands map: its demons could never reach anyone
-  const wild = start.wild ?? true, gate = start.gate ?? (wild && G.map !== 'islands');
+  const wild = start.wild ?? true, gate = start.gate ?? (wild && G.map !== 'islands' && G.map !== 'inland');
   if (gate) placeGate();
   else G.hell = { gate: false, spawnT: 0, raidT: Infinity, archT: Infinity, prey: -1, burst: 0, burstT: 0, stay: 0, stir: false };
   const { yards, ore } = mapLayout();

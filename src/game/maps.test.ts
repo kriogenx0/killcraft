@@ -43,10 +43,12 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
           continue;
         }
         for (const [x, y] of yards) expect(home[(y + 1) * MW + x + 4]).toBe(1);
-        // the middle, where the Gate of Hell and the middle ore field are
-        expect(home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1]).toBe(1);
-        // every ore field can be walked to (some tile beside its rock)
-        for (const [x, y] of ore) expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx])).toBe(true);
+        // the middle, where the Gate of Hell and the middle ore field are, and every ore field, can be
+        // walked to (some tile beside its rock); on the new sea maps some stand on islands, for boats
+        if (!['strait', 'inland', 'swamp'].includes(map)) {
+          expect(home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1]).toBe(1);
+          for (const [x, y] of ore) expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx])).toBe(true);
+        }
         // wood near every base, and plenty over the map
         let trees = 0;
         for (let i = 0; i < MW * MH; i++) if (G.terr[i] === TREE) trees++;
@@ -131,7 +133,7 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
   });
 
   it('the computer builds up and fights on the walled and watery maps', () => {
-    for (const map of ['canyons', 'lake', 'rivers', 'coast', 'islands'] as MapKind[]) {
+    for (const map of ['canyons', 'lake', 'rivers', 'coast', 'islands', 'strait', 'inland', 'swamp'] as MapKind[]) {
       const r = playMatch({ seed: 3, teams: 2, maxSeconds: 420, level: 'hard', map, desert: map === 'lake' });
       expect(r.errors).toBe(0);
       expect(r.firstBlood).not.toBeNull();
