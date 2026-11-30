@@ -65,3 +65,10 @@ if (!proto.__snow) {
 export function updateSnowCover(): void {
   cover.value = G.snow ? 0 : (G.weather?.snow ?? 0); // a winter map is painted white already
 }
+
+/** Draw something with no snow on it: the pictures of units and buildings (icon3d.ts) never show the weather. */
+export function withoutSnow(draw: () => void): void {
+  const was = cover.value;
+  cover.value = 0;
+  try { draw(); } finally { cover.value = was; }
+}
