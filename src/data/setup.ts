@@ -149,7 +149,7 @@ export const isDayNightMode = (v: unknown): v is DayNightMode => typeof v === 's
  * and woods (data/map.ts), and its terrain is drawn from the map number in its own shape (game/map.ts).
  * Classic is the mixed map there always was; Random picks one of the others at the start.
  */
-export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains' | 'coast';
+export type MapKind = 'classic' | 'canyons' | 'lake' | 'rivers' | 'highlands' | 'plains' | 'coast' | 'islands';
 export const MAPS: Record<MapKind, { name: string; desc: string }> = {
   classic: { name: 'Classic', desc: 'Rolling hills with lakes, a river or a sea now and then, and cliffs to climb.' },
   canyons: { name: 'Canyons', desc: 'Long walls of rock across the middle, crossed only by a few narrow passes.' },
@@ -158,6 +158,7 @@ export const MAPS: Record<MapKind, { name: string; desc: string }> = {
   highlands: { name: 'Highlands', desc: 'Broken high ground: many cliffs and plateaus, climbed by ramps.' },
   plains: { name: 'Open Plains', desc: 'Flat and open with few trees and no water in the way: armies meet fast.' },
   coast: { name: 'Coastline', desc: 'Open sea along the coast near every base, with ore shoals and oil out on the water for a Shipyard\'s Work Boats, and room for warships.' },
+  islands: { name: 'Islands', desc: 'Every base on its own island, with ore shoals and oil out at sea and a rich island in the middle: troops cross by transport, or fly. No Gate of Hell.' },
 };
 export const MAP_KINDS = Object.keys(MAPS) as MapKind[];
 export const isMapKind = (v: unknown): v is MapKind => typeof v === 'string' && v in MAPS;

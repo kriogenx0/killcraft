@@ -124,6 +124,9 @@ const LAKE_MOVE: Record<string, Tile> = { '24,42': [16, 40], '71,53': [79, 55], 
  * there move inland.
  */
 export const SEA_COAST = 62;
+/** Islands: each base's island reaches about this far from its Town Hall, and the middle island this far from the centre. */
+export const ISLAND_R = 31;
+export const ISLAND_MID = 11;
 export const SEA_BAY = 18;
 const COAST_MOVE: Record<string, Tile> = { '6,51': [10, 59], '89,44': [85, 36], '58,6': [64, 8], '37,89': [31, 87] };
 const BAY_MOVE: Record<string, Tile> = { '6,47': [22, 47], '89,48': [73, 48], '47,6': [47, 22], '48,89': [48, 73] };

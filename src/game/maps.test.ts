@@ -31,6 +31,16 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
         expect(G.desert).toBe(desert);
         const { yards, ore } = mapLayout();
         const home = reach(yards[0][0] + 4, yards[0][1] + 1);
+        // Islands (ships thread): every base on its own island, so nobody walks to anyone
+        if (map === 'islands') {
+          for (const [x, y] of yards.slice(1)) expect(home[(y + 1) * MW + x + 4]).toBe(0);
+          for (const [x, y] of yards) {
+            let near = 0;
+            for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) if (G.terr[(y + dy) * MW + x + dx] === TREE) near++;
+            expect(near).toBeGreaterThan(15);
+          }
+          continue;
+        }
         for (const [x, y] of yards) expect(home[(y + 1) * MW + x + 4]).toBe(1);
         // the middle, where the Gate of Hell and the middle ore field are
         expect(home[47 * MW + 48]).toBe(1);
@@ -75,10 +85,10 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
   });
 
   it('the computer builds up and fights on the walled and watery maps', () => {
-    for (const map of ['canyons', 'lake', 'rivers'] as MapKind[]) {
+    for (const map of ['canyons', 'lake', 'rivers', 'coast', 'islands'] as MapKind[]) {
       const r = playMatch({ seed: 3, teams: 2, maxSeconds: 420, level: 'hard', map, desert: map === 'lake' });
       expect(r.errors).toBe(0);
       expect(r.firstBlood).not.toBeNull();
     }
-  }, 120_000);
+  }, 240_000);
 });
