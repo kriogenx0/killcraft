@@ -1,4 +1,4 @@
-// When attacked: units evade, pursue or stay still as they're set to.
+// When attacked: units evade, pursue or follow orders as they're set to.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { G, reactOf, type Ent, type React } from './state.ts';
 import { GRASS, STEP, TS } from './const.ts';
@@ -78,7 +78,7 @@ describe('when attacked', () => {
     expect(gap).toBeLessThan(1.5);
   });
 
-  it('Stay still: stands where it is', () => {
+  it('Follow Orders: stands where it is', () => {
     const { moved } = shotAt('hold');
     expect(moved).toBeLessThan(0.3);
   });
@@ -88,7 +88,7 @@ describe('when attacked', () => {
     expect(gap).toBeGreaterThan(5);
   });
 
-  it('Stay still: a shooter fires back at what is in range without moving', () => {
+  it('Follow Orders: a shooter fires back at what is in range without moving', () => {
     openField();
     const a = addUnit('rifleman', 0, 30.5 * TS, 30.5 * TS), b = addUnit('rifleman', 1, 33.5 * TS, 30.5 * TS);
     a.react = 'hold'; b.react = 'hold';
@@ -110,7 +110,7 @@ describe('when attacked', () => {
     for (const u of us) expect(Math.hypot(u.x - foe.x, u.y - foe.y)).toBeLessThan(3 * TS);
   });
 
-  it('Stay still: on its way somewhere, it never turns aside to chase an enemy it sees', () => {
+  it('Follow Orders: on its way somewhere, it never turns aside to chase an enemy it sees', () => {
     for (const stance of ['engage', 'skirmish'] as const) {
       openField();
       const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 30.5 * TS, 35.5 * TS);
@@ -123,6 +123,53 @@ describe('when attacked', () => {
       expect(off).toBeLessThan(1);
       expect(u.x).toBeGreaterThan(39 * TS);
     }
+  });
+
+  it('Follow Orders: sent somewhere on Stop & attack, it keeps going while shot at and fires on the way', () => {
+    openField();
+    const u = addUnit('rifleman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 26.5 * TS, 32.5 * TS);
+    foe.react = 'hold';
+    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
+    applyCommand(0, { c: 'react', ids: [u.id], react: 'hold' });
+    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
+    let x = u.x, stalled = 0;
+    for (let k = 0; k < 60 && u.order; k++) {
+      run(0.25);
+      if (!u.dead && u.x - x < 0.05 * TS) stalled++;
+      x = u.x;
+    }
+    expect(u.dead).toBe(false);
+    expect(stalled).toBeLessThan(3); // never stood and fought
+    expect(u.x).toBeGreaterThan(39 * TS);
+    expect(foe.hp).toBeLessThan(foe.maxhp); // shot back on the way
+  });
+
+  it('Follow Orders: a melee unit sent somewhere and hit on the way never stops to fight its attacker', () => {
+    openField();
+    const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('swordsman', 1, 22.5 * TS, 30.5 * TS);
+    foe.react = 'hold';
+    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
+    applyCommand(0, { c: 'react', ids: [u.id], react: 'hold' });
+    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
+    let fought = false;
+    for (let k = 0; k < 80 && u.order && !u.dead; k++) {
+      run(0.25);
+      if (u.order?.t === 'move' && u.order.sub != null) fought = true;
+      if (u.order && u.order.t !== 'move') fought = true;
+    }
+    expect(fought).toBe(false);
+    expect(u.x).toBeGreaterThan(39 * TS);
+  });
+
+  it('Pursue on Stop & attack: the same move stops to fight the enemy on the way', () => {
+    openField();
+    const u = addUnit('rifleman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 26.5 * TS, 32.5 * TS);
+    foe.react = 'hold';
+    applyCommand(0, { c: 'stance', ids: [u.id], stance: 'engage' });
+    applyCommand(0, { c: 'move', ids: [u.id], tx: 40, ty: 30 });
+    let stopped = false;
+    for (let k = 0; k < 40 && u.order; k++) { run(0.25); if (u.order?.t === 'move' && u.order.sub === foe.id) stopped = true; }
+    expect(stopped).toBe(true);
   });
 
   it('Pursue: on its way on Stop & attack, it does go after an enemy it sees', () => {
