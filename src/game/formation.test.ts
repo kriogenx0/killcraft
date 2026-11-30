@@ -181,7 +181,8 @@ describe('formation', () => {
     // the front line is held where it stands (as if hemmed in): it never gets past the Medics
     const hold = swords.map((u) => [u.x, u.y]);
     const x0 = medics.map((u) => u.x);
-    for (let i = 0; i < 6 / STEP; i++) { update(STEP); swords.forEach((u, k) => { u.x = hold[k][0]; u.y = hold[k][1]; }); }
+    // (the block first forms up, for at most a few seconds, then marches off)
+    for (let i = 0; i < 9 / STEP; i++) { update(STEP); swords.forEach((u, k) => { u.x = hold[k][0]; u.y = hold[k][1]; }); }
     medics.forEach((u, i) => expect(u.x - x0[i]).toBeGreaterThan(2 * TS)); // set off anyway
   });
 
@@ -248,5 +249,18 @@ describe('formation', () => {
     run(8);
     const jeeps = us.filter((u) => u.type === 'jeep'), rifles = us.filter((u) => u.type === 'rifleman');
     expect(Math.min(...jeeps.map((u) => u.x)) - Math.max(...rifles.map((u) => u.x))).toBeGreaterThan(3 * TS);
+  });
+  it('units hurry through the ranks to their place up front, before the block marches off', () => {
+    openField();
+    // (Alex, 2026-11-30: "units still don't hurry to formation position")
+    const rifles: Ent[] = [];
+    for (let i = 0; i < 12; i++) rifles.push(addUnit('rifleman', 0, (20.5 + (i % 4)) * TS, (29.5 + Math.floor(i / 4)) * TS));
+    const brutes = [0, 1, 2, 3].map((i) => addUnit('minotaur', 0, 15.5 * TS, (28.5 + i * 1.2) * TS));
+    groupMove([...rifles, ...brutes], 50, 30, false, true);
+    run(6);
+    // the Minotaurs started behind the riflemen and are now out in front of them all
+    expect(Math.min(...brutes.map((u) => u.x))).toBeGreaterThan(Math.max(...rifles.map((u) => u.x)));
+    // and the block has hardly moved off yet: it waited for them
+    expect(Math.max(...rifles.map((u) => u.x))).toBeLessThan(30 * TS);
   });
 });
