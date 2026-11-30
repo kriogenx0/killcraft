@@ -31,28 +31,28 @@ export type Stance = (typeof STANCES)[number];
  * (Alex, 2026-11-24); the computer's troops engage, which its attacks and wall-breaching rely on.
  */
 /**
- * What a unit does when it's attacked (Alex, 2026-11-26). pursue: go after the attacker and fight it ·
- * hold ("Follow Orders", was "Stay still"): a move order is carried out whatever attacks it; idle, it stays
- * put, firing back only at what's in range (gatherers carry on working) · evade: run away
- * from the attacker.
+ * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
+ * separate When attacked setting: Move & attack follows orders ('hold': a move you gave is carried out
+ * whatever attacks it, and idle it stands its ground, firing at what's in range) · Attack & Pursue
+ * ('pursue': goes after whoever attacks it) · Don't attack ('evade': runs from attackers).
  */
 export const REACTS = ['pursue', 'hold', 'evade'] as const;
 export type React = (typeof REACTS)[number];
 
 /**
- * A unit's "when attacked" setting. Unset, fighters pursue, Workers and Harvesters evade (and go back
- * to work once it's safe) and Medics hold (carry on with their work), for people and the computer alike; a unit left on the old "Don't
- * attack" or "Evade attacks" (passive) evades, as it always has.
+ * A unit's reaction when attacked, from its attack mode. Workers and Harvesters on their own job
+ * evade (and go back to work once it's safe), as does an unarmed cloaked Spy; Medics carry on.
+ * `u.react` is only an internal override (the online client mirrors the host's; tests pin it).
  */
 export function reactOf(u: Ent): React {
   if (u.react) return u.react;
   if (u.stance === 'passive') return 'evade';
   // Workers and Harvesters run from danger and go back to work after (Alex, 2026-11-27, game/evade.ts)
-  // (a Worker the player put on an attack stance fights back instead)
+  // (a Worker the player put on an attack mode acts on it instead)
   if (u.kind === 'unit' && unitDef(u).haul && (u.stance === 'tend' || !unitDef(u).weapon)) return 'evade';
   // an unarmed cloaked unit (the Spy) slips away when it's found
   if (u.kind === 'unit' && unitDef(u).cloak && !unitDef(u).weapon) return 'evade';
-  return u.kind === 'unit' && unitDef(u).weapon && u.type !== 'worker' ? 'pursue' : 'hold';
+  return u.stance === 'engage' && u.kind === 'unit' && unitDef(u).weapon ? 'pursue' : 'hold';
 }
 
 export const defaultStance = (type: string, team: number): Stance => (type === 'worker' ? 'tend' : G.human[team] ? 'skirmish' : 'engage');
@@ -157,7 +157,7 @@ export interface Ent extends Target {
   moving: boolean;
   atkT: number;
   stance: Stance;
-  /** when attacked: see REACTS and reactOf (unset: the unit's default) */
+  /** internal override of reactOf (unset: from the attack mode); not a player setting since 2026-11-30 */
   react?: React;
   /** seconds a gun that must dig in (UnitDef.deploy) has stood still */
   setT?: number;

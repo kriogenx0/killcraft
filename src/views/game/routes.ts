@@ -11,7 +11,7 @@ const center = (t: number): number => (t + 0.5) * TS;
 
 /** Note an order given to units: a move starts a route, a queued move adds a stop, anything else ends theirs. */
 export function noteRoute(cmd: Command): void {
-  if (!('ids' in cmd) || cmd.c === 'stance' || cmd.c === 'react' || cmd.c === 'aether' || cmd.c === 'tend') return;
+  if (!('ids' in cmd) || cmd.c === 'stance' || cmd.c === 'aether' || cmd.c === 'tend') return;
   const ids = new Set(cmd.ids);
   const prev = cmd.c === 'move' && cmd.queue ? V.routes.find((r) => r.ids.some((id) => ids.has(id))) : undefined;
   for (const r of V.routes) r.ids = r.ids.filter((id) => !ids.has(id));

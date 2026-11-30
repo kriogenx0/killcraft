@@ -11,6 +11,7 @@ import { START_YARDS } from '../data/map.ts';
 import { BEE_LIFE, SWARM_MAX, BEASTS, CAPTURE_TIME, PETRIFY_IMMUNE, RESPAWN_TIME, LAIR_PAIRS_PER_MAP, SUBDUE_AT, SUBDUE_RECOVER } from '../data/creatures.ts';
 import { WEAPON } from '../data/weapon.ts';
 import { orderMove } from './order.ts';
+import { applyCommand } from './command.ts';
 import { cloakedFrom } from './aether.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
 
@@ -189,6 +190,8 @@ describe('creatures of myth', () => {
       // a mixed army on the human player's default stance beats it down, then keeps standing about it
       const army = ['rifleman', 'crossbowman', 'crossbowman', 'knight', 'knight', 'swordsman'].map((t, i) => addUnit(t as UnitType, 0, MID.x - 3 * TS, MID.y + (i - 3) * 14));
       for (const u of army) expect(u.stance).toBe('skirmish');
+      // Move & attack troops hold their ground when idle (Follow Orders), so they're sent at it
+      applyCommand(0, { c: 'attack', ids: army.map((u) => u.id), target: b.id });
       run(40);
       expect(errors).toEqual([]);
       expect(b.team).toBe(0);

@@ -1,7 +1,7 @@
 // Setting up a match and advancing the simulation by one fixed step.
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
-import { G, allied, hooks, isSpy, say, unitDef, type Ent, type Goal, type Rush, type Tile } from './state.ts';
+import { G, allied, hooks, isSpy, say, unitDef, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
 import { GRASS, MW, MH, TS } from './const.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS } from '../data/map.ts';

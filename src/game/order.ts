@@ -1,5 +1,5 @@
 // Giving orders to units. Every order goes through setOrder so stale paths are dropped.
-import { G, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
+import { G, tileOf, unitDef, type Ent, type Order, type Stance, type Tile } from './state.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { clamp } from '../util/math.ts';
 import { WEAPON } from '../data/weapon.ts';
@@ -86,15 +86,10 @@ export const orderStop = (u: Ent): void => setOrder(u, null);
 export function setStance(u: Ent, stance: Stance): void {
   if (stance === 'tend' && u.type !== 'worker') return; // only Workers fix things
   u.stance = stance;
+  u.react = undefined; // the attack mode now decides what it does when attacked
   u.shot = null;
   if (stance !== 'engage' && u.order?.t === 'attack') orderStop(u);
   if (u.order?.t === 'move' && u.order.sub) { u.order.sub = null; u.path = null; }
-}
-
-/** Change what a unit does when attacked. One told to stay put or get away drops a chase it started on its own. */
-export function setReact(u: Ent, react: React): void {
-  u.react = react;
-  if (react !== 'pursue' && u.order?.t === 'attack' && u.order.auto) orderStop(u);
 }
 
 /** Harvest starting at a tile (or the nearest ore to it). */
