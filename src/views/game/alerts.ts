@@ -26,6 +26,7 @@ let timer = 0;
 /** What the alert says and pictures for what was hit. */
 export function alertLabel(what: string): { name: string; text: string } {
   if (what === 'hail') return G.desert ? { name: 'Sandstorm', text: 'Sandstorm coming' } : { name: 'Hailstorm', text: 'Hailstorm coming' };
+  if (what === 'flood') return { name: 'Flood', text: 'Flood coming' };
   if (what === 'meteor') return { name: 'Meteor shower', text: 'Meteor shower coming' };
   const u = UNIT[what as keyof typeof UNIT], b = BUILDING[what as keyof typeof BUILDING];
   if (u) return { name: u.name, text: `${u.name} under attack` };

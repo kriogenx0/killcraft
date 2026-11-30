@@ -70,3 +70,29 @@ export const SNOW_MELT = 1 / 100;
 export const SNOW_FADE = 0.15;
 /** Troops on the ground lose up to this share of their speed in deep snow (aircraft fly over it). */
 export const SNOW_SLOW = 0.12;
+
+// Floods (Alex, 2026-11-30: "Floods can happen. If deep enough kills units and buildings"). Now and
+// then, with Storms on, a lake, river or the sea nearby rises over the low ground round it, holds, and
+// falls back. Every side is warned first. Shallow floodwater slows troops on foot and wheels; where
+// it's deep, ground troops drown and buildings are wrecked unless they get out. Ships and aircraft
+// don't mind. Not on snowy land (it's frozen) nor in a winter of the seasons.
+/** Seconds until the first flood, then between floods. */
+export const FLOOD_FIRST: [number, number] = [540, 840];
+export const FLOOD_GAP: [number, number] = [720, 1080];
+/** Seconds of warning before the water starts to rise, then rising, at its highest, and falling back. */
+export const FLOOD_WARN = 20;
+export const FLOOD_RISE = 40;
+export const FLOOD_HOLD = 35;
+export const FLOOD_FALL = 50;
+/** How far the water rises above its usual line at the flood's height (tiles of height). */
+export const FLOOD_HEIGHT = 0.5;
+/** How far (tiles) from where it starts the water can spread. */
+export const FLOOD_RADIUS = 12;
+/** Floodwater at least this deep (tiles of height) slows troops like a ford… */
+export const FLOOD_WADE = 0.08;
+/** …and this deep drowns them and wrecks buildings. */
+export const FLOOD_DEEP = 0.3;
+/** Share of a ground unit's health lost each second in deep floodwater (so about 12 s to drown). */
+export const FLOOD_DROWN = 0.085;
+/** Share of a building's health lost each second while deep water stands round it (so about 70 s to wreck it, faster where it is deeper). */
+export const FLOOD_WRECK = 0.014;

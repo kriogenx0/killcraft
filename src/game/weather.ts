@@ -6,7 +6,7 @@ import { G, hooks, isAir, say, tileOf, unitDef, type Ent, type Storm } from './s
 import { MH, MW, TS } from './const.ts';
 import type { WeatherMode } from '../data/setup.ts';
 import {
-  DODGE_AHEAD, DODGE_CLEAR, DODGE_MARGIN, HAIL_DPS, HAIL_TICK, METEOR_DMG, METEOR_FALL, METEOR_RATE, METEOR_SHARE, METEOR_SPLASH, METEOR_VS,
+  DODGE_AHEAD, DODGE_CLEAR, DODGE_MARGIN, FLOOD_FIRST, FLOOD_GAP, HAIL_DPS, HAIL_TICK, METEOR_DMG, METEOR_FALL, METEOR_RATE, METEOR_SHARE, METEOR_SPLASH, METEOR_VS,
   RAIN_DOUSE, RAIN_FADE, SNOW_BUILD, SNOW_FADE, SNOW_FIRST, SNOW_GAP, SNOW_HOLD, SNOW_LEN, SNOW_MELT, RAIN_FIRST, RAIN_GAP, RAIN_LEN, STORM_AIM, STORM_FIRST, STORM_FORM, STORM_GAP, STORM_RADIUS, STORM_SPEED, type StormKind,
 } from '../data/weather.ts';
 import { armorOf, dealDamage } from './combat.ts';
@@ -15,6 +15,7 @@ import { burst, explosion } from './fx.ts';
 import { edgeDist, nearestFree } from './path.ts';
 import { orderMove } from './order.ts';
 import { ais } from './ai.ts';
+import { resetFlood, spreadFlood, startFlood, updFlood } from './flood.ts';
 import { SEASON_NAMES, SEASON_SAY, WINTER, seasonAt, seasonSnowing } from './seasons.ts';
 import { clamp } from '../util/math.ts';
 import { applyWildfireSnap, sparkTrees, wildfireSnap } from './wildfire.ts';
@@ -42,6 +43,10 @@ export function initWeather(mode: WeatherMode, seed = G.seed): void {
   if (mode !== 'off') G.weather.rainT = between(RAIN_FIRST);
   if (mode === 'storms') G.weather.stormT = between(STORM_FIRST);
   Object.assign(G.weather, { snow: 0, flakes: 0, snowing: false, thawT: Infinity, snowT: mode !== 'off' && snowCanFall() ? between(SNOW_FIRST) : Infinity });
+  // floods come with Storms (own dice drawn last, so the other weather plays out as before)
+  G.weather.flood = null;
+  G.weather.floodT = mode === 'storms' ? between(FLOOD_FIRST) : Infinity;
+  resetFlood();
 }
 
 /** Can snow fall on this map now and then? Not on a winter map (white already) or a desert one, nor where the seasons bring it. */
@@ -92,6 +97,21 @@ function updSnow(dt: number): void {
   if (w.snowing && w.raining) { w.raining = false; w.rainT = Math.max(w.rainT, w.snowT ?? 0) + between(RAIN_GAP) / 2; }
 }
 
+/** A flood starts now (the ?flood test option); false if the map has no water to rise. */
+export const floodNow = (): boolean => startFlood(rnd);
+
+/** A flood now and then, when the land isn't frozen; the next one some while after the last falls back. */
+function updFloods(dt: number): void {
+  const w = G.weather;
+  w.floodT ??= Infinity; // a game saved before floods
+  if (updFlood(dt)) w.floodT = G.gameT + between(FLOOD_GAP);
+  if (w.flood || G.gameT < w.floodT) return;
+  const frozen = G.snow || (G.seasons && seasonAt().i === WINTER) || (w.snow ?? 0) > 0.5;
+  // no water to rise (Open Plains), or frozen: try again later
+  if (frozen || !startFlood(rnd)) w.floodT = G.gameT + between(FLOOD_GAP) / 3;
+  else if (!w.raining) { w.raining = true; w.rainT = G.gameT + between(RAIN_LEN); }
+}
+
 /** Has the storm finished forming, so it hurts what's under it? */
 export const biting = (s: Storm): boolean => s.age >= STORM_FORM;
 
@@ -134,7 +154,7 @@ export function updWeather(dt: number): void {
   const w = G.weather;
   if (!w) return;
   for (const s of w.storms) { s.x += s.vx * dt; s.y += s.vy * dt; s.age += dt; }
-  if (G.visualOnly) return;
+  if (G.visualOnly) { spreadFlood(); return; }
   // rain comes on and eases off gently; a hailstorm brings its own
   const wet = w.raining || w.storms.some((s) => s.kind === 'hail');
   w.rain = clamp(w.rain + (wet ? 1 : -1) * RAIN_FADE * dt, 0, 1);
@@ -143,6 +163,7 @@ export function updWeather(dt: number): void {
     w.rainT = G.gameT + between(w.raining ? RAIN_LEN : RAIN_GAP);
   }
   updSnow(dt);
+  updFloods(dt);
   if (G.gameT >= w.stormT) {
     w.stormT = G.gameT + between(STORM_GAP);
     formStorm();
@@ -259,12 +280,13 @@ function stepAside(e: Ent, s: Storm): boolean {
  * The weather as a snapshot sends it: rain (0..100) and each storm [id, kind (0 hail, 1 meteor), x, y, vx, vy, r, age*10],
  * and any burning trees (game/wildfire.ts) as [tile, seconds left * 10, ...].
  */
-export interface WeatherSnap { rain: number; s: number[][]; f?: number[]; /** snow cover and falling flakes, 0..100 */ sn?: [number, number] }
+export interface WeatherSnap { rain: number; s: number[][]; f?: number[]; /** snow cover and falling flakes, 0..100 */ sn?: [number, number]; /** a flood: its tile and the game time (tenths) its water starts to rise */ fd?: [number, number, number] }
 
 export const weatherSnap = (): WeatherSnap => ({
   f: wildfireSnap(),
   rain: Math.round(G.weather.rain * 100),
   ...(G.weather.snow || G.weather.flakes ? { sn: [Math.round((G.weather.snow ?? 0) * 100), Math.round((G.weather.flakes ?? 0) * 100)] as [number, number] } : {}),
+  ...(G.weather.flood ? { fd: [G.weather.flood.x, G.weather.flood.y, Math.round(G.weather.flood.at * 10)] as [number, number, number] } : {}),
   s: G.weather.storms.map((s) => [s.id, s.kind === 'meteor' ? 1 : 0, Math.round(s.x), Math.round(s.y), Math.round(s.vx * 10) / 10, Math.round(s.vy * 10) / 10, Math.round(s.r), Math.round(s.age * 10)]),
 });
 
@@ -277,4 +299,5 @@ export function applyWeatherSnap(w: WeatherSnap | undefined): void {
   g.flakes = (w.sn?.[1] ?? 0) / 100;
   g.storms = w.s.map(([id, k, x, y, vx, vy, r, age]) => ({ id, kind: k ? 'meteor' : 'hail', x, y, vx, vy, r, age: age / 10, acc: 0 }));
   applyWildfireSnap(w.f);
+  g.flood = w.fd ? { x: w.fd[0], y: w.fd[1], at: w.fd[2] / 10 } : null;
 }

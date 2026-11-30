@@ -1,5 +1,5 @@
 // The radar minimap, the fog-of-war image it shares with the 3D view, and who-can-see-what.
-import { STORM_FORM } from '../../../data/weather.ts';
+import { FLOOD_RADIUS, STORM_FORM } from '../../../data/weather.ts';
 import { G, hooks, tileOf, type Ent } from '../../../game/state.ts';
 import { MW, MH, TS } from '../../../game/const.ts';
 import { exploredAt, seenAt } from '../../../game/fog.ts';
@@ -91,6 +91,16 @@ export function drawMinimap(m: CanvasRenderingContext2D, footprint: [number, num
     const x = (e.x / TS) * k, y = (e.y / TS) * k, r = 2 + Math.sin(G.gameT * 3) * 0.6;
     m.fillStyle = 'rgba(200,110,255,.35)'; m.beginPath(); m.arc(x, y, r + 2.5, 0, TAU); m.fill();
     m.fillStyle = '#e8b8ff'; m.beginPath(); m.arc(x, y, r, 0, TAU); m.fill();
+  }
+  // a flood shows over the fog too: everyone was warned where the water is rising
+  const fl = G.weather?.flood;
+  if (fl) {
+    m.fillStyle = 'rgba(60,120,200,0.85)';
+    for (let y = Math.max(0, fl.y - FLOOD_RADIUS); y <= Math.min(MH - 1, fl.y + FLOOD_RADIUS); y++)
+      for (let x = Math.max(0, fl.x - FLOOD_RADIUS); x <= Math.min(MW - 1, fl.x + FLOOD_RADIUS); x++) if (G.flood[y * MW + x] > 0) m.fillRect(x * k, y * k, k + 0.5, k + 0.5);
+    const pulse = 0.5 + 0.5 * Math.sin(G.gameT * 5);
+    m.strokeStyle = `rgba(120,180,255,${(0.5 + 0.4 * pulse).toFixed(2)})`; m.lineWidth = 1.5;
+    m.setLineDash([3, 2]); m.beginPath(); m.arc((fl.x + 0.5) * k, (fl.y + 0.5) * k, FLOOD_RADIUS * k, 0, TAU); m.stroke(); m.setLineDash([]);
   }
   // storms show over the fog: everyone can see the sky
   for (const st of G.weather?.storms ?? []) {

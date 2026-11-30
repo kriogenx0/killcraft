@@ -19,7 +19,8 @@ import { mapLayout, rebuildBlk } from '../../game/map.ts';
 import { updFog } from '../../game/fog.ts';
 import { updFx } from '../../game/fx.ts';
 import { updProjs } from '../../game/combat.ts';
-import { applyWeatherSnap, dropStone, formStorm, startSnow, updWeather } from '../../game/weather.ts';
+import { applyWeatherSnap, dropStone, floodNow, formStorm, startSnow, updWeather } from '../../game/weather.ts';
+import { FLOOD_RISE } from '../../data/weather.ts';
 import { updWildfire } from '../../game/wildfire.ts';
 import { regrowTrees } from '../../game/economy.ts';
 import { applyCommand } from '../../game/command.ts';
@@ -55,6 +56,7 @@ import { initBurning, updateBurning } from './render3d/burn3d.ts';
 import { animatePortals3d, initPortals3d } from './render3d/portals3d.ts';
 import { animateHellGate3d, initHellGate3d } from './render3d/hellgate3d.ts';
 import { initWeather3d, updateWeather3d } from './render3d/weather3d.ts';
+import { updateFlood3d } from './render3d/flood3d.ts';
 import { updateAetherBeams, updateAetherGlows } from './render3d/aetherbeam3d.ts';
 import { drawOverlay } from './render3d/overlay.ts';
 import { difficultyLine, levelFromName, renderEndStats } from './end_stats.ts';
@@ -762,6 +764,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       animatePortals3d(dt);
       animateHellGate3d(dt);
       updateWeather3d(V.paused ? 0 : dt);
+      updateFlood3d();
       updateAetherBeams();
       updateAetherGlows();
       animateWater(dt);
@@ -822,7 +825,7 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?map=random or a named map (data/setup.ts MAPS, e.g. redgorge) or shape (canyons), ?terrain=grass|forest|snow|desert plays it in that land, ?seasons seasons pass (and ?season=spring|summer|autumn|winter[,0..1] jumps to that point in the year), ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
+ * ?map=random or a named map (data/setup.ts MAPS, e.g. redgorge) or shape (canyons), ?terrain=grass|forest|snow|desert plays it in that land, ?seasons seasons pass (and ?season=spring|summer|autumn|winter[,0..1] jumps to that point in the year), ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away, ?flood a flood is warned of (?flood=peak: at its height) (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
  */
 function testSetup(q: URLSearchParams): GameSetup {
   // test pages play Greenvale (the classic grassland map) unless ?map=, ?terrain= or ?seasons ask for another
@@ -863,6 +866,8 @@ function applyTestOptions(q: URLSearchParams, startSolo: (demo: boolean, s?: Gam
   for (const type of (q.get('queue') ?? '').split(',').filter(Boolean)) applyCommand(V.team, { c: 'build', type: type as never });
   const storm = q.get('storm');
   if (storm === 'hail' || storm === 'meteor') formStorm(storm);
+  // ?flood: a flood is warned of now (?flood=peak: already at its height)
+  if (q.has('flood') && floodNow() && q.get('flood') === 'peak' && G.weather.flood) G.weather.flood.at = G.gameT - FLOOD_RISE;
   if (q.has('rain')) { G.weather.raining = true; G.weather.rain = 1; G.weather.rainT = G.gameT + 120; }
   if (q.has('snow')) startSnow();
   // ?season=autumn,0.5: jump the seasons to that point in the year (a winter one starts under snow)

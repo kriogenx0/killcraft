@@ -16,6 +16,7 @@ import { M } from './materials.ts';
 import { surface } from './surfaces.ts';
 import { addSnow } from './snowcover3d.ts';
 import { addSeason } from './seasons3d.ts';
+import { initFlood3d } from './flood3d.ts';
 import { animateTrees, initTrees, refreshTrees } from './trees3d.ts';
 import { initCows3d } from './cows3d.ts';
 import { initUnicorns3d } from './unicorns3d.ts';
@@ -169,6 +170,7 @@ export function initWorld3d(): void {
   water.receiveShadow = true;
   water.renderOrder = 1;
   layer.add(water);
+  initFlood3d(layer);
   initTrees(layer);
   initCows3d(layer);
   initUnicorns3d(layer);

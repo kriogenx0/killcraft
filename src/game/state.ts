@@ -284,6 +284,9 @@ export interface Weather {
   thawT?: number;
   /** the season last announced (game/seasons.ts) */
   season?: number;
+  /** a flood (game/flood.ts): the tile it spreads from and the game time the water starts to rise; when the next one comes */
+  flood?: { x: number; y: number; at: number } | null;
+  floodT?: number;
 }
 
 /** A demon's errand: lurking at its spot by the gate, or out raiding a side. */
@@ -401,6 +404,8 @@ export const G = {
   treeWood: new Float32Array(MW * MH),
   /** seconds a burning tree has left to burn (0: not on fire; game/wildfire.ts) */
   treeFire: new Float32Array(MW * MH),
+  /** floodwater standing on each tile, in tiles of height (0: dry; game/flood.ts) */
+  flood: new Float32Array(MW * MH),
   blk: new Uint8Array(MW * MH),
   /** where ships can't go: land, rock and structures (game/naval.ts); `blk` is this array during a ship's turn (withGrid) */
   sblk: new Uint8Array(MW * MH),
@@ -580,7 +585,7 @@ export let LAND_BLK = G.blk;
 export let SEA_BLK = G.sblk;
 
 /** The tile grids of G, remade at a new size by setMapSize. */
-const GRIDS = ['terr', 'elev', 'ore', 'scrap', 'oilField', 'treeWood', 'treeFire', 'blk', 'sblk', 'warp', 'warpTeam'] as const;
+const GRIDS = ['terr', 'elev', 'ore', 'scrap', 'oilField', 'treeWood', 'treeFire', 'flood', 'blk', 'sblk', 'warp', 'warpTeam'] as const;
 
 /**
  * Set the map's size in tiles for the next game (MW x MH), remaking every tile grid at that size.
