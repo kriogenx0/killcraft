@@ -2,6 +2,7 @@
 import { G, blkAt, isAir, isJet, isShip, onSeaGrid, tileOf, unitDef, withGrid, type Ent, type Target } from './state.ts';
 import { MW, MH, TS, SHALLOW } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
+import { SNOW_SLOW } from '../data/weather.ts';
 import { clamp } from '../util/math.ts';
 import { edgeDist, isJump, los, pathFor, pathTo } from './path.ts';
 import { warpFx } from './fx.ts';
@@ -28,7 +29,12 @@ export function angleDiff(a: number, b: number): number {
 }
 
 /** Ground units wade slowly through shallow water. */
-export const terrainSpeed = (u: Ent): number => (!isAir(u) && G.terr[tileOf(u.y) * MW + tileOf(u.x)] === SHALLOW ? SHALLOW_SPEED : 1);
+export const terrainSpeed = (u: Ent): number => {
+  if (isAir(u)) return 1;
+  // deep snow (game/weather.ts) slows everything on the ground a little
+  const snow = 1 - SNOW_SLOW * (G.weather?.snow ?? 0);
+  return (G.terr[tileOf(u.y) * MW + tileOf(u.x)] === SHALLOW ? SHALLOW_SPEED : 1) * snow;
+};
 
 /** Facing more than this far off its heading, a ground unit stops and turns on the spot before moving on. */
 const PIVOT = 1.3;
@@ -362,8 +368,9 @@ function walkPath(u: Ent, dt: number): boolean {
   if (!air && G.blk[wp[1] * MW + wp[0]]) return repath();
   // anywhere on a map portal's swirl counts as entering it, so a crowd doesn't have to queue for the centre
   const through = u.path[1];
-  if (!air && through && isJump(wp, through) && isMapPortal(wp[0], wp[1]) && G.warp[wp[1] * MW + wp[0]] === through[1] * MW + through[0]
-    && Math.hypot((wp[0] + 0.5) * TS - u.x, (wp[1] + 0.5) * TS - u.y) <= PORTAL_RADIUS * TS) {
+  // (a Waygate's doorstep too, a tile round: a block marching through queued for its centre, Alex 2026-11-30)
+  if (!air && through && isJump(wp, through) && G.warp[wp[1] * MW + wp[0]] === through[1] * MW + through[0]
+    && Math.hypot((wp[0] + 0.5) * TS - u.x, (wp[1] + 0.5) * TS - u.y) <= (isMapPortal(wp[0], wp[1]) ? PORTAL_RADIUS : WAYGATE_RADIUS) * TS) {
     u.path.shift();
     warp(u, through);
     return !u.path.length;
@@ -391,6 +398,9 @@ function walkPath(u: Ent, dt: number): boolean {
   if (next && isJump(wp, next) && G.warp[wp[1] * MW + wp[0]] === next[1] * MW + next[0]) warp(u, next);
   return !u.path.length;
 }
+
+/** How near (tiles) a Waygate's doorstep counts as stepping in. */
+const WAYGATE_RADIUS = 0.9;
 
 /** Step through a portal: come out at the centre of the exit gate (its tile is the path's next waypoint). */
 function warp(u: Ent, exit: [number, number]): void {

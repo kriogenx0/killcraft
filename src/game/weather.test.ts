@@ -5,7 +5,8 @@ import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addUnit } from './entity.ts';
 import { wildBeasts } from './creatures.ts';
-import { biting, formStorm, initWeather, weatherSnap, applyWeatherSnap } from './weather.ts';
+import { biting, formStorm, initWeather, weatherSnap, applyWeatherSnap, startSnow } from './weather.ts';
+import { terrainSpeed } from './move.ts';
 import { STORM_FORM, STORM_SPEED } from '../data/weather.ts';
 
 function run(seconds: number): void {
@@ -30,6 +31,7 @@ beforeEach(() => {
   G.hell.spawnT = Infinity;
   G.weather.stormT = Infinity;
   G.weather.rainT = Infinity;
+  G.weather.snowT = Infinity;
 });
 
 afterEach(() => {
@@ -110,5 +112,30 @@ describe('weather', () => {
     applyWeatherSnap(snap);
     expect(G.weather.storms).toHaveLength(1);
     expect(G.weather.storms[0].kind).toBe('meteor');
+  });
+
+  it('snow falls, covers the ground, slows troops a little, then thaws', () => {
+    const u = addUnit('swordsman', 0, 20 * TS, 20 * TS), dry = terrainSpeed(u);
+    startSnow();
+    run(70);
+    expect(G.weather.snow).toBeGreaterThan(0.9);
+    expect(terrainSpeed(u) / dry).toBeLessThan(0.9);
+    expect(terrainSpeed(u) / dry).toBeGreaterThan(0.85);
+    const snap = weatherSnap();
+    G.weather.snow = 0;
+    applyWeatherSnap(snap);
+    expect(G.weather.snow).toBeGreaterThan(0.9);
+    run(400); // stops falling, lies a while, then thaws
+    expect(G.weather.snowing).toBe(false);
+    expect(G.weather.snow).toBe(0);
+    expect(terrainSpeed(u)).toBe(dry);
+    expect(G.weather.snowT).toBeLessThan(Infinity); // and will come again
+  });
+
+  it('no snow on a winter map', () => {
+    G.snow = true;
+    initWeather('storms');
+    expect(G.weather.snowT).toBe(Infinity);
+    G.snow = false;
   });
 });

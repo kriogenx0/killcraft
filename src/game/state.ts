@@ -274,6 +274,13 @@ export interface Weather {
   nextId: number;
   /** the weather's own dice (game/weather.ts) */
   dice: number;
+  /** snow lying on the ground, 0 (none) to 1 (white all over), and flakes falling now (0..1) */
+  snow?: number;
+  flakes?: number;
+  /** snow falling; game time the snow next starts or stops falling, and the cover starts to thaw */
+  snowing?: boolean;
+  snowT?: number;
+  thawT?: number;
 }
 
 /** A demon's errand: lurking at its spot by the gate, or out raiding a side. */

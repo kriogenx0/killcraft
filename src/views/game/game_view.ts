@@ -6,6 +6,7 @@ import { MH, MW, STEP, TS } from '../../game/const.ts';
 import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isMode, isWeatherMode, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
 import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, missionWorld, nextMission } from '../../data/campaign.ts';
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
+import { updateSnowCover } from './render3d/snowcover3d.ts';
 import type { LockedMap } from '../../game/map_lock.ts';
 import { teamColors } from '../../data/team.ts';
 import { LAST_ERA } from '../../data/era.ts';
@@ -16,7 +17,7 @@ import { mapLayout, rebuildBlk } from '../../game/map.ts';
 import { updFog } from '../../game/fog.ts';
 import { updFx } from '../../game/fx.ts';
 import { updProjs } from '../../game/combat.ts';
-import { applyWeatherSnap, dropStone, formStorm, updWeather } from '../../game/weather.ts';
+import { applyWeatherSnap, dropStone, formStorm, startSnow, updWeather } from '../../game/weather.ts';
 import { updWildfire } from '../../game/wildfire.ts';
 import { regrowTrees } from '../../game/economy.ts';
 import { applyCommand } from '../../game/command.ts';
@@ -705,6 +706,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       updateSheep3d();
       updateFx3d();
       updateSnow3d(V.paused ? 0 : dt);
+      updateSnowCover();
       updateBurning(V.paused ? 0 : dt);
       animatePortals3d(dt);
       animateHellGate3d(dt);
@@ -768,7 +770,7 @@ function showcase(what: string): void {
  * ?showcase put one of everything near the middle, ?mood=morning|midday|afternoon|evening the light, ?armor=N
  * your Armory armour upgrades at level N, ?damage=0.5,0.3,0.1 your buildings' health in turn (fires).
  * New game settings for ?auto and ?demo: ?ai=easy|normal|hard|brutal, ?foes=3 (free-for-all), ?mode=1v1|2v2|ffa, ?res=low|high, ?army=squad|army,
- * ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now).
+ * ?fog=reveal|regrow|off, ?weather=storms|rain|off, ?daynight=cycle|day, ?tod=dawn|morning|noon|afternoon|evening|dusk|night|0..1 hold the hour of the day, ?speed=2, ?side=0..3|random which team you play (default 0), ?storm=hail|meteor a storm forms right away (and ?rain pours now, ?snow starts snowing, ?snowcover=0..1 lays that much snow).
  */
 function testSetup(q: URLSearchParams): GameSetup {
   const s: GameSetup = { ...DEFAULT_SETUP, seed: null };
@@ -805,6 +807,9 @@ function applyTestOptions(q: URLSearchParams, startSolo: (demo: boolean, s?: Gam
   const storm = q.get('storm');
   if (storm === 'hail' || storm === 'meteor') formStorm(storm);
   if (q.has('rain')) { G.weather.raining = true; G.weather.rain = 1; G.weather.rainT = G.gameT + 120; }
+  if (q.has('snow')) startSnow();
+  const cover = Number(q.get('snowcover'));
+  if (q.has('snowcover') && cover >= 0) G.weather.snow = Math.min(1, cover);
   const sim = Number(q.get('sim') ?? 0) / STEP;
   for (let i = 0; i < sim && !G.over; i++) update(STEP);
   // ?stress=N: every side gets N more troops in the last age, marching on the middle (performance tests)
