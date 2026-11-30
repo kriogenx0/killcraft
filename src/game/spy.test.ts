@@ -84,3 +84,37 @@ describe('Spy', () => {
     expect(stranded(1)).toBe(true);
   });
 });
+
+// Alex (2026-11-30): "Spies are not attack units"
+describe('Spy is not part of the army', () => {
+  it('is left out of the army and the army share bar', async () => {
+    const { army } = await import('./rally.ts');
+    const { armyShares } = await import('./army.ts');
+    for (const e of G.ents) if (e.kind === 'unit') e.dead = true;
+    const spy = addUnit('spy', 0, 30 * TS, 20 * TS);
+    const foot = addUnit('swordsman', 0, 31 * TS, 20 * TS);
+    addUnit('swordsman', 1, 60 * TS, 60 * TS);
+    expect(army(0)).toContain(foot);
+    expect(army(0)).not.toContain(spy);
+    foot.dead = true;
+    expect(armyShares().some((s) => s.team === 0)).toBe(false);
+  });
+
+  it("doesn't march to the army rally point when trained", async () => {
+    const { applyCommand } = await import('./command.ts');
+    const { enqueue } = await import('./production.ts');
+    const yard = G.ents.find((e) => e.team === 0 && e.type === 'yard')!;
+    const b = addBuilding('barracks', 0, yard.tx + 5, yard.ty, false);
+    b.done = true; b.prog = 1;
+    reachAge(0, 2);
+    const rx = Math.min(yard.x + 30 * TS, (MW - 4) * TS), ry = yard.y;
+    applyCommand(0, { c: 'muster', x: rx, y: ry });
+    G.credits[0] = G.wood[0] = G.oil[0] = 99999;
+    enqueue(0, 'spy');
+    run(20);
+    const spy = G.ents.find((e) => !e.dead && e.team === 0 && e.type === 'spy')!;
+    expect(spy).toBeTruthy();
+    const o = spy.order as { t: string; gx?: number; gy?: number } | null;
+    expect(o?.t === 'move' && Math.hypot((o.gx ?? 0) - rx / TS, (o.gy ?? 0) - ry / TS) < 3).toBe(false);
+  });
+});
