@@ -14,6 +14,7 @@ import { fogCanvas } from '../render/minimap.ts';
 import { S } from './scene.ts';
 import { M } from './materials.ts';
 import { surface } from './surfaces.ts';
+import { addSnow } from './snowcover3d.ts';
 import { animateTrees, initTrees, refreshTrees } from './trees3d.ts';
 import { initCows3d } from './cows3d.ts';
 import { initUnicorns3d } from './unicorns3d.ts';
@@ -91,6 +92,7 @@ function groundMaterial(map: THREE.Texture): THREE.Material {
         vec3 face = (rx * w.x + rz * w.z) * vec3(0.46, 0.42, 0.37);
         diffuseColor.rgb = mix(diffuseColor.rgb, face, steep);
       }`);
+    addSnow(shader, true);
   };
   m.customProgramCacheKey = () => 'ground-detail-rock';
   return m;
@@ -176,7 +178,7 @@ export function initWorld3d(): void {
   ore.count = 0;
   layer.add(ore);
   // oil wells: glossy black pools that shrink as derricks drain them
-  oil = new THREE.InstancedMesh(puddleGeometry(), new THREE.MeshStandardMaterial({ color: '#2a2430', roughness: 0.1, metalness: 0, envMapIntensity: 1.2 }), 200);
+  oil = new THREE.InstancedMesh(puddleGeometry(), new THREE.MeshStandardMaterial({ color: '#2a2430', roughness: 0.1, metalness: 0, envMapIntensity: 1.2, userData: { noSnow: true } }), 200);
   oil.receiveShadow = true;
   oil.frustumCulled = false;
   oil.count = 0;

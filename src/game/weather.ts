@@ -7,7 +7,7 @@ import { MH, MW, TS } from './const.ts';
 import type { WeatherMode } from '../data/setup.ts';
 import {
   DODGE_AHEAD, DODGE_CLEAR, DODGE_MARGIN, HAIL_DPS, HAIL_TICK, METEOR_DMG, METEOR_FALL, METEOR_RATE, METEOR_SHARE, METEOR_SPLASH, METEOR_VS,
-  RAIN_DOUSE, RAIN_FADE, RAIN_FIRST, RAIN_GAP, RAIN_LEN, STORM_AIM, STORM_FIRST, STORM_FORM, STORM_GAP, STORM_RADIUS, STORM_SPEED, type StormKind,
+  RAIN_DOUSE, RAIN_FADE, SNOW_BUILD, SNOW_FADE, SNOW_FIRST, SNOW_GAP, SNOW_HOLD, SNOW_LEN, SNOW_MELT, RAIN_FIRST, RAIN_GAP, RAIN_LEN, STORM_AIM, STORM_FIRST, STORM_FORM, STORM_GAP, STORM_RADIUS, STORM_SPEED, type StormKind,
 } from '../data/weather.ts';
 import { armorOf, dealDamage } from './combat.ts';
 import { applyElement } from './spells.ts';
@@ -38,6 +38,37 @@ export function initWeather(mode: WeatherMode, seed = G.seed): void {
   G.weather = { mode, rain: 0, raining: false, storms: [], nextId: 1, rainT: Infinity, stormT: Infinity, dice: (seed ^ 0x77ea7e) | 0 };
   if (mode !== 'off') G.weather.rainT = between(RAIN_FIRST);
   if (mode === 'storms') G.weather.stormT = between(STORM_FIRST);
+  Object.assign(G.weather, { snow: 0, flakes: 0, snowing: false, thawT: Infinity, snowT: mode !== 'off' && snowCanFall() ? between(SNOW_FIRST) : Infinity });
+}
+
+/** Can snow fall on this map? Not on a winter map (white already) or a desert one. */
+export const snowCanFall = (): boolean => !G.snow;
+
+/** Snow sets in now (also the ?snow test option). */
+export function startSnow(): void {
+  const w = G.weather;
+  w.snowing = true;
+  w.snowT = G.gameT + between(SNOW_LEN);
+  w.thawT = Infinity;
+  if (w.raining) { w.raining = false; w.rainT = G.gameT + between(RAIN_GAP); }
+  for (let t = 0; t < G.teams; t++) if (!G.absent?.[t]) say(t, 'Snow is setting in. Deep snow slows troops on foot and wheels a little, until it thaws.');
+}
+
+/** Snow falls and piles up, lies a while once it stops, then thaws. */
+function updSnow(dt: number): void {
+  const w = G.weather;
+  w.snow ??= 0; w.flakes ??= 0; w.snowT ??= Infinity; w.thawT ??= Infinity; // a game saved before snow
+  w.flakes = clamp(w.flakes + (w.snowing ? 1 : -1) * SNOW_FADE * dt, 0, 1);
+  if (w.flakes > 0) w.snow = Math.min(1, w.snow + SNOW_BUILD * w.flakes * dt);
+  if (G.gameT >= w.snowT) {
+    if (w.snowing) { w.snowing = false; w.snowT = Infinity; w.thawT = G.gameT + between(SNOW_HOLD); }
+    else startSnow();
+  }
+  if (!w.snowing && G.gameT >= w.thawT && w.snow > 0) {
+    w.snow = Math.max(0, w.snow - SNOW_MELT * (w.rain > 0.3 ? 2 : 1) * dt);
+    if (w.snow === 0) { w.thawT = Infinity; w.snowT = G.gameT + between(SNOW_GAP); }
+  }
+  if (w.snowing && w.raining) { w.raining = false; w.rainT = Math.max(w.rainT, w.snowT ?? 0) + between(RAIN_GAP) / 2; }
 }
 
 /** Has the storm finished forming, so it hurts what's under it? */
@@ -90,6 +121,7 @@ export function updWeather(dt: number): void {
     w.raining = !w.raining;
     w.rainT = G.gameT + between(w.raining ? RAIN_LEN : RAIN_GAP);
   }
+  updSnow(dt);
   if (G.gameT >= w.stormT) {
     w.stormT = G.gameT + between(STORM_GAP);
     formStorm();
@@ -205,11 +237,12 @@ function stepAside(e: Ent, s: Storm): boolean {
  * The weather as a snapshot sends it: rain (0..100) and each storm [id, kind (0 hail, 1 meteor), x, y, vx, vy, r, age*10],
  * and any burning trees (game/wildfire.ts) as [tile, seconds left * 10, ...].
  */
-export interface WeatherSnap { rain: number; s: number[][]; f?: number[] }
+export interface WeatherSnap { rain: number; s: number[][]; f?: number[]; /** snow cover and falling flakes, 0..100 */ sn?: [number, number] }
 
 export const weatherSnap = (): WeatherSnap => ({
   f: wildfireSnap(),
   rain: Math.round(G.weather.rain * 100),
+  ...(G.weather.snow || G.weather.flakes ? { sn: [Math.round((G.weather.snow ?? 0) * 100), Math.round((G.weather.flakes ?? 0) * 100)] as [number, number] } : {}),
   s: G.weather.storms.map((s) => [s.id, s.kind === 'meteor' ? 1 : 0, Math.round(s.x), Math.round(s.y), Math.round(s.vx * 10) / 10, Math.round(s.vy * 10) / 10, Math.round(s.r), Math.round(s.age * 10)]),
 });
 
@@ -218,6 +251,8 @@ export function applyWeatherSnap(w: WeatherSnap | undefined): void {
   if (!w) return;
   const g = G.weather;
   g.rain = w.rain / 100;
+  g.snow = (w.sn?.[0] ?? 0) / 100;
+  g.flakes = (w.sn?.[1] ?? 0) / 100;
   g.storms = w.s.map(([id, k, x, y, vx, vy, r, age]) => ({ id, kind: k ? 'meteor' : 'hail', x, y, vx, vy, r, age: age / 10, acc: 0 }));
   applyWildfireSnap(w.f);
 }

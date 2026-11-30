@@ -9,6 +9,7 @@ import { TREE_BURN } from '../../../data/wildfire.ts';
 import { hash } from '../../../util/math.ts';
 import { heightAt, slopeAt } from './heights.ts';
 import { M, lumpy, mat } from './materials.ts';
+import { addSnow } from './snowcover3d.ts';
 
 type Kind = 'pine' | 'fir' | 'oak' | 'birch';
 const KINDS: Kind[] = ['pine', 'fir', 'oak', 'birch'];
@@ -81,6 +82,7 @@ function swaying(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         transformed.x += sin(uWind * 1.4 + ph) * 0.035 * bend + sin(uWind * 3.7 + ph * 2.0) * 0.008 * bend;
         transformed.z += cos(uWind * 1.1 + ph) * 0.025 * bend;
       #endif`);
+    addSnow(shader);
   };
   m.customProgramCacheKey = () => 'sway';
   return m;

@@ -2,6 +2,7 @@
 import { G, blkAt, isAir, isJet, tileOf, unitDef, type Ent, type Target } from './state.ts';
 import { MW, MH, TS, SHALLOW } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
+import { SNOW_SLOW } from '../data/weather.ts';
 import { clamp } from '../util/math.ts';
 import { edgeDist, isJump, los, pathFor, pathTo } from './path.ts';
 import { warpFx } from './fx.ts';
@@ -28,7 +29,12 @@ export function angleDiff(a: number, b: number): number {
 }
 
 /** Ground units wade slowly through shallow water. */
-export const terrainSpeed = (u: Ent): number => (!isAir(u) && G.terr[tileOf(u.y) * MW + tileOf(u.x)] === SHALLOW ? SHALLOW_SPEED : 1);
+export const terrainSpeed = (u: Ent): number => {
+  if (isAir(u)) return 1;
+  // deep snow (game/weather.ts) slows everything on the ground a little
+  const snow = 1 - SNOW_SLOW * (G.weather?.snow ?? 0);
+  return (G.terr[tileOf(u.y) * MW + tileOf(u.x)] === SHALLOW ? SHALLOW_SPEED : 1) * snow;
+};
 
 /** Facing more than this far off its heading, a ground unit stops and turns on the spot before moving on. */
 const PIVOT = 1.3;

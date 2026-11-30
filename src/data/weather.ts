@@ -50,3 +50,23 @@ export const DODGE_MARGIN = 2;
 export const DODGE_AHEAD = 5;
 /** How far beyond a storm's edge (tiles) a dodging unit heads. */
 export const DODGE_CLEAR = 3;
+
+// Snow (Alex, 2026-11-30: "it would be cool if it snowed and everything was covered, then it thawed").
+// Now and then snow sets in: flakes fall for a minute or two and the ground, trees, buildings and the
+// tops of troops slowly turn white. Once it stops the cover lies a while, then thaws away in patches.
+// Not on a winter map (it's white already) or in the desert.
+/** Seconds until the first snowfall, then from one thaw to the next snowfall. Rare: a long game sees one or two. */
+export const SNOW_FIRST: [number, number] = [300, 540];
+export const SNOW_GAP: [number, number] = [600, 900];
+/** How long the snow keeps falling. */
+export const SNOW_LEN: [number, number] = [80, 120];
+/** Cover gained per second of full snowfall (0..1): white all over after about 55 s. */
+export const SNOW_BUILD = 1 / 55;
+/** How long the cover lies after the snow stops, before the thaw. */
+export const SNOW_HOLD: [number, number] = [45, 75];
+/** Cover lost per second while thawing (about 100 s from white to green); rain washes it away twice as fast. */
+export const SNOW_MELT = 1 / 100;
+/** How fast flakes come on and ease off (per second, 0..1). */
+export const SNOW_FADE = 0.15;
+/** Troops on the ground lose up to this share of their speed in deep snow (aircraft fly over it). */
+export const SNOW_SLOW = 0.12;

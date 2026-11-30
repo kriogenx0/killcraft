@@ -164,7 +164,7 @@ export function updateWeather3d(dt: number): void {
   }
   for (const id of [...views.keys()]) if (!seen.has(id)) dropStorm(id);
   // ---- light: a grey sky while it rains, darker still under a storm ----
-  const gloom = Math.max(w.rain * 0.6, near);
+  const gloom = Math.max(w.rain * 0.6, (w.flakes ?? 0) * 0.35, near);
   S.sun.intensity = S.mood.sunI * (1 - 0.5 * gloom);
   S.hemi.intensity = S.mood.hemiI * (1 - 0.3 * gloom);
 }

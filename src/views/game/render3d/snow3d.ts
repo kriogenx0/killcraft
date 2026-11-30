@@ -1,5 +1,6 @@
-// Falling snow on a winter map (G.snow): a box of flakes that follows the camera, drifting down
-// and sideways and wrapping round, so it looks endless wherever the view goes.
+// Falling snow on a winter map (G.snow), or while a snowfall passes (G.weather.flakes): a box of
+// flakes that follows the camera, drifting down and sideways and wrapping round, so it looks endless
+// wherever the view goes.
 import * as THREE from 'three';
 import { G } from '../../../game/state.ts';
 import { S } from './scene.ts';
@@ -27,7 +28,6 @@ function dot(): THREE.Texture {
 /** Set up (or take down) the snowfall for the current map. */
 export function initSnow3d(): void {
   if (flakes) { S.scene.remove(flakes); flakes.geometry.dispose(); flakes = null; }
-  if (!G.snow) return;
   const pos = new Float32Array(COUNT * 3);
   speed = new Float32Array(COUNT);
   for (let k = 0; k < COUNT; k++) {
@@ -48,6 +48,12 @@ export function initSnow3d(): void {
 /** Let the snow fall, round the point the camera looks at. */
 export function updateSnow3d(dt: number): void {
   if (!flakes || !speed) return;
+  const fall = G.snow ? 1 : (G.weather?.flakes ?? 0);
+  flakes.visible = fall > 0.01;
+  if (!flakes.visible) return;
+  (flakes.material as THREE.PointsMaterial).opacity = 0.9 * fall;
+  // fewer flakes as a passing snowfall comes on and eases off
+  flakes.geometry.setDrawRange(0, Math.round(COUNT * (G.snow ? 1 : Math.min(1, 0.4 + fall))));
   const cx = V.cam.x / TS, cz = V.cam.y / TS, cy = surfaceY(cx, cz);
   t += dt;
   const pos = flakes.geometry.attributes.position as THREE.BufferAttribute, a = pos.array as Float32Array;
