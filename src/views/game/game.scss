@@ -954,6 +954,7 @@ $sidebar-width: 248px;
     color: var(--color-danger);
   }
 
+  // every selected unit gets a chip; a big army scrolls the selection panel rather than dropping the rest
   .hud-chips {
     display: flex;
     flex-wrap: wrap;
@@ -1304,7 +1305,6 @@ $sidebar-width: 248px;
     .hud-chips .ui-chip {
       width: 34px;
       height: 34px;
-      background-size: 28px;
     }
 
     // compact, but tall enough for the icon above a two-line label ("Stop & attack") without overlap

@@ -25,7 +25,7 @@ import { dispatch, ids } from './dispatch.ts';
 import { barHtml } from '../../components/bar/bar.ts';
 import { chipHtml } from '../../components/chip/chip.ts';
 import { hideTooltip, showTooltip } from '../../components/tooltip/tooltip.ts';
-import { ICON } from './render/icon.ts';
+import { CHIP_ICON, ICON } from './render/icon.ts';
 import { behind, lvlOf, refitBonus, refitPrice, refitTime } from '../../game/refit.ts';
 import { commandsHtml, type Command } from './components/command_button.ts';
 import { BUILDING_KEYS, COMMAND_KEYS, ESCORT_KEY, FOLLOW_KEY, FORMATION_KEY, RALLY_KEY, REACT_KEYS, keyLabel } from './keyboard.ts';
@@ -509,7 +509,7 @@ export function productionDetails(e: Ent): string {
 
 function detailsMarkup(s: Ent[]): string {
   if (s.length > 1)
-    return `<h3>${s.length} units</h3><div class="hud-chips">${s.slice(0, 24).map((e, i) => chipHtml({ icon: ICON[e.type], label: UNIT[e.type as UnitType]?.name ?? 'Unit', health: e.wild?.down ? undefined : e.hp / e.maxhp, data: ['pick', i] })).join('')}</div>`;
+    return `<h3>${s.length} units</h3><div class="hud-chips">${s.map((e, i) => chipHtml({ icon: CHIP_ICON[e.type] ?? ICON[e.type], label: UNIT[e.type as UnitType]?.name ?? 'Unit', health: e.wild?.down ? undefined : e.hp / e.maxhp, data: ['pick', i] })).join('')}</div>`;
   const e = s[0];
   if (!e) return '';
   if (e.kind === 'unit') return unitDetails(e);
