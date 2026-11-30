@@ -94,7 +94,7 @@ describe('gatherers evade attacks', () => {
     expect(tiles(w, foe)).toBeLessThan(7);
   });
 
-  it('a Worker set to Stay still keeps digging', () => {
+  it('a Worker set to Follow Orders keeps digging', () => {
     field();
     const w = addUnit('worker', 0, 25.5 * TS, 31.5 * TS);
     w.react = 'hold';

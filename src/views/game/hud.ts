@@ -124,7 +124,7 @@ const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
 const REACT_INFO: Record<React, { label: string; key: string; tip: string }> = {
   evade: { label: 'Evade', key: REACT_KEYS.evade, tip: 'When attacked, run away from the attacker. Workers and Harvesters (their default) also run from enemies that come near, to the Town Hall, a Resource Drop or friendly troops, and go back to work once it\'s safe. Orders you gave come first' },
   pursue: { label: 'Pursue', key: REACT_KEYS.pursue, tip: 'When attacked, go after the attacker and fight it (default for fighters)' },
-  hold: { label: 'Stay still', key: REACT_KEYS.hold, tip: 'When attacked, stay put and fire back only if it\'s in range. Workers, Harvesters and Medics carry on working (Medics\' default)' },
+  hold: { label: 'Follow Orders', key: REACT_KEYS.hold, tip: 'Do what you told it, whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, firing on the way. Left standing, it holds its ground and fires back only at what\'s in range. Workers, Harvesters and Medics carry on working (Medics\' default)' },
 };
 const REACT_ORDER: React[] = ['evade', 'pursue', 'hold'];
 const REACT_GROUP = 'When attacked';
