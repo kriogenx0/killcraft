@@ -53,7 +53,7 @@ import { animateHellGate3d, initHellGate3d } from './render3d/hellgate3d.ts';
 import { initWeather3d, updateWeather3d } from './render3d/weather3d.ts';
 import { updateAetherBeams, updateAetherGlows } from './render3d/aetherbeam3d.ts';
 import { drawOverlay } from './render3d/overlay.ts';
-import { renderEndStats } from './end_stats.ts';
+import { difficultyLine, levelFromName, renderEndStats } from './end_stats.ts';
 import { summarize, type SideSummary } from '../../game/stats.ts';
 import { formatTime, initHud, refreshHud, setSelection } from './hud.ts';
 import { initSidebar, refreshSidebar } from './sidebar.ts';
@@ -674,8 +674,16 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       congrats.hidden = !(mission && !nextMission(mission.id) && G.winner >= 0 && allied(G.winner, V.team) && campaignDone());
       congrats.textContent = congrats.hidden ? '' : CAMPAIGN_DONE;
       must(root, '.game-end-time').textContent = [missionNote, endReason, `Time ${formatTime(G.gameT)}`].filter(Boolean).join(' ');
-      const sideName = (t: number) => `${watchingNames?.[t] || onlineNames?.[t] || teamColors(t).name}${t === V.team && !G.demo && !watchingNames ? ' (you)' : ''}`;
-      renderEndStats(must(root, '.game-end-stats'), V.online ? endStats : summarize(), sideName, G.winner);
+      // each computer's difficulty: an online match names its computers "Computer (Hard)", a solo game asks the AI
+      const names = watchingNames ?? onlineNames;
+      const levelOf = (t: number): Difficulty | null => (G.absent?.[t] ? null : names ? levelFromName(names[t]) : ais[t]?.on && !G.human[t] ? ais[t].level : null);
+      const vs = must<HTMLElement>(root, '.game-end-vs');
+      vs.textContent = difficultyLine(G.teams, levelOf, V.team, G.demo || !!watchingNames, allied);
+      vs.hidden = !vs.textContent;
+      const sideName = (t: number) => `${names?.[t] || teamColors(t).name}${t === V.team && !G.demo && !watchingNames ? ' (you)' : ''}`;
+      // under each computer's name, its difficulty (an online computer's name "Computer (Hard)" already says it)
+      const sideLevel = (t: number) => { const l = levelOf(t); return l && !levelFromName(names?.[t]) ? AI_LEVEL[l].name : ''; };
+      renderEndStats(must(root, '.game-end-stats'), V.online ? endStats : summarize(), sideName, G.winner, sideLevel);
       resignBtn.hidden = true;
       openModal(endModal);
     }

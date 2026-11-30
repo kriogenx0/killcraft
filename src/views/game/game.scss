@@ -215,6 +215,16 @@ $sidebar-width: 248px;
     }
   }
 
+  // under Victory / Defeat: the computers' difficulty
+  .game-end-vs {
+    margin-top: calc(-1 * #{$space-1});
+    color: #e8d8a8;
+    font-size: $font-lg;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-shadow: 0 1px 2px #000;
+  }
+
   // the last mission won: the whole campaign is done
   .game-end-congrats {
     max-width: 480px;
@@ -296,6 +306,16 @@ $sidebar-width: 248px;
     border-bottom: 4px solid var(--side);
 
     &--won::before { content: '★ '; color: var(--color-gold); }
+  }
+
+  // a computer's difficulty, on its own line under the side's name
+  .end-stats-level {
+    display: block;
+    overflow: hidden;
+    font-size: $font-sm;
+    font-weight: normal;
+    color: var(--color-text-muted);
+    text-overflow: ellipsis;
   }
 
   .end-stats-best {
