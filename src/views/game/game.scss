@@ -109,16 +109,26 @@ $sidebar-width: 248px;
 
   // the season, while seasons pass (game/seasons.ts)
   .topbar-season {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     white-space: nowrap;
+    cursor: pointer;
 
     &[hidden] {
       display: none;
     }
 
     &[data-season='Spring'] { color: #3f8a1e; font-weight: 600; }
-    &[data-season='Summer'] { color: #9a7400; font-weight: 600; }
+    &[data-season='Summer'] { color: #2f7a2a; font-weight: 600; }
     &[data-season='Autumn'] { color: #b04a14; font-weight: 600; }
     &[data-season='Winter'] { color: #3a6aa8; font-weight: 600; }
+  }
+
+  .topbar-season-icon {
+    width: 15px;
+    height: 15px;
+    flex: none;
   }
 
   .topbar-clock-text {
@@ -1293,9 +1303,15 @@ $sidebar-width: 248px;
       display: none;
     }
 
-    // phones: the sun or moon alone; tap it for the hour
-    .topbar-clock-text {
+    // phones: the sun or moon alone; tap it for the hour. The season likewise: its icon alone (Alex, 2026-11-30)
+    .topbar-clock-text,
+    .topbar-season-text {
       display: none;
+    }
+
+    .topbar-season-icon {
+      width: 17px;
+      height: 17px;
     }
 
     // the map has the whole width: alerts sit at its right edge, above the bottom panel and the touch bar

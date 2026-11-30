@@ -8,7 +8,7 @@ import { CAMPAIGN_DONE, ageLimit, bannedIn, campaignDone, markWon, missionById, 
 import { initSnow3d, updateSnow3d } from './render3d/snow3d.ts';
 import { updateSnowCover } from './render3d/snowcover3d.ts';
 import { updateSeasons } from './render3d/seasons3d.ts';
-import { SEASON_LEN, SEASON_NAMES, WINTER, seasonName } from '../../game/seasons.ts';
+import { SEASON_LEN, SEASON_NAMES, SEASON_SAY, WINTER, seasonName } from '../../game/seasons.ts';
 import type { LockedMap } from '../../game/map_lock.ts';
 import { teamColors } from '../../data/team.ts';
 import { LAST_ERA } from '../../data/era.ts';
@@ -74,6 +74,15 @@ import { ageMarkers, centerCam, clampCam, toggleBlood, V } from './view_state.ts
 import { perfEnd, perfLap, perfStart } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
 import { stageBattle } from '../../sim/stage.ts';
+
+/** The top bar's season icons: a flower, a full tree, a falling leaf, a snowflake. */
+const SEASON_ICONS: Record<string, string> = {
+  Spring: '<svg class="topbar-season-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="6.5" r="3.5"/><circle cx="17.2" cy="10.3" r="3.5"/><circle cx="15.2" cy="16.4" r="3.5"/><circle cx="8.8" cy="16.4" r="3.5"/><circle cx="6.8" cy="10.3" r="3.5"/></g><circle cx="12" cy="11.8" r="2.6" fill="#ffd84a"/></svg>',
+  Summer: '<svg class="topbar-season-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a6 6 0 0 0-5.7 4.2A5 5 0 0 0 5 16h14a5 5 0 0 0-1.3-9.8A6 6 0 0 0 12 2z" fill="currentColor"/><path d="M12 9v13M12 14l-3-2.5M12 12l3-2.5" stroke="#7a4a1e" stroke-width="2" stroke-linecap="round" fill="none"/></svg>',
+  Autumn: '<svg class="topbar-season-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3C10 3 4 8.5 4 15c0 2 .6 3.6 1.6 4.8L3.5 22l1.3 1.1 2.2-2.4C8.3 21.5 9.8 22 11.5 22 17.5 22 21 15 20 3z" fill="currentColor"/><path d="M6 20.5C9 15 12.5 11 17 7.5" stroke="#fff6" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>',
+  Winter: '<svg class="topbar-season-icon" viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5M4 10.5l3.7-.7L6.6 6.2M20 13.5l-3.7.7 1.1 3.6M4 13.5l3.7.7-1.1 3.6M20 10.5l-3.7-.7 1.1-3.6"/></g></svg>',
+};
+
 
 const MAX_STEPS_PER_FRAME = 16;
 const MESSAGE_TIME = 2600;
@@ -216,8 +225,15 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const showSeason = () => {
     const name = seasonName();
     if (seasonEl.hidden === !!name) seasonEl.hidden = !name;
-    if (name && seasonEl.textContent !== name) { seasonEl.textContent = name; seasonEl.dataset.season = name; seasonEl.title = `Season: ${name}. Seasons change every ${SEASON_LEN / 60} minutes.`; }
+    if (name && seasonEl.dataset.season !== name) {
+      // an icon and the name; phones show the icon alone (Alex, 2026-11-30), tap it for the name
+      seasonEl.innerHTML = `${SEASON_ICONS[name]}<span class="topbar-season-text">${name}</span>`;
+      seasonEl.dataset.season = name;
+      seasonEl.title = `Season: ${name}. Seasons change every ${SEASON_LEN / 60} minutes.`;
+      seasonEl.setAttribute('aria-label', `Season: ${name}`);
+    }
   };
+  seasonEl.addEventListener('click', () => { const name = seasonName(); if (name) show(SEASON_SAY[name]); });
   /** Every game gets a UUID when it starts (online games use the server's match id). */
   const setGameId = (id: string) => {
     root.dataset.gameId = id;
