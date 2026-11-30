@@ -6,7 +6,7 @@ import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addBuilding, addUnit, kill, power } from './entity.ts';
 import { orderHarvest, orderHaul } from './order.ts';
-import { available, cancel, enqueue, sitesOf, startSite } from './production.ts';
+import { ageNeeds, available, cancel, enqueue, lockedResearch, sitesOf, startSite } from './production.ts';
 import { advanceSite, canPlace, scrap } from './building.ts';
 import { refitTime, toggleRefit } from './refit.ts';
 import { OIL_TRICKLE } from '../data/economy.ts';
@@ -155,11 +155,24 @@ describe('production', () => {
     expect(available(0, 'infantry')).toContain('rifleman');
     expect(available(0, 'infantry')).not.toContain('rocket');
     expect(available(0, 'structure')).toContain('turret');
+    // Modern waits on a Barracks, War Factory and Armory upgraded to Industrial (Alex, 2026-11-30)
+    expect(available(0, 'tech')).not.toContain('age2');
+    expect(lockedResearch(0)).toContain('age2');
+    expect(ageNeeds(0, 'age2')).toEqual(['factory', 'armory']);
+    const factory = addBuilding('factory', 0, 22, 82, false), armory = addBuilding('armory', 0, 25, 82, false);
+    factory.lvl = 0; armory.lvl = 0;
+    for (const x of [28, 31, 34]) addBuilding('power', 0, x, 82, false); // enough power for them
+    expect(ageNeeds(0, 'age2')).toEqual(['factory', 'armory']);
+    G.credits[0] = 5000; G.wood[0] = 5000;
+    expect(toggleRefit(factory)).toBe(true);
+    expect(toggleRefit(armory)).toBe(true);
+    run(Math.max(refitTime(factory), refitTime(armory)) + 1);
+    expect(ageNeeds(0, 'age2')).toEqual([]);
     // Modern: oil and nothing else
     expect(available(0, 'tech')).toContain('age2');
     G.credits[0] = 0; G.wood[0] = 0; G.oil[0] = 5000;
     expect(enqueue(0, 'age2')).toBe(true);
-    run(65);
+    run(TECH.age2.t + 5);
     expect(G.era[0]).toBe(2);
     reachAge(0, 2);
     expect(available(0, 'infantry')).toContain('rocket');

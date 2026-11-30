@@ -270,7 +270,8 @@ export const SCENARIOS: Record<string, (seed: number) => JamResult> = {
     const away = [Math.sign(home.x - foe.x), Math.sign(home.y - foe.y)];
     const spot: [number, number] = [home.tx + 1 + away[0] * 5, home.ty + 1 + away[1] * 5];
     let n = 0;
-    const r = play('base', [], 60, (t) => {
+    // 75s: on seed 17 one straggler takes the long way round the base the computer builds since ages got dearer (2026-11-30)
+    const r = play('base', [], 75, (t) => {
       if (n >= 50 || t < 420 + n * 0.4) return null;
       const u = addUnit(MIX[n++ % MIX.length], 0, (bar.tx + bar.w + 0.5) * TS, (bar.ty + (n % bar.h) + 0.5) * TS);
       orderMove(u, spot[0], spot[1]);

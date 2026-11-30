@@ -10,7 +10,7 @@
 import { autoGather } from './autogather.ts';
 import { aiPace, leaderHandicap } from './ai.ts';
 import { ARMY_SLOW_FROM, ARMY_SLOW_STEP, LEADER_SPEED } from '../data/economy.ts';
-import { refitBonus } from './refit.ts';
+import { raiseTo, refitBonus } from './refit.ts';
 import { G, say, type Ent, type Production, type ProductionItem, type ProductionLine } from './state.ts';
 import { noteTrained } from './stats.ts';
 import { TS } from './const.ts';
@@ -135,8 +135,24 @@ export function nextUpgrades(team: number): TechType[] {
  * in the sidebar with what it's waiting for). Only where that building stands.
  */
 export function lockedResearch(team: number): TechType[] {
-  return TECH_TYPES.filter((t) => { const b = techGate(t); return !!b && hasBuilding(team, b) && techNext(team, t) && !techOpen(team, t) && revealed(team, t); });
+  const levels = TECH_TYPES.filter((t) => { const b = techGate(t); return !!b && hasBuilding(team, b) && techNext(team, t) && !techOpen(team, t) && revealed(team, t); });
+  // the next age, once what it requires stands, while it waits on building upgrades
+  const age = nextTech(team);
+  if (age && revealed(team, age) && TECH[age].requires.every((r) => hasBuilding(team, r)) && ageNeeds(team, age).length) levels.push(age);
+  return levels;
 }
+
+/**
+ * Buildings a research waits on being upgraded to the age it starts in (Alex, 2026-11-30: Modern
+ * needs a Barracks, War Factory and Armory upgraded to Industrial), in data order. One of each type
+ * is enough; one not built yet counts as missing too.
+ */
+export function ageNeeds(team: number, t: TechType): BldType[] {
+  return (TECH[t].upgraded ?? []).filter((b) => bldLevel(team, b) < TECH[t].era);
+}
+
+/** The building a greyed research is waiting on: its own building's upgrade, or the first one an age needs upgraded. */
+export const researchGate = (team: number, t: TechType): BldType | null => techGate(t) ?? ageNeeds(team, t)[0] ?? null;
 
 /** The level a research builds on (Surgeons on Field Dressing, Rifled Barrels on Tempered Steel), if any. */
 function prevLevel(t: TechType): TechType | null {
@@ -176,7 +192,7 @@ function researchable(team: number, line: ProductionLine): TechType[] {
   if (!producerOf(team, line)) return [];
   if (line === 'armory') return nextUpgrades(team).filter((t) => revealed(team, t));
   if (line === 'hospital') return [nextHeal(team), nextMech(team)].filter((t): t is TechType => !!t);
-  return [nextTech(team), nextWard(team)].filter((t): t is TechType => !!t && revealed(team, t) && TECH[t].requires.every((r) => hasBuilding(team, r)));
+  return [nextTech(team), nextWard(team)].filter((t): t is TechType => !!t && revealed(team, t) && TECH[t].requires.every((r) => hasBuilding(team, r)) && !ageNeeds(team, t).length);
 }
 
 /** A unit with a `limit` (the Titan) can't be trained while that many are alive or in training. */
@@ -534,7 +550,9 @@ function advance(team: number, type: TechType): void {
     return;
   }
   G.era[team] = Math.min(LAST_ERA, Math.max(eraOf(team), age ?? 0));
-  say(team, `${ERA[G.era[team]].name} age reached`);
+  // the age's research upgrades the side's Town Halls with it: no separate upgrade to pay for
+  for (const e of G.ents) if (!e.dead && e.team === team && e.type === 'yard' && e.done) raiseTo(e, G.era[team]);
+  say(team, `${ERA[G.era[team]].name} age reached: Town Hall upgraded`);
 }
 
 /** A unit that fights (not a Worker, Harvester or Medic): these count toward the army and train slower as it grows. */

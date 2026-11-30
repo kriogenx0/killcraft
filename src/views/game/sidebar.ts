@@ -4,7 +4,7 @@ import { G } from '../../game/state.ts';
 import { UNIT, isUnitType } from '../../data/unit.ts';
 import { dpsText, teamWeaponBonus } from '../../game/dps.ts';
 import { BUILDING, type BldType } from '../../data/building.ts';
-import { atLimit, available, lockedResearch, techGate, unitNeeds, unitUpgradeNeeds, unitSlots, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
+import { atLimit, available, lockedResearch, ageNeeds, researchGate, unitNeeds, unitUpgradeNeeds, unitSlots, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
 import { dispatch } from './dispatch.ts';
 import { buildCellHtml } from './components/build_cell.ts';
 import { ICON } from './render/icon.ts';
@@ -12,7 +12,8 @@ import { V, ownSelected, spectating } from './view_state.ts';
 import { hotkeyProducers, groupForKey, linesOf, groupsOf, groupOfType, hotkeyOf, itemsForKey, producerOfType } from './hotkeys.ts';
 import { buildingIcon } from './render3d/icon3d.ts';
 import { eraOf } from '../../game/production.ts';
-import { isTechType, techLevel } from '../../data/era.ts';
+import { ERA, TECH, isTechType, techLevel } from '../../data/era.ts';
+import { hasBuilding } from '../../game/entity.ts';
 import { hideTooltip, showTooltip } from '../../components/tooltip/tooltip.ts';
 import { priceText } from './components/build_cell.ts';
 import { keyLabel } from './keyboard.ts';
@@ -176,7 +177,7 @@ export function refreshSidebar(): void {
     const unpaid = structure ? sites.some((e) => e.unpaid) && !sites.some((e) => !e.unpaid) : !!first && head === first && !first.paid;
     const need = unpaid ? waitingFor(V.team, type) : null;
     // waiting on a building's upgrade (it opens the next round of what that building offers), or on a building
-    const gatedTech = isTechType(type) && gated.includes(type) ? techGate(type) : null;
+    const gatedTech = isTechType(type) && gated.includes(type) ? researchGate(V.team, type) : null;
     const upNeeds = gatedTech ?? (isUnitType(type) && !trainable.has(type) ? unitUpgradeNeeds(V.team, type) : null);
     const needs = upNeeds ? null : isUnitType(type) && !trainable.has(type) ? unitNeeds(V.team, type) ?? 'yard' : null;
     locked.add(type);
@@ -212,7 +213,17 @@ function tooltipHtml(t: Buildable): string {
   const wt = isUnitType(t) ? UNIT[t].weapon : t in BUILDING ? BUILDING[t as BldType].weapon : null;
   const dps = wt ? ` · DPS ${dpsText(wt, isUnitType(t) ? teamWeaponBonus(V.team, t) : 1)}` : '';
   const via = key && p ? `<br><small>Hotkey (if another building is selected, select the ${BUILDING[p].name} first)</small>` : '';
-  return `<b>${nameOf(t)}</b>${keys}<br>${descOf(t)}<br><small>${priceText(priceOf(t))} · ${timeText(t)}${dps}</small>${via}`;
+  return `<b>${nameOf(t)}</b>${keys}<br>${descOf(t)}<br><small>${priceText(priceOf(t))} · ${timeText(t)}${dps}</small>${missingHtml(t)}${via}`;
+}
+
+/** What an age still waits on, listed in the tooltip: each building to upgrade, or to build first. */
+function missingHtml(t: Buildable): string {
+  if (!isTechType(t)) return '';
+  const need = ageNeeds(V.team, t);
+  if (!need.length) return '';
+  const era = ERA[TECH[t].era].name;
+  const items = need.map((b) => `<li>${hasBuilding(V.team, b) ? `Upgrade a ${BUILDING[b].name} to ${era}` : `Build a ${BUILDING[b].name} and upgrade it to ${era}`}</li>`).join('');
+  return `<div class="tooltip-missing"><small>Still needed:</small><ul>${items}</ul></div>`;
 }
 
 export function initSidebar(structures: HTMLElement, units: HTMLElement, tooltip: HTMLElement): void {

@@ -59,6 +59,8 @@ export interface TechDef {
   t: number;
   /** buildings that must exist before the research can start */
   requires: BldType[];
+  /** buildings that must also be upgraded to the age the research starts in (`era`) first: one of each type is enough */
+  upgraded?: BldType[];
   /** preferred hotkey letter; otherwise one is picked from the name (views/game/hotkeys.ts) */
   key?: string;
   /** the hotkey sub-menu it sits in at its producer (views/game/hotkeys.ts) */
@@ -76,9 +78,13 @@ export const MAX_HEAL = HEAL_RATE.length - 1;
 export const HOSPITAL_HEAL = 1.25;
 const fullIn = (lvl: number) => `${Math.round(1 / HEAL_RATE[lvl])}s`;
 
+/** What the Modern age waits on: a Barracks, War Factory and Armory each upgraded to Industrial. */
+export const AGE2_UPGRADED: BldType[] = ['barracks', 'factory', 'armory'];
+
 export const TECH: Record<TechType, TechDef> = {
-  age1: { name: 'Industrial Age', era: 0, age: 1, cost: 400, wood: 100, t: 30, requires: ['works'], desc: `Advance to the Industrial age. Needs the Engine Works. Unlocks ${ERA[1].desc}` },
-  age2: { name: 'Modern Age', era: 1, age: 2, cost: 0, oil: 800, t: 60, requires: [], desc: `Advance to the Modern age. Paid for in oil alone. Unlocks ${ERA[2].desc}` },
+  age1: { name: 'Industrial Age', era: 0, age: 1, cost: 1000, wood: 150, t: 60, requires: ['works'], desc: `Advance to the Industrial age, upgrading your Town Hall with it. Needs the Engine Works. Unlocks ${ERA[1].desc}` },
+  // Alex (2026-11-30): ages take longer and cost more, they upgrade the Town Hall too, and Modern needs the army's buildings upgraded to Industrial first
+  age2: { name: 'Modern Age', era: 1, age: 2, cost: 0, oil: 1200, t: 120, requires: [], upgraded: AGE2_UPGRADED, desc: `Advance to the Modern age, upgrading your Town Hall with it. Paid for in oil alone. Needs a Barracks, War Factory and Armory upgraded to the Industrial age. Unlocks ${ERA[2].desc}` },
   heal1: { name: 'Field Dressing', era: 0, heal: 1, at: 'hospital', cost: 400, t: 25, requires: ['hospital'], desc: `Infantry and knights heal twice as fast (full health in ${fullIn(1)}).` },
   heal2: { name: 'Surgeons', era: 1, heal: 2, at: 'hospital', cost: 800, t: 35, requires: ['hospital'], desc: `Infantry and knights heal twice as fast again (full health in ${fullIn(2)}).` },
   heal3: { name: 'Antibiotics', era: 2, heal: 3, at: 'hospital', cost: 1200, t: 45, requires: ['hospital'], desc: `Infantry and knights heal twice as fast again (full health in ${fullIn(3)}).` },

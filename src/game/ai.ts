@@ -17,7 +17,7 @@ import { WOOD_BANKS } from './chop.ts';
 import { ORE_WORTH } from '../data/ore.ts';
 import { walkDist } from './ore.ts';
 import { findPath } from './path.ts';
-import { atLimit, available, canAfford, costOf, enqueue, priceOf, sitesOf, startSite, type Buildable } from './production.ts';
+import { ageNeeds, atLimit, available, canAfford, costOf, enqueue, nextTech, priceOf, sitesOf, startSite, type Buildable } from './production.ts';
 import { oilLeft, oilNear, treesNear, woodNear } from './economy.ts';
 import { CHOPPERS_PER_MILL } from '../data/economy.ts';
 import { orderFix, orderHarvest, orderMove, setStance, orderHaul, setOrder } from './order.ts';
@@ -200,6 +200,10 @@ function nextStructure(team: number, walling: boolean): BldType | null {
   }
   const grow = expansion(team, can);
   if (grow) return grow;
+  // a building the next age waits on (Modern: Barracks, War Factory, Armory) and the side has none of
+  // (once the base's core, a Refinery and a Barracks, stands: before that the plan comes first)
+  const missing = hasBuilding(team, 'refinery') && hasBuilding(team, 'barracks') && ageWaitsOn(team).find((b) => countOf(team, b) === 0 && can.includes(b));
+  if (missing) return missing;
   const need: Partial<Record<BldType, number>> = {};
   for (const t of PLAN) {
     // structures from a later age wait until the research is done
@@ -751,6 +755,12 @@ function research(team: number): void {
 const REFIT_FIRST: BldType[] = ['yard', 'refinery', 'barracks', 'factory', 'power', 'armory', 'airfield', 'magetower', 'tower', 'turret', 'flak', 'hospital', 'derrick'];
 const refitRank = (b: Ent): number => { const i = REFIT_FIRST.indexOf(b.type as BldType); return i < 0 ? REFIT_FIRST.length : i; };
 
+/** Buildings the next age waits on being upgraded (Modern: Barracks, War Factory, Armory): they go first. */
+const ageWaitsOn = (team: number): BldType[] => { const age = nextTech(team); return age ? ageNeeds(team, age) : []; };
+
+/** Oil kept back for the next age (Modern is paid in oil alone): troops and research don't spend it. */
+const ageOil = (team: number): number => { const age = nextTech(team); return age ? priceOf(age).oil : 0; };
+
 /** Ore the computer keeps back for troops and repairs when paying for an upgrade. */
 const REFIT_RESERVE = 100;
 /** The army it takes before the computer puts training aside to save for an upgrade, and the dearest upgrade it saves for. */
@@ -764,16 +774,19 @@ const REFIT_SAVE_MAX = 700;
 function refits(team: number): void {
   const own = G.ents.filter((b) => !b.dead && b.team === team && b.kind === 'bld');
   if (own.some((b) => b.upT != null)) return;
-  const due = own.filter(canRefit).sort((x, y) => refitRank(x) - refitRank(y));
+  const first = ageWaitsOn(team), rank = (b: Ent) => (first.includes(b.type as BldType) ? -1 : refitRank(b));
+  const due = own.filter(canRefit).sort((x, y) => rank(x) - rank(y));
   const b = due.find((c) => {
     const p = refitPrice(c);
     return G.credits[team] >= p.ore + Math.max(REFIT_RESERVE, workerKeep()) && G.wood[team] >= p.wood;
   });
   if (b) { toggleRefit(b); ais[team].refitSave = 0; return; }
   // can't afford one yet: once there's an army to hold the base, troops wait while it saves up
-  const next = due.find((c) => refitPrice(c).ore <= REFIT_SAVE_MAX);
+  // one the next age waits on is saved for whatever it costs, even before there's much of an army
+  const urgent = due.find((c) => first.includes(c.type as BldType));
+  const next = urgent ?? due.find((c) => refitPrice(c).ore <= REFIT_SAVE_MAX);
   const army = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e)).length;
-  ais[team].refitSave = next && army >= REFIT_ARMY ? refitPrice(next).ore + REFIT_RESERVE : 0;
+  ais[team].refitSave = next && (army >= REFIT_ARMY || urgent) ? refitPrice(next).ore + REFIT_RESERVE : 0;
 }
 
 /** A Lumber Mill going up, or one standing by trees: wood is (or soon will be) coming in. */
@@ -794,7 +807,8 @@ export function stockOf(team: number): Record<'ore' | 'wood' | 'oil', Stock> {
   return {
     ore: one(G.credits[team], A?.reserve ?? 0, STOCK.ore),
     wood: one(G.wood[team], A?.reserveWood ?? 0, STOCK.wood),
-    oil: one(G.oil[team], 0, STOCK.oil),
+    // saving oil for the next age (Modern costs oil alone) keeps the derricks manned until it's in the bank
+    oil: one(G.oil[team], ageOil(team) ? ageOil(team) + 150 : 0, STOCK.oil),
   };
 }
 
@@ -880,13 +894,14 @@ function armory(team: number): void {
   const t = (mine.length ? mine : can).reduce((a, b) => (costOf(b) < costOf(a) ? b : a));
   // don't starve the next age: keep its price in the bank too
   const age = available(team, 'tech').filter(isTechType).find((x) => TECH[x].age != null);
+  if (priceOf(t).oil > 0 && G.oil[team] - ageOil(team) < priceOf(t).oil) return;
   if (G.credits[team] > costOf(t) * 0.6 + 600 + (age ? costOf(age) * 0.3 : 0)) enqueue(team, t);
 }
 
 /** Pick from weighted options, skipping anything the team can't build yet or lacks the wood or oil for. */
 function pick(team: number, line: 'infantry' | 'vehicle' | 'air', options: [UnitType, number][]): UnitType | null {
   const can = available(team, line), wood = G.wood[team] - (ais[team].reserveWood ?? 0);
-  const enough = (t: UnitType) => { const p = priceOf(t); return (p.wood <= 0 || wood >= p.wood) && G.oil[team] >= p.oil && (!p.aether || (G.aether[team] ?? 0) >= p.aether + shrineAether(team)); };
+  const enough = (t: UnitType) => { const p = priceOf(t); return (p.wood <= 0 || wood >= p.wood) && (p.oil <= 0 || G.oil[team] - ageOil(team) >= p.oil) && (!p.aether || (G.aether[team] ?? 0) >= p.aether + shrineAether(team)); };
   const ok = options.filter(([t, w]) => w > 0 && can.includes(t) && enough(t) && !atLimit(team, t));
   let r = Math.random() * ok.reduce((s, [, w]) => s + w, 0);
   for (const [t, w] of ok) if ((r -= w) < 0) return t;

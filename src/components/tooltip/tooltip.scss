@@ -25,6 +25,17 @@
     font-weight: normal;
     color: var(--color-gold);
   }
+
+  // what a research still waits on (an age's building upgrades)
+  .tooltip-missing {
+    margin-top: $space-1;
+    color: var(--color-danger);
+
+    ul {
+      margin: 0;
+      padding-left: $space-3;
+    }
+  }
 }
 
 @keyframes ui-tooltip-in {

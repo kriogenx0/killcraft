@@ -11,6 +11,8 @@ import { refitTime, toggleRefit } from './refit.ts';
 import { TECH, TECH_TYPES, UPGRADE_TRACKS, ERA } from '../data/era.ts';
 
 // these tests time production exactly: switch off the leader's handicaps (one side always ends up far ahead here)
+// the Armory's own gated levels (the next age can also wait on upgrades: see the Modern test)
+const armoryLocked = () => lockedResearch(0).filter((t) => TECH[t].at === 'armory');
 vi.mock('../data/economy.ts', async (orig) => ({ ...(await orig<typeof import('../data/economy.ts')>()), LEADER_SPEED: 1, LEADER_PLANTS: 1 }));
 
 function run(seconds: number): void {
@@ -70,14 +72,14 @@ describe('Armory upgrades', () => {
     // the Industrial age alone isn't enough: the Medieval Armory has to be upgraded
     G.era[0] = 1;
     expect(available(0, 'armory')).toEqual([]);
-    expect(lockedResearch(0)).toEqual(['infWeapon2', 'infArmor2', 'vehWeapon2', 'vehArmor2']);
+    expect(armoryLocked()).toEqual(['infWeapon2', 'infArmor2', 'vehWeapon2', 'vehArmor2']);
     expect(enqueue(0, 'infWeapon2')).toBe(false);
     expect(unlocksAt(0, 'armory', 1)).toEqual(['Rifled Barrels', 'Steel Helmets', 'High-Explosive Shells', 'Riveted Plate']);
     expect(toggleRefit(armory)).toBe(true);
     run(refitTime(armory) + 1);
     expect(armory.lvl).toBe(1);
     expect(available(0, 'armory')).toEqual(['infWeapon2', 'infArmor2', 'vehWeapon2', 'vehArmor2']);
-    expect(lockedResearch(0)).toEqual([]);
+    expect(armoryLocked()).toEqual([]);
     expect(enqueue(0, 'infWeapon2')).toBe(true);
     run(TECH.infWeapon2.t + 1);
     expect(G.upg[0].infWeapon).toBe(2);
@@ -92,7 +94,7 @@ describe('Armory upgrades', () => {
 
   it('a newly built Armory comes in its age and opens that round at once; a gated level shows only where an Armory stands', () => {
     reachAge(0, 1);
-    expect(lockedResearch(0)).toEqual([]);
+    expect(armoryLocked()).toEqual([]);
     addBuilding('armory', 0, 16, 50, false);
     expect(available(0, 'armory')).toEqual(['infWeapon1', 'infArmor1', 'vehWeapon1', 'vehArmor1']);
     Object.assign(G, { credits: [9000, 9000], wood: [9000, 9000], oil: [9000, 9000] });

@@ -47,6 +47,19 @@ export function toggleRefit(b: Ent): boolean {
   return true;
 }
 
+/**
+ * Raise a building to an upgrade level at once (an age's research takes the Town Hall with it,
+ * Alex 2026-11-30). An upgrade it had under way is called off and refunded.
+ */
+export function raiseTo(b: Ent, lvl: number): void {
+  if (lvlOf(b) >= lvl) return;
+  if (b.upT != null) toggleRefit(b);
+  b.lvl = lvl;
+  const max = bldHp(b.type as BldType, lvl);
+  b.hp += max - b.maxhp;
+  b.maxhp = max;
+}
+
 /** Work on an upgrade under way; half speed on low power. */
 export function updRefit(b: Ent, dt: number, slow: boolean): void {
   if (b.upT == null) return;
