@@ -48,6 +48,7 @@ import { updateUnicorns3d } from './render3d/unicorns3d.ts';
 import { updateSheep3d } from './render3d/sheep3d.ts';
 import { resetEntities3d, syncEntities } from './render3d/entities3d.ts';
 import { initFx3d, updateFx3d } from './render3d/fx3d.ts';
+import { initBlood3d, updateBlood3d } from './render3d/blood3d.ts';
 import { initBurning, updateBurning } from './render3d/burn3d.ts';
 import { animatePortals3d, initPortals3d } from './render3d/portals3d.ts';
 import { animateHellGate3d, initHellGate3d } from './render3d/hellgate3d.ts';
@@ -63,7 +64,7 @@ import { updateFollow } from './follow_cam.ts';
 import { initTouchBar, refreshTouchBar } from './touch_bar.ts';
 import { initGroupBar, refreshGroupBar } from './group_bar.ts';
 import { clearAlerts, initAlerts, pushAlert } from './alerts.ts';
-import { ageMarkers, centerCam, clampCam, V } from './view_state.ts';
+import { ageMarkers, centerCam, clampCam, toggleBlood, V } from './view_state.ts';
 import { perfEnd, perfLap, perfStart } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
 import { stageBattle } from '../../sim/stage.ts';
@@ -235,6 +236,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     resetEntities3d();
     clearAlerts();
     initFx3d();
+    initBlood3d();
     initBurning();
     initSnow3d();
   };
@@ -599,6 +601,11 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   (window as unknown as { killcraftLog: () => string }).killcraftLog = computerLog;
   const logBtn = must<HTMLButtonElement>(root, '.game-paused-log');
   logBtn.addEventListener('click', async () => { show(await copyText(computerLog()) ? 'Computer log copied' : "Couldn't copy the log"); });
+  // Blood on or off, remembered on this device (Alex 2026-11-30: lots of blood, with a way to disable it)
+  const bloodBtn = must<HTMLButtonElement>(root, '.game-paused-blood');
+  const showBlood = () => { bloodBtn.textContent = V.blood ? 'Blood: On' : 'Blood: Off'; bloodBtn.setAttribute('aria-pressed', String(V.blood)); };
+  showBlood();
+  bloodBtn.addEventListener('click', () => { toggleBlood(); showBlood(); });
   must(root, '.game-paused-new').addEventListener('click', () => { V.paused = true; setup.open(false); });
   // End Game: a second tap confirms, then the game is dropped (save and address) for the main menu
   const quitBtn = must<HTMLButtonElement>(root, '.game-paused-quit');
@@ -736,6 +743,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       updateUnicorns3d();
       updateSheep3d();
       updateFx3d();
+      updateBlood3d();
       updateSnow3d(V.paused ? 0 : dt);
       updateSnowCover();
       updateBurning(V.paused ? 0 : dt);
