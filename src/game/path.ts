@@ -1,7 +1,7 @@
 // A* on the tile grid (portals count as a one-step link between their two gates), then
 // string-pulled so units walk straight lines.
 import { G, blkAt, isAir, isShip, onSeaGrid, tileOf, withGrid, type Ent, type Target, type Tile } from './state.ts';
-import { MW, MH, TS, SHALLOW } from './const.ts';
+import { MW, MH, TS, SHALLOW, MAX_CELLS } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
 import { clamp } from '../util/math.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
@@ -14,10 +14,10 @@ export const DIRS: [number, number, number][] = [
 /** Path cost of stepping through a portal, in tiles. */
 export const PORTAL_COST = 1;
 
-const gScore = new Float32Array(MW * MH);
-const cameFrom = new Int32Array(MW * MH);
-const openStamp = new Int32Array(MW * MH);
-const closedStamp = new Int32Array(MW * MH);
+const gScore = new Float32Array(MAX_CELLS);
+const cameFrom = new Int32Array(MAX_CELLS);
+const openStamp = new Int32Array(MAX_CELLS);
+const closedStamp = new Int32Array(MAX_CELLS);
 let stamp = 0;
 
 /** Closest unblocked tile in growing square rings around (gx, gy). */

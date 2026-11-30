@@ -3,6 +3,7 @@ import { G } from './state.ts';
 import { MW, MH, TREE, WATER, SHALLOW, walkable } from './const.ts';
 import { initWorld } from './world.ts';
 import { mapLayout } from './map.ts';
+import { GATE_TILE } from '../data/hell.ts';
 import { MAP_KINDS, mapOf, type MapKind } from '../data/setup.ts';
 import { playMatch } from '../sim/match.ts';
 
@@ -43,7 +44,7 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
         }
         for (const [x, y] of yards) expect(home[(y + 1) * MW + x + 4]).toBe(1);
         // the middle, where the Gate of Hell and the middle ore field are
-        expect(home[47 * MW + 48]).toBe(1);
+        expect(home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1]).toBe(1);
         // every ore field can be walked to (some tile beside its rock)
         for (const [x, y] of ore) expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx])).toBe(true);
         // wood near every base, and plenty over the map

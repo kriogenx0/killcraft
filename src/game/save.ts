@@ -1,7 +1,7 @@
 // Save and restore a whole game in progress, so a solo game survives a page refresh. The saved
 // form is a structured clone (IndexedDB stores it as is): entities keep pointing at the same
 // objects, and typed arrays, Maps and Sets come back as they were.
-import { G } from './state.ts';
+import { G, setMapSize } from './state.ts';
 import { ais } from './ai.ts';
 
 /** Parts of G that are per-process settings or short-lived effects, not the game itself. */
@@ -30,6 +30,8 @@ const isTyped = (v: unknown): v is Uint8Array | Int8Array | Int16Array | Int32Ar
 export function restoreWorld(s: SavedWorld): boolean {
   if (!s || s.v !== SAVE_VERSION || !s.g) return false;
   const live = G as unknown as Record<string, unknown>;
+  // back to the map's size first (a water map is bigger), so the saved grids fit
+  setMapSize(Number(s.g.mw) || 96, Number(s.g.mh) || 96);
   for (const [k, v] of Object.entries(s.g)) {
     if (SKIP.has(k) || !(k in G)) continue;
     const cur = live[k];

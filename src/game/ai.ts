@@ -6,7 +6,7 @@ import { REVIVE_PRICE, fallenAllies, revive } from './revive.ts';
 import { G, oreLoadOf, allied, bldDef, escort, hostile, isAir, isShip, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
 import { found } from './fog.ts';
 import { TECH, isTechType, type TechType } from '../data/era.ts';
-import { MH, MW, TS } from './const.ts';
+import { MH, MW, TS, MAX_CELLS } from './const.ts';
 import { clamp } from '../util/math.ts';
 import { BUILDING, EXPAND_GAP, isExpansion, isWall, type BldType } from '../data/building.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
@@ -351,7 +351,7 @@ function clearAround(x: number, y: number): boolean {
 const SEAL_BOX = 26;
 
 // scratch space for the flood fill, reused: the computer runs it for every spot it considers
-const fillSeen = new Uint8Array(MW * MH), fillExtra = new Uint8Array(MW * MH), fillStack = new Int32Array(MW * MH);
+const fillSeen = new Uint8Array(MAX_CELLS), fillExtra = new Uint8Array(MAX_CELLS), fillStack = new Int32Array(MAX_CELLS);
 
 /**
  * Own ground units, and own structures, that can walk (or be walked up to) from the yard, with the

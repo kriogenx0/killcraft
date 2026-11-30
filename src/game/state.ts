@@ -8,7 +8,8 @@ import type { ProjectileKind } from '../data/weapon.ts';
 import type { SpellType } from '../data/spells.ts';
 import { BUILDING, type BldType } from '../data/building.ts';
 import type { TechType, UpgradeTrack } from '../data/era.ts';
-import { MW, MH, TS } from './const.ts';
+import { MW, MH, TS, setDims } from './const.ts';
+import { GATE_TILE } from '../data/hell.ts';
 import { clamp } from '../util/math.ts';
 import type { SideStats } from './stats.ts';
 
@@ -415,6 +416,9 @@ export const G = {
   sight: [new Uint8Array(MW * MH), new Uint8Array(MW * MH)],
   /** fog of the team being viewed on this screen (an alias of sight[viewer]) */
   vis: new Uint8Array(MW * MH),
+  /** the map's size in tiles (MW x MH), kept with a save so it comes back at that size */
+  mw: 96,
+  mh: 96,
   /** the team this screen shows (the local player) */
   viewer: 0,
   /** number of sides in the match (2, or 4 for a free-for-all) */
@@ -564,8 +568,34 @@ export function valid(id: number | null | undefined): Ent | null {
 export const tileOf = (v: number): number => clamp(Math.floor(v / TS), 0, MW - 1);
 
 /** The two movement grids: land (G.blk normally) and sea (G.sblk). Saves copy into these same arrays. */
-export const LAND_BLK = G.blk;
-export const SEA_BLK = G.sblk;
+export let LAND_BLK = G.blk;
+export let SEA_BLK = G.sblk;
+
+/** The tile grids of G, remade at a new size by setMapSize. */
+const GRIDS = ['terr', 'elev', 'ore', 'scrap', 'oilField', 'treeWood', 'treeFire', 'blk', 'sblk', 'warp', 'warpTeam'] as const;
+
+/**
+ * Set the map's size in tiles for the next game (MW x MH), remaking every tile grid at that size.
+ * Called by initWorld, and by a restored save, before anything is put on the map.
+ */
+export function setMapSize(w: number, h = w): void {
+  G.mw = w; G.mh = h;
+  if (w === MW && h === MH && G.terr.length === w * h) return;
+  setDims(w, h);
+  const live = G as unknown as Record<string, Uint8Array | Float32Array | Int16Array | Int32Array | Int8Array>;
+  for (const k of GRIDS) {
+    const old = live[k], fresh = new (old.constructor as Uint8ArrayConstructor)(MW * MH);
+    if (k === 'warp' || k === 'warpTeam') fresh.fill(-1);
+    live[k] = fresh;
+  }
+  G.sight = G.sight.map(() => new Uint8Array(MW * MH));
+  G.vis = G.sight[G.viewer] ?? new Uint8Array(MW * MH);
+  LAND_BLK = G.blk;
+  SEA_BLK = G.sblk;
+  // the Gate of Hell stands in the middle of the map
+  GATE_TILE[0] = Math.floor(MW / 2) - 1;
+  GATE_TILE[1] = Math.floor(MH / 2) - 2;
+}
 /** Is the sea grid swapped in as G.blk (a ship's turn)? */
 export const onSeaGrid = (): boolean => G.blk === SEA_BLK;
 /**

@@ -6,7 +6,7 @@ import { G, isShip, type Ent } from './state.ts';
 import { GRASS, MH, MW, SHALLOW, STEP, TS, WATER } from './const.ts';
 import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
-import { addBuilding, addSource, addUnit } from './entity.ts';
+import { addBuilding, addUnit } from './entity.ts';
 import { rebuildBlk } from './map.ts';
 import { applyCommand } from './command.ts';
 import { canPlaceType } from './building.ts';
@@ -25,6 +25,7 @@ beforeEach(() => {
   G.demo = true;
   ais[0].on = ais[1].on = false;
   initWorld(1234);
+  G.banned = []; // ships are only on the water maps; this test makes its own sea
   G.ents = [];
   G.byId.clear();
   G.projs = [];
@@ -51,13 +52,14 @@ afterEach(() => {
 const shipyardAt = (team: number, tx: number, ty: number): Ent => { const b = addBuilding('shipyard', team, tx, ty, false); rebuildBlk(); return b; };
 
 describe('the Shipyard', () => {
-  it('goes on open water against any explored shore away from the enemy, never on land or far out at sea', () => {
+  it('stands on the shore, part on the beach and part in the water, on any explored coast away from the enemy', () => {
     addBuilding('barracks', 0, SHORE - 4, 30, false);
     rebuildBlk();
-    expect(canPlaceType('shipyard', SHORE, 29, 0)).toBe(true);
-    expect(canPlaceType('shipyard', SHORE - 4, 34, 0)).toBe(false); // on land
-    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out of reach of the beach
-    expect(canPlaceType('shipyard', SHORE + 20, 64, 0)).toBe(true); // a far shore: the spit of land down the coast
+    expect(canPlaceType('shipyard', SHORE - 1, 29, 0)).toBe(true);
+    expect(canPlaceType('shipyard', SHORE, 29, 0)).toBe(false); // all in the water
+    expect(canPlaceType('shipyard', SHORE - 4, 34, 0)).toBe(false); // all on land
+    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out at sea
+    expect(canPlaceType('shipyard', SHORE + 19, 64, 0)).toBe(true); // a far shore: the spit of land down the coast
   });
 
   it('trains ships, which come out onto the water', () => {
@@ -91,22 +93,14 @@ describe('ships at sea', () => {
     expect(Math.hypot(s.x / TS - (SHORE + 22.5), s.y / TS - 70.5)).toBeLessThan(2.5);
   });
 
-  it('a Work Boat fishes sea ore and oil and unloads them at the Shipyard', () => {
+  it('a Work Boat pumps offshore oil and unloads it at the Shipyard', () => {
     shipyardAt(0, SHORE, 30);
-    addSource(SHORE + 8, 31);
-    for (let dy = -2; dy <= 2; dy++) for (let dx = 1; dx <= 3; dx++) G.ore[(31 + dy) * MW + SHORE + 8 + dx] = 400;
     for (let dy = 0; dy < 3; dy++) G.oilField[(40 + dy) * MW + SHORE + 6] = 500;
     rebuildBlk();
-    const ore0 = G.credits[0], oil0 = G.oil[0];
-    const b = addUnit('workboat', 0, (SHORE + 4) * TS, 34 * TS);
-    G.oil[0] = 0; // short of oil: it goes for the slick first
+    addUnit('workboat', 0, (SHORE + 4) * TS, 34 * TS);
+    G.oil[0] = 0;
     run(70);
-    expect(G.oil[0]).toBeGreaterThan(oil0 > 0 ? 0 : 100);
-    applyCommand(0, { c: 'harvest', ids: [b.id], tx: SHORE + 9, ty: 31 });
-    const ore1 = G.credits[0];
-    run(70);
-    expect(G.credits[0]).toBeGreaterThan(ore1 + 200);
-    expect(ore0).toBeGreaterThan(0);
+    expect(G.oil[0]).toBeGreaterThan(100);
   });
 });
 
@@ -168,11 +162,10 @@ describe('fighting at sea', () => {
 });
 
 describe('the computer at sea', () => {
-  it('builds a Shipyard by the shore once there is sea catch, then Work Boats and a warship', () => {
+  it('builds a Shipyard by the shore once there is oil at sea, then Work Boats and a warship', () => {
     addBuilding('refinery', 0, SHORE - 8, 26, false);
     addBuilding('barracks', 0, SHORE - 4, 34, false);
-    addSource(SHORE + 9, 30);
-    for (let dy = -2; dy <= 2; dy++) for (let dx = 1; dx <= 3; dx++) G.ore[(30 + dy) * MW + SHORE + 9 + dx] = 400;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = 1; dx <= 3; dx++) G.oilField[(30 + dy) * MW + SHORE + 9 + dx] = 400;
     rebuildBlk();
     G.credits[0] = 8000; G.wood[0] = 3000; G.oil[0] = 1000;
     ais[0].on = true;

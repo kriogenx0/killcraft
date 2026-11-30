@@ -1,7 +1,7 @@
 // While a structure is being placed: the ground where it may go, faintly tinted with a thin edge line,
 // draped over the hills like the fog sheet. Redrawn only when the zone changes.
 import * as THREE from 'three';
-import { MW, MH } from '../../../game/const.ts';
+import { MW, MH, MAX_CELLS } from '../../../game/const.ts';
 import { buildZone } from '../../../game/building.ts';
 import { ctx2d, mkCanvas } from '../../../util/canvas.ts';
 import { V } from '../view_state.ts';
@@ -15,7 +15,7 @@ const EVERY = 0.25;
 let mesh: THREE.Mesh | null = null;
 let tex: THREE.CanvasTexture | null = null;
 let canvas: HTMLCanvasElement | null = null;
-const zone = new Uint8Array(MW * MH), last = new Uint8Array(MW * MH);
+const zone = new Uint8Array(MAX_CELLS), last = new Uint8Array(MAX_CELLS);
 let lastKey = '', wait = 0;
 
 /** Add the (hidden) zone sheet to the world layer; called when the map is built. */

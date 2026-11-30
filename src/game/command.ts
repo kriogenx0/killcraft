@@ -169,7 +169,7 @@ export function applyCommand(team: number, cmd: Command): void {
       // on a tree, Workers chop wood; elsewhere, harvesters and Workers dig ore
       for (const u of ownUnits(team, cmd.ids)) if (isHarvester(u)) (G.terr[cmd.ty * MW + cmd.tx] === TREE ? orderChop : orderHarvest)(u, cmd.tx, cmd.ty);
       // Work Boats fish the sea ore or oil there (or the nearest)
-      else if (unitDef(u).trawl && !orderTrawl(u, cmd.tx, cmd.ty)) say(team, 'No ore or oil out on the water');
+      else if (unitDef(u).trawl && !orderTrawl(u, cmd.tx, cmd.ty)) say(team, 'No oil out on the water');
       break;
     case 'board': {
       const t = valid(cmd.target);

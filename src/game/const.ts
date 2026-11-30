@@ -2,8 +2,18 @@
 
 /** Tile size in pixels. */
 export const TS = 32;
-export const MW = 96;
-export const MH = 96;
+/**
+ * The map's size in tiles: 96 x 96, or bigger for the water maps (Alex: "much larger maps with lots
+ * of water"). Set for each game by setMapSize (game/state.ts) before anything is placed; scratch grids
+ * that outlive a game are made MAX_CELLS long so any size fits.
+ */
+export let MW = 96;
+export let MH = 96;
+/** The usual map's size, which the map layouts (data/map.ts) are drawn for. */
+export const BASE_W = 96;
+export const MAX_W = 160, MAX_H = 160, MAX_CELLS = MAX_W * MAX_H;
+/** Change the map's size (only game/state.ts setMapSize calls this: it also remakes the grids). */
+export function setDims(w: number, h: number): void { MW = Math.min(MAX_W, w); MH = Math.min(MAX_H, h); }
 /** How close (px) a worker must be to a target's edge to use it. */
 export const NEAR = 26;
 /** Fixed simulation step in seconds. */

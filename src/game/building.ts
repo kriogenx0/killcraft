@@ -207,7 +207,7 @@ export function buildZone(type: BldType, team: number, out: Uint8Array): Uint8Ar
     if (!out[i]) continue;
     if (!seen(i)) { out[i] = 0; continue; }
     // a Shipyard goes out on the water (game/naval.ts)
-    if (sea ? seaFree(i) : !G.blk[i] && G.terr[i] === GRASS && !nearPortal(i % MW, (i / MW) | 0)) out[i] = 2;
+    if (sea ? seaFree(i) || (G.terr[i] === GRASS && !G.blk[i]) : !G.blk[i] && G.terr[i] === GRASS && !nearPortal(i % MW, (i / MW) | 0)) out[i] = 2;
   }
   return out;
 }
@@ -237,7 +237,7 @@ export function canPlace(tx: number, ty: number, s: number, team: number, margin
 
 /** Lay out a construction site (the caller has checked and paid for it). */
 export function placeBuilding(team: number, type: BldType, tx: number, ty: number, quiet = false): Ent | null {
-  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the water, against the shore' : 'Cannot place there'); return null; }
+  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the shore: part on the beach, part in the water' : 'Cannot place there'); return null; }
   for (let y = ty; y < ty + BUILDING[type].size; y++) for (let x = tx; x < tx + BUILDING[type].size; x++) G.ore[y * MW + x] = 0;
   const b = addBuilding(type, team, tx, ty, true);
   b.hp = b.maxhp * SITE_HP;

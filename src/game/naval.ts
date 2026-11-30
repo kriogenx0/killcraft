@@ -65,14 +65,24 @@ function waterExits(tx: number, ty: number, s: number): number {
   return n;
 }
 
+/** Shipyard tiles that must be on dry land, and on the water (Alex: "Shipyards must be built on the shore"). */
+const ON_LAND = 3, ON_WATER = 3;
+
 /**
- * Can a Shipyard's footprint go here (apart from the reach and explored-ground checks)? Every tile
- * under it must be open water, with the beach beside it for Workers to build from and open water
- * beside it for ships to sail out on.
+ * Can a Shipyard's footprint go here (apart from the reach and explored-ground checks)? It stands on
+ * the shore: some of it on open beach and some out on the water, nothing in the way, with the beach
+ * beside it for Workers to build from and open water beside it for ships to sail out on.
  */
 export function shipyardFits(tx: number, ty: number, s: number): boolean {
-  for (let y = ty; y < ty + s; y++) for (let x = tx; x < tx + s; x++) if (!seaFree(y * MW + x)) return false;
-  return shoreTiles(tx, ty, s) >= 2 && waterExits(tx, ty, s) >= 2;
+  let land = 0, water = 0;
+  for (let y = ty; y < ty + s; y++)
+    for (let x = tx; x < tx + s; x++) {
+      const i = y * MW + x;
+      if (seaFree(i)) water++;
+      else if (G.terr[i] === GRASS && !LAND_BLK[i]) land++;
+      else return false;
+    }
+  return land >= ON_LAND && water >= ON_WATER && shoreTiles(tx, ty, s) >= 2 && waterExits(tx, ty, s) >= 2;
 }
 
 /** A side's finished Shipyards. */
@@ -126,7 +136,7 @@ export function nearestShipyard(u: Ent): Ent | null {
 /** Send a Work Boat to fish a tile (or the nearest catch of what's there). */
 export function orderTrawl(u: Ent, tx: number, ty: number): boolean {
   const i = ty * MW + tx;
-  const res: 'ore' | 'oil' = seaOilAt(i) ? 'oil' : seaOreAt(i) ? 'ore' : G.oilField[i] > 0 ? 'oil' : 'ore';
+  const res: 'ore' | 'oil' = seaOreAt(i) ? 'ore' : 'oil'; // the sea holds only oil now (Alex: no ore at sea)
   const t = seaOreAt(i) || seaOilAt(i) ? [tx, ty] as Tile : pickCatch(u, res);
   if (!t) return false;
   setOrder(u, { t: 'harvest', st: 'go', tx: t[0], ty: t[1], wait: 0, res: res === 'oil' ? 'oil' : undefined });

@@ -1,6 +1,6 @@
 // Fixed layout of the skirmish map; terrain between these points is generated from a seed.
 import type { Tile } from '../game/state.ts';
-import { MW, MH } from '../game/const.ts';
+import { BASE_W, MW, MH } from '../game/const.ts';
 import type { MapKind } from './setup.ts';
 
 // The map is 96×96 tiles (Alex, 2026-11-24: "50% bigger map", 1.5× each side of the old 64×64).
@@ -119,17 +119,56 @@ export const LAKE_OUT = 25;
 const LAKE_MOVE: Record<string, Tile> = { '24,42': [16, 40], '71,53': [79, 55], '24,66': [22, 68], '71,66': [73, 68], '24,29': [22, 27], '71,29': [73, 27] };
 
 /**
- * Coastline (game/map.ts): two players get a sea in each empty corner, its shore SEA_COAST (x + y)
- * from the corner; four get a bay in the middle of each edge, SEA_BAY tiles across, so the ore fields
- * there move inland.
+ * The water maps (Coastline, Islands) are bigger than the rest (Alex: "much larger maps with lots of
+ * water"): this many tiles across. Their layout is the usual one, drawn for BASE_W tiles and spread
+ * out to fit (scaleLayout); their shapes below are given in those same layout tiles.
  */
-export const SEA_COAST = 62;
-/** Islands: each base's island reaches about this far from its Town Hall, and the middle island this far from the centre. */
-export const ISLAND_R = 31;
-export const ISLAND_MID = 11;
-export const SEA_BAY = 18;
-const COAST_MOVE: Record<string, Tile> = { '6,51': [10, 59], '89,44': [85, 36], '58,6': [64, 8], '37,89': [31, 87] };
-const BAY_MOVE: Record<string, Tile> = { '6,47': [22, 47], '89,48': [73, 48], '47,6': [47, 22], '48,89': [48, 73] };
+export const WATER_MAP_SIZE = 144;
+/** Maps with a sea for ships to sail: the only ones with a Shipyard. */
+export const hasSea = (kind: MapKind): boolean => kind === 'coast' || kind === 'islands';
+export const mapSizeFor = (kind: MapKind, small: number | boolean, locked: boolean): number =>
+  !smallSize(small) && !locked && (kind === 'coast' || kind === 'islands') ? WATER_MAP_SIZE : BASE_W;
+
+/**
+ * Coastline (game/map.ts): two players share one broad land along the diagonal between their bases,
+ * with open ocean in each empty corner, its shore SEA_COAST (x + y, layout tiles) from that corner;
+ * four get a wide bay in the middle of each edge, SEA_BAY layout tiles across. Ore fields that would
+ * lie in the sea move inland (ore is never out at sea; Alex 2026-11-30).
+ */
+export const SEA_COAST = 70;
+export const SEA_BAY = 24;
+const COAST_MOVE: Record<string, Tile> = { '24,42': [34, 52], '71,53': [61, 43], '6,51': [12, 66], '89,44': [83, 29], '58,6': [66, 12], '37,89': [29, 83] };
+const BAY_MOVE: Record<string, Tile> = { '6,47': [28, 47], '89,48': [67, 48], '47,6': [47, 28], '48,89': [48, 67] };
+/**
+ * Islands: each base on an island ISLAND_R layout tiles round its Town Hall, a middle island ISLAND_MID
+ * round the centre, and every other ore field on an islet of its own ISLET_R across, reached by transport.
+ */
+export const ISLAND_R = 22;
+export const ISLAND_MID = 10;
+export const ISLET_R = 8;
+
+/** Spots this close (layout tiles) to a Town Hall belong to its base and keep their place beside it. */
+const HOME_NEAR = 16;
+
+/**
+ * Spread a layout drawn for BASE_W tiles over a bigger map: each spot's middle moves out with the
+ * map, except a base's own ore, oil and woods, which stay where they were beside its Town Hall.
+ */
+function scaleLayout(l: MapLayout): MapLayout {
+  const f = MW / BASE_W, g = MH / BASE_W;
+  const out = ([x, y]: Tile, s = 1): Tile => [Math.round((x + s / 2) * f - s / 2), Math.round((y + s / 2) * g - s / 2)];
+  const at = ([x, y]: Tile): Tile => {
+    const home = l.yards.find(([a, b]) => Math.hypot(a + 1 - x, b + 1 - y) < HOME_NEAR);
+    if (!home) return out([x, y]);
+    const [hx, hy] = out(home, 3);
+    return [hx + x - home[0], hy + y - home[1]];
+  };
+  return {
+    yards: l.yards.map((t) => out(t, 3)), ore: l.ore.map(at), oil: l.oil.map(at),
+    forests: l.forests.map(([x, y, r]) => { const [a, b] = at([x, y]); return [a, b, r]; }),
+    portals: l.portals.map(([a, b]) => [out(a), out(b)]),
+  };
+}
 
 /** The map layout for a number of players (2, or 4 for a free-for-all), and the map's shape. */
 export function layoutFor(teams: number, small: number | boolean = 0, kind: MapKind = 'classic'): MapLayout {
@@ -138,8 +177,8 @@ export function layoutFor(teams: number, small: number | boolean = 0, kind: MapK
       ? { yards: FFA_YARDS, ore: FFA_ORE_SOURCES, oil: FFA_OIL_WELLS, forests: FFA_FORESTS, portals: [] }
       : { yards: START_YARDS, ore: ORE_SOURCES, oil: OIL_WELLS, forests: FORESTS, portals: PORTAL_LAYOUTS };
   if (kind === 'lake' && !smallSize(small)) return { ...base, ore: base.ore.map((t) => LAKE_MOVE[`${t[0]},${t[1]}`] ?? t) };
-  if (kind === 'coast' && !smallSize(small)) return { ...base, ore: base.ore.map((t) => (teams > 2 ? BAY_MOVE : COAST_MOVE)[`${t[0]},${t[1]}`] ?? t) };
-  return base;
+  const moved = kind === 'coast' && !smallSize(small) ? { ...base, ore: base.ore.map((t) => (teams > 2 ? BAY_MOVE : COAST_MOVE)[`${t[0]},${t[1]}`] ?? t) } : base;
+  return MW !== BASE_W && !smallSize(small) ? scaleLayout(moved) : moved;
 }
 
 /** Alex, 2026-11-30: "most games are resource struggles": 3500 -> 4000. */

@@ -5,7 +5,7 @@ import { ORE_FIELD_FULL, ORE_REGROW, ORE_REGROW_BARE, ORE_REGROW_RADIUS, ORE_REG
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
 
 /** The Gate of Hell stands where the middle field's crystal rock was (data/hell.ts), and the ore grows back round it the same. */
-const GATE_ROCK = { tx: GATE_TILE[0] + (GATE_SIZE >> 1), ty: GATE_TILE[1] + (GATE_SIZE >> 1) };
+const GATE_ROCK = { tx: 0, ty: 0 };
 
 /** Ore lying within reach of a crystal rock's regrowth. */
 export function fieldOre(cx: number, cy: number): number {
@@ -19,6 +19,8 @@ export function fieldOre(cx: number, cy: number): number {
 /** Add ore near every crystal rock. Called once per second. */
 export function regrowOre(): void {
   let changed = false;
+  // the gate stands in the middle of the map, wherever that is for its size
+  GATE_ROCK.tx = GATE_TILE[0] + (GATE_SIZE >> 1); GATE_ROCK.ty = GATE_TILE[1] + (GATE_SIZE >> 1);
   for (const s of G.hell?.gate ? [...G.ents, GATE_ROCK] : G.ents) {
     if (('dead' in s && s.dead) || ('type' in s && s.type !== 'source')) continue;
     // a dug-out field grows back faster; a full one doesn't grow past what a fresh field holds.

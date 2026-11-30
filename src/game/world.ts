@@ -2,10 +2,10 @@
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
 import { placeSeaCatch } from './sea_map.ts';
-import { G, allied, hooks, isShip, isSpy, say, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
+import { G, allied, hooks, isShip, isSpy, say, setMapSize, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
 import { GRASS, MW, MH, TS } from './const.ts';
-import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS } from '../data/map.ts';
+import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS, hasSea, mapSizeFor } from '../data/map.ts';
 import { START_ERA } from '../data/era.ts';
 import { generateMap, mapLayout, rebuildBlk } from './map.ts';
 import { addBuilding, addSource, addUnit, kill } from './entity.ts';
@@ -25,7 +25,7 @@ import { available, emptyProduction, updProduction } from './production.ts';
 import { teamColors } from '../data/team.ts';
 import { ais, aiThink, campAlarm, resetAi } from './ai.ts';
 import { AI_LEVEL } from '../data/setup.ts';
-import { isUnitType, type UnitType } from '../data/unit.ts';
+import { UNIT, UNIT_TYPES, isUnitType, type UnitType } from '../data/unit.ts';
 import { bankLoot, updLeader } from './bounty.ts';
 import { powerAlarm } from './power_alarm.ts';
 import { onGate, placeGate, updHell } from './hell.ts';
@@ -105,9 +105,13 @@ export interface StartOptions {
 export function initWorld(seed: number, teams = 2, start: StartOptions = {}): void {
   const share = start.share ?? 1, units = start.units ?? START_UNITS;
   const n = teams > 2 ? 4 : 2, each = <T>(f: () => T): T[] => Array.from({ length: n }, f);
+  // the water maps are bigger (data/map.ts): every grid is remade at the size before anything goes on it
+  setMapSize(mapSizeFor(start.map ?? 'classic', start.small ?? 0, !!start.layout || !!start.locked));
+  // ships only where there's a sea to sail (Alex: "some maps simply don't need sea buildings and units")
+  const dry = !hasSea(start.map ?? 'classic') || !!start.layout || !!start.small;
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? [])], snow: !!start.snow && !start.desert, desert: !!start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? ['shipyard', ...UNIT_TYPES.filter((t) => UNIT[t].sea)] : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });

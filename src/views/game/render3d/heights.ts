@@ -1,15 +1,16 @@
 // The ground's shape for the renderer: a height grid (two vertices per tile) built from the map's
 // tile heights, with craggy cliffs on rock tiles. Everything that stands on the ground asks here.
 import { G, type Ent } from '../../../game/state.ts';
-import { MW, MH, TS, ROCK } from '../../../game/const.ts';
+import { MW, MH, TS, ROCK, MAX_W, MAX_H } from '../../../game/const.ts';
 import { WATER_LEVEL } from '../../../data/map.ts';
 import { clamp, hash } from '../../../util/math.ts';
 
 /** Vertices per tile along each axis. */
 export const RES = 2;
-export const VW = MW * RES + 1, VH = MH * RES + 1;
-/** Height at each grid vertex, tiles. */
-export const heights = new Float32Array(VW * VH);
+/** Vertices across and down the map (set for the map's size by buildHeights). */
+export let VW = MW * RES + 1, VH = MH * RES + 1;
+/** Height at each grid vertex, tiles (long enough for the biggest map). */
+export const heights = new Float32Array((MAX_W * RES + 1) * (MAX_H * RES + 1));
 export { WATER_LEVEL };
 
 const elevAt = (x: number, y: number): number => G.elev[clamp(y, 0, MH - 1) * MW + clamp(x, 0, MW - 1)];
@@ -17,6 +18,7 @@ const rockAt = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < MW && 
 
 /** Rebuild the grid for the current map. */
 export function buildHeights(): void {
+  VW = MW * RES + 1; VH = MH * RES + 1;
   for (let vy = 0; vy < VH; vy++)
     for (let vx = 0; vx < VW; vx++) {
       // smooth: bilinear between tile centres

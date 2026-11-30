@@ -65,7 +65,7 @@ function yardSite(team: number): Tile | null {
   if (!own.length) return null;
   let best: Tile | null = null, bestD = YARD_FAR;
   for (let ty = 0; ty + s <= MH; ty++) for (let tx = 0; tx + s <= MW; tx++) {
-    if (!seaFree(ty * MW + tx)) continue;
+    if (!seaFree((ty + 1) * MW + tx + 1) && !seaFree(ty * MW + tx) && !seaFree((ty + s - 1) * MW + tx + s - 1)) continue;
     const cx = tx + s / 2, cy = ty + s / 2;
     let d = Infinity;
     for (const [x, y] of own) d = Math.min(d, Math.hypot(cx - x, cy - y));

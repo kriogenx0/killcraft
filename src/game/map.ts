@@ -2,18 +2,19 @@
 // and clearings for the bases.
 import { G, LAND_BLK, SEA_BLK, type Tile } from './state.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
-import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable, floatable } from './const.ts';
+import { BASE_W, MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable, floatable } from './const.ts';
 import { hash, mulberry32 } from '../util/math.ts';
 import type { MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, ISLET_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
 
 /** Map size against the 64-tile map the terrain was tuned on: noise cells and rivers scale with it, so lakes and woods stay the same size. */
-const K = MW / 64;
+/** Feature sizes are drawn for a 64-tile map and scaled by this (set for the map's size by generateMap). */
+let K = MW / 64;
 
 function valueGrid(rnd: () => number, cells: number): (x: number, y: number) => number {
   const sz = Math.round(cells * K), a: number[] = [];
@@ -117,7 +118,8 @@ function mapParams(kind: MapKind, desert: boolean): MapParams {
   return p;
 }
 
-const CX = (MW - 1) / 2, CY = (MH - 1) / 2;
+/** The map's middle tile (set for the map's size by generateMap). */
+let CX = (MW - 1) / 2, CY = (MH - 1) / 2;
 
 /** Every copy of a point that the layout's symmetry makes: its mirror through the centre (2 bases), or its four flips (4 bases). */
 const images = (x: number, y: number): [number, number][] =>
@@ -170,24 +172,33 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     };
     return { wet: Math.max(river(ax, ay), river(ay, ax)), wall: false };
   }
-  if (kind === 'coast') {
+  if (kind === 'coast' || kind === 'islands') {
+    // drawn in layout tiles (data/map.ts), so the shapes spread out with the bigger map
+    const f = BASE_W / MW, bx = x * f, by = y * f, bc = (BASE_W - 1) / 2;
     // a beach of shallows, then open sea
-    const sea = (d: number) => (d > 1.6 ? 1.2 : d > 0 ? 0.7 : 0);
-    if (!four) {
-      // the two empty corners, the shore wavering along a line across each
-      const shore = (wx: number, wy: number) => SEA_COAST - (wx + wy) - (n - 0.5) * 8 - Math.sin((wx - wy) * 0.09 + ph) * 3;
-      return { wet: Math.max(sea(shore(x, y)), sea(shore(MW - 1 - x, MH - 1 - y))), wall: false };
+    const sea = (d: number) => (d > 1.4 ? 1.2 : d > 0 ? 0.7 : 0);
+    if (kind === 'coast') {
+      if (!four) {
+        // open ocean in the two empty corners; the shore runs across each in long bays and headlands
+        const shore = (wx: number, wy: number) => SEA_COAST - (wx + wy) - (n - 0.5) * 7 - Math.sin((wx - wy) * 0.07 + ph) * 5 - Math.sin((wx - wy) * 0.19 + ph * 2) * 1.5;
+        return { wet: Math.max(sea(shore(bx, by)), sea(shore(BASE_W - 1 - bx, BASE_W - 1 - by))), wall: false };
+      }
+      // a wide bay in the middle of each edge, between neighbouring bases
+      const ax = Math.abs(bx - bc), ay = Math.abs(by - bc), wob = (n - 0.5) * 5 + Math.sin(Math.atan2(by - bc, bx - bc) * 6 + ph) * 1.5;
+      const bay = (along: number, off: number) => SEA_BAY - Math.hypot(along * 0.8, bc + 6 - off) - wob;
+      return { wet: Math.max(sea(bay(ax, ay)), sea(bay(ay, ax))), wall: false };
     }
-    // a bay in the middle of each edge, between neighbouring bases
-    const ax = Math.abs(x - CX), ay = Math.abs(y - CY), wob = (n - 0.5) * 5;
-    const bay = (along: number, off: number) => SEA_BAY - Math.hypot(along, CX + 4 - off) - wob;
-    return { wet: Math.max(sea(bay(ax, ay)), sea(bay(ay, ax))), wall: false };
-  }
-  if (kind === 'islands') {
-    // land only round each Town Hall and in the middle; sea everywhere else, with a beach of shallows
-    const r = (n - 0.5) * 8 + Math.sin(Math.atan2(y - CY, x - CX) * 5 + ph) * 2;
-    let d = ISLAND_MID + r - Math.hypot(x - CX, y - CY);
-    for (const [yx, yy] of mapLayout().yards) d = Math.max(d, ISLAND_R + r - Math.hypot(x - yx - 1, y - yy - 1));
+    // islands: each base's island, the middle one, and an islet round every other ore field
+    const r = (n - 0.5) * 6 + Math.sin(Math.atan2(by - bc, bx - bc) * 4 + ph) * 1.5;
+    const { yards, ore } = mapLayout();
+    const home = yards.map(([yx, yy]) => [(yx + 1.5) * f, (yy + 1.5) * f]);
+    let d = ISLAND_MID + r - Math.hypot(bx - bc, by - bc);
+    for (const [hx, hy] of home) d = Math.max(d, ISLAND_R + r - Math.hypot(bx - hx, by - hy));
+    for (const [ox, oy] of ore) {
+      const cx = (ox + 0.5) * f, cy = (oy + 0.5) * f;
+      if (home.some(([hx, hy]) => Math.hypot(cx - hx, cy - hy) < ISLAND_R - 4) || Math.hypot(cx - bc, cy - bc) < ISLAND_MID) continue;
+      d = Math.max(d, ISLET_R + r * 0.5 - Math.hypot(bx - cx, by - cy));
+    }
     return { wet: d > 1.4 ? 0 : d > 0 ? 0.7 : 1.2, wall: false };
   }
   return { wet: 0, wall: false };
@@ -228,7 +239,7 @@ function genMap(seed: number): boolean {
       if (kind !== 'classic') {
         // the shape's noise is folded by the layout's symmetry, so each side gets the same walls and water
         const fu = G.teams > 2 ? Math.min(x, MW - 1 - x) / MW : u, fv = G.teams > 2 ? Math.min(y, MH - 1 - y) / MH : v;
-        const sh = shapeAt(kind, x, y, G.teams > 2 ? t2(fu, fv) : (t2(u, v) + t2(1 - u, 1 - v)) / 2, ph);
+        const sh = shapeAt(kind, x, y, G.teams > 2 ? t2(fu, fv) : (t2(u, v) + t2((MW - 1 - x) / MW, (MH - 1 - y) / MH)) / 2, ph); // the mirrored tile's noise (1 - u would run off the grid on the first row)
         w = Math.max(w, sh.wet);
         if (sh.wall) walls[i] = 1;
       }
@@ -318,14 +329,7 @@ function genMap(seed: number): boolean {
   const clear = (cx: number, cy: number, r: number) => { flats.push([cx, cy, r]); eachInDisk(cx, cy, r, (i) => { terr[i] = GRASS; }); };
   for (const [x, y] of yards) clear(x + 1, y + 1, 9);
   for (const [x, y] of sources) {
-    // out at sea on a sea map: a sea shoal round a rock in the water, for Work Boats (game/sea_map.ts)
-    if (SEA_KINDS.includes(kind) && terr[y * MW + x] === WATER) {
-      eachInDisk(x, y, ORE_FIELD_RADIUS - 1, (i, tx, ty) => {
-        const d = Math.hypot(tx - x, ty - y);
-        if ((tx !== x || ty !== y) && terr[i] === WATER && rnd() < 0.95 - d * 0.08) ore[i] = Math.round(ORE_TILE_MAX * (0.5 + 0.4 * rnd()) * (1 - d / (ORE_FIELD_RADIUS + 2)));
-      });
-      continue;
-    }
+    // ore is always on land (Alex: ore in the sea makes no sense): a field the sea would cover is an islet
     clear(x, y, ORE_FIELD_RADIUS + 1);
     eachInDisk(x, y, ORE_FIELD_RADIUS, (i, tx, ty) => {
       const d = Math.hypot(tx - x, ty - y);
@@ -355,7 +359,7 @@ function genMap(seed: number): boolean {
   if (!yards.every(([x, y]) => home[(y + 1) * MW + x + 1] === 1)) return false;
   if (kind === 'classic') return true;
   // walls and rings can shut a field in: every ore field must be reachable too
-  return home[47 * MW + 48] === 1 && sources.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx] === 1));
+  return home[(GATE_TILE[1] + 1) * MW + GATE_TILE[0] + 1] === 1 && sources.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx] === 1));
 }
 
 /** Which desert tree stands on a tile (looks only): date palms by the water, and out in the sand, palms or cacti. */
@@ -474,6 +478,7 @@ export const isMapPortal = (tx: number, ty: number): boolean => G.portals.some((
 export const mapLayout = (): MapLayout => G.layout ?? layoutFor(G.teams, G.small, G.map);
 
 export function generateMap(seed: number): number {
+  K = MW / 64; CX = (MW - 1) / 2; CY = (MH - 1) / 2;
   let s = seed;
   for (let tries = 0; tries < 80 && !genMap(s); tries++) s++;
   placePortals(s);

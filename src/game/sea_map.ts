@@ -1,13 +1,12 @@
-// What lies out on the water for Work Boats (game/naval.ts): sea shoals (an ore field round a rock in
-// the sea, which grows back like any other) and offshore oil slicks (oil on water tiles, which never
-// refills). Placed on any map with a big enough sea, mirrored like the rest of the layout so no side is
+// What lies out on the water for Work Boats (game/naval.ts): offshore oil slicks (oil on water tiles,
+// which never refills). There is no ore at sea (Alex, 2026-11-30). Placed on any map with a big enough sea, mirrored like the rest of the layout so no side is
 // favoured, from a random stream of its own so the land stays the same for a seed.
 import { G, type Tile } from './state.ts';
 import { MH, MW, WATER, floatable } from './const.ts';
 import { mulberry32 } from '../util/math.ts';
-import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
+import { ORE_FIELD_RADIUS } from '../data/ore.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS } from '../data/economy.ts';
-import { SEA_BODY_MIN, SEA_OIL_PER, SEA_ORE_PER, SEA_SPOT_MAX } from '../data/naval.ts';
+import { SEA_BODY_MIN, SEA_OIL_PER, SEA_SPOT_MAX } from '../data/naval.ts';
 import { eachInDisk, mapLayout } from './map.ts';
 
 /** Tiles of each body of water (4-connected), keyed by a label per tile (0: dry land). */
@@ -96,15 +95,8 @@ export function placeSeaCatch(seed: number): Tile[] {
     return out;
   };
   const sides = G.teams > 2 ? 4 : 2;
-  const nOre = Math.min(SEA_SPOT_MAX, Math.round(water / SEA_ORE_PER / sides)), nOil = Math.min(SEA_SPOT_MAX, Math.round(water / SEA_OIL_PER / sides));
-  const rocks: Tile[] = [];
-  for (const [x, y] of pick(Math.max(nOre ? 1 : 0, nOre), ORE_FIELD_RADIUS * 2 + 2)) {
-    rocks.push([x, y]);
-    eachInDisk(x, y, ORE_FIELD_RADIUS - 1, (i, tx, ty) => {
-      const d = Math.hypot(tx - x, ty - y);
-      if ((tx !== x || ty !== y) && G.terr[i] === WATER && rnd() < 0.95 - d * 0.08) G.ore[i] = Math.round(ORE_TILE_MAX * (0.5 + 0.4 * rnd()) * (1 - d / (ORE_FIELD_RADIUS + 2)));
-    });
-  }
+  const nOil = Math.min(SEA_SPOT_MAX, Math.round(water / SEA_OIL_PER / sides));
+  // no ore out at sea (Alex, 2026-11-30: it makes no sense): only offshore oil
   for (const [x, y] of pick(nOil, OIL_WELL_RADIUS * 2 + 6)) {
     G.slicks.push([x, y]);
     eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => {
@@ -113,5 +105,5 @@ export function placeSeaCatch(seed: number): Tile[] {
       G.oilField[i] = Math.round(OIL_TILE_MAX * (1 - Math.hypot(tx - x, ty - y) / (OIL_WELL_RADIUS + 1.5)));
     });
   }
-  return rocks;
+  return [];
 }

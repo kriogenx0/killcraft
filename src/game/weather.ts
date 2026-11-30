@@ -31,10 +31,12 @@ function rnd(): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const between = ([a, b]: [number, number]): number => a + rnd() * (b - a);
+/** The middle of the map, px (set for the map's size by initWeather). */
 const MID = { x: (MW * TS) / 2, y: (MH * TS) / 2 };
 
 /** Set the weather going for a new match. */
 export function initWeather(mode: WeatherMode, seed = G.seed): void {
+  MID.x = (MW * TS) / 2; MID.y = (MH * TS) / 2;
   G.weather = { mode, rain: 0, raining: false, storms: [], nextId: 1, rainT: Infinity, stormT: Infinity, dice: (seed ^ 0x77ea7e) | 0 };
   if (mode !== 'off') G.weather.rainT = between(RAIN_FIRST);
   if (mode === 'storms') G.weather.stormT = between(STORM_FIRST);
