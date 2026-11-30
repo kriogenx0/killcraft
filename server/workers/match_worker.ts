@@ -53,7 +53,7 @@ const port = parentPort;
 if (!port) throw new Error('match_worker must run as a worker thread');
 
 G.headless = true;
-initWorld(Number(workerData?.seed ?? 1), setup.teams, { ally: setup.ally, absent: setup.absent, fog: setup.fog, weather: setup.weather });
+initWorld(Number(workerData?.seed ?? 1), setup.teams, { ally: setup.ally, absent: setup.absent, fog: setup.fog, weather: setup.weather, map: setup.map, desert: setup.terrain === 'desert', snow: setup.terrain === 'snow' });
 // fog Off: every side sees the whole map, so every snapshot carries everything
 G.reveal = setup.fog === 'off';
 for (const a of ais) a.on = false;

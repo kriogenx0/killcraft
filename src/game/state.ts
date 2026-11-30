@@ -1,6 +1,6 @@
 // Shared mutable simulation state. Nothing under src/game touches the DOM;
 // views subscribe to engine events through `hooks`.
-import type { FogMode, WeatherMode } from '../data/setup.ts';
+import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import type { StormKind } from '../data/weather.ts';
 import type { MapLayout } from '../data/map.ts';
 import { UNIT, type UnitType } from '../data/unit.ts';
@@ -481,6 +481,10 @@ export const G = {
   mission: null as string | null,
   /** a winter map: snow on the ground and trees, and snow falling (looks only) */
   snow: false,
+  /** a desert map (Alex, 2026-11-30): sand, dunes and oases, palms and cacti for trees, fewer lakes, more mesas (game/map.ts); blowing sand for rain */
+  desert: false,
+  /** the map's shape (data/setup.ts MAPS; game/map.ts) */
+  map: 'classic' as MapKind,
   /** a small map: only a square this many tiles across in the middle of the grid is land (0: the full map; data/map.ts smallLayout) */
   small: 0 as number | boolean,
   /** a campaign mission's own layout (bases, ore, oil, woods), instead of the standard one for the player count */

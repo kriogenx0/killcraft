@@ -92,6 +92,25 @@
     display: none;
   }
 
+  .setup-map-kind {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: $space-1 $space-2;
+    font: inherit;
+    color: var(--color-button-text);
+    background: var(--color-button-bottom);
+    border: 2px solid var(--color-rim);
+    border-radius: $radius;
+    outline: none;
+    cursor: pointer;
+
+    &:hover,
+    &:focus {
+      border-color: var(--color-rim-hover);
+    }
+  }
+
   .setup-map {
     display: flex;
     gap: $space-2;

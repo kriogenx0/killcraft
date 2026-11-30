@@ -3,10 +3,11 @@
 import { G, type Tile } from './state.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
 import { MW, MH, GRASS, WATER, TREE, SHALLOW, ROCK, walkable } from './const.ts';
-import { mulberry32 } from '../util/math.ts';
+import { hash, mulberry32 } from '../util/math.ts';
+import type { MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
@@ -85,6 +86,91 @@ function riverCourse(rnd: () => number): { pts: [number, number][]; fords: numbe
   return { pts, fords, width: 1.1 + rnd() * 0.5 };
 }
 
+/**
+ * How a map's shape and terrain tune the generator (data/setup.ts MAPS): water, cliffs, woods and hills.
+ * Classic grassland is the map there always was, so its numbers must not move (old map numbers would change).
+ */
+interface MapParams {
+  /** noise lakes: water where the wet noise passes this (higher: fewer, smaller lakes) */
+  lake: number;
+  /** share of maps with a random river, and with a sea in an empty corner */
+  river: number; coast: number;
+  /** plateaus where the plateau noise passes this (lower: more of them; 1: none), their height, and how much of a rim is a ramp */
+  plateau: number; plateauHeight: number; ramp: number;
+  /** scattered woods: where the tree noise passes `trees`, each tile a tree at `treeOdds` */
+  trees: number; treeOdds: number;
+  /** height of the rolling hills */
+  hills: number;
+}
+
+function mapParams(kind: MapKind, desert: boolean): MapParams {
+  const p: MapParams = { lake: 0.645, river: RIVER_CHANCE, coast: COAST_CHANCE, plateau: 0.64, plateauHeight: PLATEAU_HEIGHT, ramp: 0.6, trees: 0.62, treeOdds: 0.8, hills: HILL_HEIGHT };
+  if (kind === 'canyons') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.7 });
+  else if (kind === 'lake') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.68 });
+  else if (kind === 'rivers') Object.assign(p, { lake: 0.76, river: 0, coast: 0, plateau: 0.68 });
+  else if (kind === 'highlands') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.5, ramp: 0.55, hills: HILL_HEIGHT * 1.3 });
+  else if (kind === 'plains') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.66, treeOdds: 0.6, hills: HILL_HEIGHT * 0.45 });
+  // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
+  if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
+  return p;
+}
+
+const CX = (MW - 1) / 2, CY = (MH - 1) / 2;
+
+/** Every copy of a point that the layout's symmetry makes: its mirror through the centre (2 bases), or its four flips (4 bases). */
+const images = (x: number, y: number): [number, number][] =>
+  G.teams > 2 ? [[x, y], [MW - 1 - x, y], [x, MH - 1 - y], [MW - 1 - x, MH - 1 - y]] : [[x, y], [MW - 1 - x, MH - 1 - y]];
+
+/**
+ * A shape's own water (deep >= 1, shallow >= 0.5) and rock walls for a tile, before the usual noise.
+ * `n` is a smooth 0..1 noise to roughen the edges with.
+ */
+function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { wet: number; wall: boolean } {
+  const four = G.teams > 2;
+  if (kind === 'canyons') {
+    // walls of rock across the middle, each broken by a few passes about five tiles wide
+    if (!four) {
+      // two walls across the line between the bases (it runs bottom-left to top-right), mirrored through the centre
+      const wall = (wx: number, wy: number) => {
+        const across = wx - wy, along = wx + wy, wob = Math.sin(along * 0.11 + ph) * 2.5 + (n - 0.5) * 3;
+        const pass = [0.3, 0.72].some((t) => Math.abs(along - (30 + t * 130)) < 7);
+        return Math.abs(across - 30 - wob) < 2.6 && !pass;
+      };
+      return { wet: 0, wall: wall(x, y) || wall(MW - 1 - x, MH - 1 - y) };
+    }
+    // four players: a wall between each pair of neighbouring corners, from the edge to an open middle
+    const ax = Math.abs(x - CX), ay = Math.abs(y - CY), wob = (n - 0.5) * 1.6;
+    const arm = (off: number, along: number) => Math.abs(off - wob) < 2.4 && along > 9 && Math.abs(along - 25) > 3;
+    return { wet: 0, wall: arm(ax, ay) || arm(ay, ax) };
+  }
+  if (kind === 'lake') {
+    // a ring of water round an island in the middle, waded at fords toward each corner
+    const d = Math.hypot(x - CX, y - CY) + (n - 0.5) * 2.2, a = Math.atan2(y - CY, x - CX);
+    const mid = (LAKE_IN + LAKE_OUT) / 2, half = (LAKE_OUT - LAKE_IN) / 2, off = Math.abs(d - mid);
+    const ford = [0.25, 0.75, 1.25, 1.75].some((k) => { const da = Math.abs(((a - k * Math.PI + Math.PI * 3) % (Math.PI * 2)) - Math.PI); return da * d < 1.7; });
+    return { wet: off < half - 0.8 ? (ford ? 0.7 : 1.2) : off < half ? 0.7 : 0, wall: false };
+  }
+  if (kind === 'rivers') {
+    if (!four) {
+      // two rivers between the bases, mirrored through the centre, each with three fords
+      const river = (wx: number, wy: number) => {
+        const across = wx - wy, along = wx + wy, at = 34 + Math.sin(along * 0.07 + ph) * 4 + (n - 0.5) * 2;
+        const d = Math.abs(across - at) / Math.SQRT2, ford = [0.2, 0.5, 0.8].some((t) => Math.abs(along - (34 + t * 122)) < 5);
+        return d < 1.6 ? (ford ? 0.7 : 1.2) : d < 2.6 ? 0.7 : 0;
+      };
+      return { wet: Math.max(river(x, y), river(MW - 1 - x, MH - 1 - y)), wall: false };
+    }
+    // four players: rivers cross in the middle, one between each pair of neighbours, with fords
+    const ax = Math.abs(x - CX), ay = Math.abs(y - CY);
+    const river = (off: number, along: number) => {
+      const w = 1.5 + Math.sin(along * 0.2 + ph) * 0.35 + (n - 0.5) * 0.6, ford = along < 4.5 || Math.abs(along - 26) < 3;
+      return off < w ? (ford ? 0.7 : 1.2) : off < w + 1 ? 0.7 : 0;
+    };
+    return { wet: Math.max(river(ax, ay), river(ay, ax)), wall: false };
+  }
+  return { wet: 0, wall: false };
+}
+
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
 function genMap(seed: number): boolean {
   const { terr, ore, oilField, treeWood, elev } = G;
@@ -92,22 +178,35 @@ function genMap(seed: number): boolean {
   // islands: no ore field in the middle, where the sea between them runs
   const sources = G.islands ? allSources.filter(([x, y]) => Math.abs(x - y) > 10) : allSources;
   const lean = smallSize(G.small) > 0 && smallSize(G.small) < SPARSE;
+  // a campaign mission's map (its own layout, a small map or islands) keeps the classic shape
+  const kind: MapKind = G.layout || smallSize(G.small) || G.islands ? 'classic' : G.map;
+  const P = mapParams(kind, G.desert);
   const rnd = mulberry32(seed);
   const w1 = valueGrid(rnd, 5), w2 = valueGrid(rnd, 11), t1 = valueGrid(rnd, 7), t2 = valueGrid(rnd, 15);
   const h1 = valueGrid(rnd, 3), h2 = valueGrid(rnd, 7), h3 = valueGrid(rnd, 13), pl = valueGrid(rnd, 4), rp = valueGrid(rnd, 9);
-  const river = rnd() < RIVER_CHANCE ? riverCourse(rnd) : null;
-  const coast = rnd() < COAST_CHANCE && G.teams <= 2 && !smallSize(G.small) ? (rnd() < 0.5 ? [0, 0] : [MW, MH]) : null, coastR = (13 + rnd() * 6) * K;
+  const river = rnd() < P.river ? riverCourse(rnd) : null;
+  const coast = rnd() < P.coast && G.teams <= 2 && !smallSize(G.small) ? (rnd() < 0.5 ? [0, 0] : [MW, MH]) : null, coastR = (13 + rnd() * 6) * K;
+  // the shape's own dice come after the classic ones, so a classic map's terrain stays as it was
+  const ph = kind === 'classic' ? 0 : rnd() * 6.3, pf = kind === 'highlands' ? valueGrid(rnd, 9) : null;
   terr.fill(GRASS);
   ore.fill(0);
   G.scrap.fill(0);
   oilField.fill(0);
+  const walls = new Uint8Array(MW * MH);
   // how wet each tile is: >= 1 deep water, >= 0.5 shallow
   const wet = new Float32Array(MW * MH);
   for (let y = 0; y < MH; y++)
     for (let x = 0; x < MW; x++) {
       const i = y * MW + x, u = x / MW, v = y / MH;
       const wn = (w1(u, v) + w2(u, v) * 0.5) / 1.5;
-      let w = smooth(0.645, 0.72, wn) * 1.2;
+      let w = smooth(P.lake, P.lake + 0.075, wn) * 1.2;
+      if (kind !== 'classic') {
+        // the shape's noise is folded by the layout's symmetry, so each side gets the same walls and water
+        const fu = G.teams > 2 ? Math.min(x, MW - 1 - x) / MW : u, fv = G.teams > 2 ? Math.min(y, MH - 1 - y) / MH : v;
+        const sh = shapeAt(kind, x, y, G.teams > 2 ? t2(fu, fv) : (t2(u, v) + t2(1 - u, 1 - v)) / 2, ph);
+        w = Math.max(w, sh.wet);
+        if (sh.wall) walls[i] = 1;
+      }
       if (river) {
         const { d, t } = distToLine(x + 0.5, y + 0.5, river.pts), ford = river.fords.some((f) => Math.abs(t - f) < 0.03 / K); // fords stay the same width in tiles
         const r = river.width * (0.85 + w2(u, v) * 0.4);
@@ -131,6 +230,7 @@ function genMap(seed: number): boolean {
       wet[i] = w;
       terr[i] = w >= 1 ? WATER : w >= 0.5 ? SHALLOW : GRASS;
     }
+  const oases = G.desert ? placeOases(seed, yards, sources, oil) : [];
   // rolling hills everywhere, and plateaus ringed by cliffs (with ramps up) away from the water
   const dWater = distanceTo((i) => terr[i] !== GRASS);
   const plateau = new Uint8Array(MW * MH);
@@ -138,8 +238,12 @@ function genMap(seed: number): boolean {
     for (let x = 0; x < MW; x++) {
       const i = y * MW + x, u = x / MW, v = y / MH;
       const hills = (h1(u, v) + h2(u, v) * 0.5 + h3(u, v) * 0.2) / 1.7;
-      elev[i] = (hills - 0.35) * HILL_HEIGHT;
-      if (pl(u, v) > 0.64 && dWater[i] > 3) plateau[i] = 1;
+      elev[i] = (hills - 0.35) * P.hills;
+      // desert dunes: long low ridges across the wind, wavering with the hills
+      if (G.desert) elev[i] += (Math.sin((x * 0.82 + y * 0.57) * 0.42 + hills * 9) * 0.5 + 0.5) * 0.32 * smooth(2, 6, dWater[i]);
+      // highlands: a finer second noise breaks the high ground up, in two tiers
+      const pn = pf ? (pl(u, v) + pf(u, v) * 0.8) / 1.8 : pl(u, v);
+      if (pn > P.plateau && dWater[i] > 3 && !walls[i]) plateau[i] = pf && pn > P.plateau + 0.09 ? 2 : 1;
     }
   for (let y = 0; y < MH; y++)
     for (let x = 0; x < MW; x++) {
@@ -148,13 +252,23 @@ function genMap(seed: number): boolean {
       let edge = false;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && !plateau[ny * MW + nx]) edge = true;
+        if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && plateau[ny * MW + nx] < plateau[i]) edge = true;
       }
       // the rim is a cliff, unless it's a ramp halfway up
-      const ramp = edge && rp(x / MW, y / MH) >= 0.6;
-      elev[i] += ramp ? PLATEAU_HEIGHT * 0.5 : PLATEAU_HEIGHT;
+      const ramp = edge && rp(x / MW, y / MH) >= P.ramp;
+      elev[i] += (plateau[i] - 1) * P.plateauHeight + (ramp ? P.plateauHeight * 0.5 : P.plateauHeight);
       if (edge && !ramp) terr[i] = ROCK;
     }
+  // a shape's walls of rock: a ridge rising to a crest of cliffs
+  let dWall: Float32Array | null = null;
+  if (walls.some((k) => k)) {
+    dWall = distanceTo((i) => walls[i] === 1);
+    for (let i = 0; i < MW * MH; i++) {
+      if (terr[i] !== GRASS && !walls[i]) continue;
+      elev[i] += P.plateauHeight * (walls[i] ? 1.15 : 0.55 * (1 - smooth(0, 4, dWall[i])));
+      if (walls[i]) terr[i] = ROCK;
+    }
+  }
   // cliff tops stand level with the plateau they ring, so the drop is all on the outside
   const raw = elev.slice();
   for (let y = 0; y < MH; y++)
@@ -169,8 +283,11 @@ function genMap(seed: number): boolean {
   for (let y = 0; y < MH; y++)
     for (let x = 0; x < MW; x++) {
       const i = y * MW + x, u = x / MW, v = y / MH, tn = (t1(u, v) + t2(u, v) * 0.6) / 1.6;
-      if (!G.oneWood && terr[i] === GRASS && tn > (lean ? 0.7 : 0.62) && rnd() < (lean ? 0.5 : 0.8)) terr[i] = TREE;
+      if (dWall && dWall[i] < 3) continue; // canyon floors and passes stay open
+      if (!G.oneWood && terr[i] === GRASS && tn > (lean ? 0.7 : P.trees) && rnd() < (lean ? 0.5 : P.treeOdds)) terr[i] = TREE;
     }
+  // palms round each oasis
+  for (const [cx, cy, r] of oases) eachInDisk(cx, cy, r + 3, (i, x, y) => { if (terr[i] === GRASS && Math.hypot(x - cx, y - cy) > r + 0.6 && hashTile(seed, i) < 0.6) terr[i] = TREE; });
   for (const [cx, cy, r] of forests) eachInDisk(cx, cy, r, (i) => { if (terr[i] === GRASS && rnd() < 0.85) terr[i] = TREE; });
   const flats: [number, number, number][] = [];
   const clear = (cx: number, cy: number, r: number) => { flats.push([cx, cy, r]); eachInDisk(cx, cy, r, (i) => { terr[i] = GRASS; }); };
@@ -192,8 +309,49 @@ function genMap(seed: number): boolean {
   }
   shapeHeights(flats);
   for (let i = 0; i < MW * MH; i++) treeWood[i] = terr[i] === TREE ? TREE_WOOD : 0;
-  // islands are meant to be cut off; elsewhere every base must reach the others on foot
-  return G.islands ? !connected(yards[0], yards[1]) : yards.every((y) => connected(yards[0], y));
+  // islands are meant to be cut off; elsewhere every base must reach the others on foot (and, on the
+  // new shapes, the middle of the map, where the Gate of Hell and the middle ore field are)
+  if (G.islands) return !connected(yards[0], yards[1]);
+  const home = reachable(yardTile(yards[0]));
+  if (!yards.every(([x, y]) => home[(y + 1) * MW + x + 1] === 1)) return false;
+  if (kind === 'classic') return true;
+  // walls and rings can shut a field in: every ore field must be reachable too
+  return home[47 * MW + 48] === 1 && sources.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => home[(y + dy) * MW + x + dx] === 1));
+}
+
+/** Which desert tree stands on a tile (looks only): date palms by the water, and out in the sand, palms or cacti. */
+export function desertKind(x: number, y: number): 'palm' | 'cactus' {
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && (G.terr[ny * MW + nx] === WATER || G.terr[ny * MW + nx] === SHALLOW)) return 'palm';
+    }
+  return hash(x * 1.31 + 4, y * 0.77 - 2) < 0.55 ? 'cactus' : 'palm';
+}
+
+/** A fixed 0..1 dice roll per tile and seed (so oasis palms don't shift the map's other dice). */
+const hashTile = (seed: number, i: number): number => mulberry32((seed * 2654435761 + i * 40503) >>> 0)();
+
+/**
+ * Desert oases: small pools of water ringed by palms, out in the open sand between the bases, in
+ * mirrored sets like the rest of the layout. Returns each pool as [x, y, radius].
+ */
+function placeOases(seed: number, yards: Tile[], sources: Tile[], oil: Tile[]): [number, number, number][] {
+  const rnd = mulberry32((seed * 3571 + 911) >>> 0), out: [number, number, number][] = [];
+  const want = G.teams > 2 ? 2 : 3;
+  const far = (x: number, y: number) => yards.every(([a, b]) => Math.hypot(a + 1 - x, b + 1 - y) > 16)
+    && sources.every(([a, b]) => Math.hypot(a - x, b - y) > 10) && oil.every(([a, b]) => Math.hypot(a - x, b - y) > 8)
+    && Math.hypot(x - CX, y - CY) > 8 && out.every(([a, b]) => Math.hypot(a - x, b - y) > 14);
+  for (let tries = 0; tries < 200 && out.length < want * images(0, 0).length; tries++) {
+    const x = 8 + rnd() * (MW - 16), y = 8 + rnd() * (MH - 16), r = 1.6 + rnd() * 1.2;
+    const all = images(x, y);
+    if (!all.every(([a, b]) => far(a, b) && G.terr[Math.round(b) * MW + Math.round(a)] === GRASS)) continue;
+    for (const [a, b] of all) {
+      out.push([a, b, r]);
+      eachInDisk(a, b, r, (i, tx, ty) => { G.terr[i] = Math.hypot(tx - a, ty - b) < r - 1 ? WATER : SHALLOW; });
+    }
+  }
+  return out;
 }
 
 /**
@@ -274,7 +432,7 @@ export const isMapPortal = (tx: number, ty: number): boolean => G.portals.some((
 
 /** Generate a playable map, trying following seeds until the bases connect. Returns the seed used. */
 /** The current map's layout: a campaign mission's own, or the standard one for the player count and map size. */
-export const mapLayout = (): MapLayout => G.layout ?? layoutFor(G.teams, G.small);
+export const mapLayout = (): MapLayout => G.layout ?? layoutFor(G.teams, G.small, G.map);
 
 export function generateMap(seed: number): number {
   let s = seed;

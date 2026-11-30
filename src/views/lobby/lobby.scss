@@ -57,6 +57,24 @@
       flex: none;
       color: #e8d8a8;
     }
+
+    .lobby-room-map-select {
+      min-width: 0;
+      min-height: 36px;
+      padding: $space-1 $space-2;
+      font: inherit;
+      color: var(--color-button-text);
+      background: var(--color-button-bottom);
+      border: 2px solid var(--color-rim);
+      border-radius: $radius;
+      outline: none;
+      cursor: pointer;
+
+      &:disabled {
+        cursor: default;
+        opacity: 0.8;
+      }
+    }
   }
 
   .lobby-invite-box {
