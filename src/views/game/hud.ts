@@ -227,7 +227,7 @@ export function commandList(): Command[] {
       // a Harvester's one job, a button to send it back to it
       ...(s.some(isHarvester) ? [{ id: 'harvest', label: 'Harvest', hotkey: COMMAND_KEYS['gather:ore'], icon: ICON.harvest, tip: 'Go and dig ore: the ore nearest your base first, bringing it to the nearest Refinery or Town Hall' }] : []),
       // ships (game/naval.ts): Work Boats go fishing, loaded transports land their troops on the nearest shore
-      ...(s.some((u) => u.kind === 'unit' && unitDef(u).trawl) ? [{ id: 'fish', label: 'Pump oil', hotkey: '', icon: ICON.workboat ?? ICON.harvest, tip: 'Pump the offshore oil nearest your Shipyard and bring it home there. Right-click an oil slick to pick the spot' }] : []),
+      ...(s.some((u) => u.kind === 'unit' && unitDef(u).trawl) ? [{ id: 'fish', label: 'Pump oil', hotkey: '', icon: ICON.workboat ?? ICON.harvest, tip: 'Haul oil from your Oil Rigs (or build one going up) and bring it home to the Shipyard. Right-click a rig to pick it' }] : []),
       ...(s.some((u) => isTransport(u) && !!u.aboard?.length) ? [{ id: 'unload', label: `Unload (${s.reduce((n, u) => n + (u.aboard?.length ?? 0), 0)})`, hotkey: '', icon: ICON.landing ?? ICON.move, tip: 'Land everyone aboard on the nearest shore. To land them somewhere else, right-click the ground there' }] : []),
       // on whenever a group is picked, and while it's on with any unit picked, so it can always be turned off
       ...(canToggleFormation() ? [formationCommand()] : []),

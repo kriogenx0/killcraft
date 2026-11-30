@@ -10,7 +10,8 @@ import { countOf } from './entity.ts';
 import { canPlaceType } from './building.ts';
 import { available, canAfford, costOf, enqueue, priceOf, sitesOf, startSite } from './production.ts';
 import { orderMove } from './order.ts';
-import { berth, orderBoard, orderLand, roomOn, seaCatchLeft, seaFree, shipyardsOf } from './naval.ts';
+import { berth, orderBoard, orderLand, roomOn, seaCatchLeft, seaFree, seaOilAt, shipyardsOf } from './naval.ts';
+import { oilLeft, seaOilNear } from './economy.ts';
 import { withGrid } from './state.ts';
 import { pathFor } from './path.ts';
 
@@ -206,12 +207,53 @@ function ferry(team: number): void {
 /** The computer's naval building and training (from aiThink, before the land army spends the bank). */
 export function aiNavalBuild(team: number): void {
   yardBuild(team);
+  rigBuild(team);
   yardTrain(team);
+}
+
+/** Oil Rigs a side keeps going (more once it needs oil for the later ages). */
+const RIGS = 1, RIGS_LATER = 2;
+const rigLookT: number[] = [];
+
+/**
+ * The Oil Rig spot nearest the side's Shipyard that reaches the most offshore oil, and lies nearer
+ * home than any enemy Town Hall, or null.
+ */
+function rigSite(team: number): Tile | null {
+  const yard = shipyardsOf(team)[0];
+  if (!yard) return null;
+  const s = BUILDING.oilrig.size, foes = G.ents.filter((e) => !e.dead && e.type === 'yard' && hostile(e.team, team));
+  const yx = yard.x / TS, yy = yard.y / TS;
+  let best: Tile | null = null, score = -Infinity;
+  for (let i = 0; i < MW * MH; i++) {
+    if (!seaOilAt(i)) continue;
+    const ox = i % MW, oy = (i / MW) | 0;
+    for (let ty = oy - s; ty <= oy + 1; ty++) for (let tx = ox - s; tx <= ox + 1; tx++) {
+      const cx = tx + s / 2, cy = ty + s / 2, d = Math.hypot(cx - yx, cy - yy);
+      if (foes.some((f) => Math.hypot(cx - f.x / TS, cy - f.y / TS) < d)) continue;
+      const sc = seaOilNear(tx, ty, s) / 100 - d;
+      if (sc > score && canPlaceType('oilrig', tx, ty, team)) { score = sc; best = [tx, ty]; }
+    }
+  }
+  return best;
+}
+
+/** With a Shipyard up and oil out at sea, an Oil Rig or two for its Work Boats. */
+function rigBuild(team: number): void {
+  if (!shipyardsOf(team).length || !available(team, 'structure').includes('oilrig')) return;
+  const want = G.era[team] >= 1 ? RIGS_LATER : RIGS;
+  const have = G.ents.filter((e) => !e.dead && e.team === team && e.type === 'oilrig' && (!e.done || oilLeft(e) > 0)).length;
+  if (have >= want || !canAfford(team, 'oilrig') || G.credits[team] - costOf('oilrig') < 300) return;
+  if (G.gameT < (rigLookT[team] ?? 0)) return;
+  rigLookT[team] = G.gameT + SITE_LOOK;
+  const site = rigSite(team);
+  if (site) { startSite(team, 'oilrig', site[0], site[1]); aiNote(team, `Oil Rig at ${site[0]},${site[1]}`); }
 }
 
 /** Forget the last game's timers (from resetAi). */
 export function resetNaval(): void {
   lookT.length = 0;
+  rigLookT.length = 0;
   loadT.clear();
 }
 

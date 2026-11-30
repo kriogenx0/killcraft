@@ -3,7 +3,7 @@ import { G, say, tileOf, bldDef, isAir, isShip, withGrid, type Ent, type Point, 
 import { seaFree, shipyardFits } from './naval.ts';
 import { noteBuilt } from './stats.ts';
 import { MW, MH, TS, GRASS, floatable } from './const.ts';
-import { oilNear } from './economy.ts';
+import { oilNear, seaOilNear } from './economy.ts';
 import { DERRICK_REACH } from '../data/economy.ts';
 import { BUILDING, BUILD_RADIUS, EXPAND_GAP, REPAIR_RATE, REPAIR_SHARE, SCRAP_SHARE, WALL_LINE_MAX, WALL_RADIUS, isExpansion, isWall, type BldType } from '../data/building.ts';
 import { ERA } from '../data/era.ts';
@@ -152,8 +152,8 @@ export const onWell = (type: BldType): boolean => type === 'derrick';
  * Where a structure may go: 'base' near the side's buildings, 'well' on an oil well, 'far' (a Town
  * Hall or Resource Drop, see EXPANSION) anywhere explored that isn't up against an enemy base.
  */
-export type Reach = 'base' | 'well' | 'far' | 'sea';
-export const reachOf = (type: BldType): Reach => (onWell(type) ? 'well' : isExpansion(type) ? 'far' : type === 'shipyard' ? 'sea' : 'base');
+export type Reach = 'base' | 'well' | 'far' | 'sea' | 'rig';
+export const reachOf = (type: BldType): Reach => (onWell(type) ? 'well' : isExpansion(type) ? 'far' : type === 'shipyard' ? 'sea' : type === 'oilrig' ? 'rig' : 'base');
 
 /** No enemy structure within R (default EXPAND_GAP) tiles of this footprint. */
 export function clearOfFoes(tx: number, ty: number, s: number, team: number, R = EXPAND_GAP): boolean {
@@ -169,6 +169,8 @@ export function clearOfFoes(tx: number, ty: number, s: number, team: number, R =
 export function inReach(tx: number, ty: number, s: number, team: number, wall = false, reach: Reach | boolean = 'base'): boolean {
   const r = reach === true ? 'well' : reach === false ? 'base' : reach;
   if (r === 'well') return oilNear(tx, ty, s) > 0;
+  // an Oil Rig stands on offshore oil, wherever it is, like a derrick on a well
+  if (r === 'rig') return seaOilNear(tx, ty, s) > 0;
   // a Shipyard, like a new Town Hall, may go by any explored shore away from the enemy
   if (r === 'far' || r === 'sea') return nearBase(tx, ty, s, team) || clearOfFoes(tx, ty, s, team);
   return nearBase(tx, ty, s, team, wall);
@@ -186,9 +188,10 @@ export function buildZone(type: BldType, team: number, out: Uint8Array): Uint8Ar
   const stamp = (x0: number, y0: number, x1: number, y1: number) => {
     for (let y = Math.max(0, y0); y < Math.min(MH, y1); y++) for (let x = Math.max(0, x0); x < Math.min(MW, x1); x++) out[y * MW + x] = 1;
   };
-  if (onWell(type)) {
-    // any tile that reaches a well (DERRICK_REACH) counts, as oilNear sees it
-    for (let i = 0; i < MW * MH; i++) if (G.oilField[i] > 0 && !floatable(G.terr[i])) { const x = i % MW, y = (i / MW) | 0; stamp(x - DERRICK_REACH, y - DERRICK_REACH, x + 1 + DERRICK_REACH, y + 1 + DERRICK_REACH); }
+  const rig = reachOf(type) === 'rig';
+  if (onWell(type) || rig) {
+    // any tile that reaches a well (DERRICK_REACH) counts, as oilNear sees it (out at sea for a rig)
+    for (let i = 0; i < MW * MH; i++) if (G.oilField[i] > 0 && floatable(G.terr[i]) === rig) { const x = i % MW, y = (i / MW) | 0; stamp(x - DERRICK_REACH, y - DERRICK_REACH, x + 1 + DERRICK_REACH, y + 1 + DERRICK_REACH); }
   } else {
     if (isExpansion(type) || reachOf(type) === 'sea') {
       // a new Town Hall or Resource Drop (or a Shipyard): anywhere but up against an enemy base
@@ -207,7 +210,7 @@ export function buildZone(type: BldType, team: number, out: Uint8Array): Uint8Ar
     if (!out[i]) continue;
     if (!seen(i)) { out[i] = 0; continue; }
     // a Shipyard goes out on the water (game/naval.ts)
-    if (sea ? seaFree(i) || (G.terr[i] === GRASS && !G.blk[i]) : !G.blk[i] && G.terr[i] === GRASS && !nearPortal(i % MW, (i / MW) | 0)) out[i] = 2;
+    if (rig ? seaFree(i) : sea ? seaFree(i) || (G.terr[i] === GRASS && !G.blk[i]) : !G.blk[i] && G.terr[i] === GRASS && !nearPortal(i % MW, (i / MW) | 0)) out[i] = 2;
   }
   return out;
 }
@@ -224,6 +227,15 @@ export function canPlace(tx: number, ty: number, s: number, team: number, margin
     for (let y = ty; y < ty + s; y++) for (let x = tx; x < tx + s; x++) if (G.human[team] && !G.reveal && G.sight[team][y * MW + x] === 0) return false;
     return shipyardFits(tx, ty, s);
   }
+  // an Oil Rig: all of it out on open water, on explored sea
+  if (reach === 'rig') {
+    for (let y = ty; y < ty + s; y++)
+      for (let x = tx; x < tx + s; x++) {
+        const i = y * MW + x;
+        if ((G.human[team] && !G.reveal && G.sight[team][i] === 0) || !seaFree(i)) return false;
+      }
+    return true;
+  }
   for (let y = ty; y < ty + s; y++) for (let x = tx; x < tx + s; x++) if (!tileFree(x, y, team) || nearPortal(x, y)) return false;
   if (margin)
     for (let y = ty - 1; y <= ty + s; y++)
@@ -237,7 +249,7 @@ export function canPlace(tx: number, ty: number, s: number, team: number, margin
 
 /** Lay out a construction site (the caller has checked and paid for it). */
 export function placeBuilding(team: number, type: BldType, tx: number, ty: number, quiet = false): Ent | null {
-  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the shore: part on the beach, part in the water' : 'Cannot place there'); return null; }
+  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the shore: part on the beach, part in the water' : type === 'oilrig' ? 'Build it on oil out at sea' : 'Cannot place there'); return null; }
   for (let y = ty; y < ty + BUILDING[type].size; y++) for (let x = tx; x < tx + BUILDING[type].size; x++) G.ore[y * MW + x] = 0;
   const b = addBuilding(type, team, tx, ty, true);
   b.hp = b.maxhp * SITE_HP;

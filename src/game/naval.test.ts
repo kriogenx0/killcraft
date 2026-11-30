@@ -10,7 +10,7 @@ import { addBuilding, addUnit } from './entity.ts';
 import { rebuildBlk } from './map.ts';
 import { applyCommand } from './command.ts';
 import { canPlaceType } from './building.ts';
-import { available, enqueue } from './production.ts';
+import { available, enqueue, startSite } from './production.ts';
 import { canAttack } from './combat.ts';
 import { berth, roomOn } from './naval.ts';
 import { UNIT } from '../data/unit.ts';
@@ -93,13 +93,25 @@ describe('ships at sea', () => {
     expect(Math.hypot(s.x / TS - (SHORE + 22.5), s.y / TS - 70.5)).toBeLessThan(2.5);
   });
 
-  it('a Work Boat pumps offshore oil and unloads it at the Shipyard', () => {
+  it('offshore oil needs an Oil Rig: a Work Boat builds it, then hauls its oil to the Shipyard', () => {
     shipyardAt(0, SHORE, 30);
     for (let dy = 0; dy < 3; dy++) G.oilField[(40 + dy) * MW + SHORE + 6] = 500;
     rebuildBlk();
-    addUnit('workboat', 0, (SHORE + 4) * TS, 34 * TS);
+    const boat = addUnit('workboat', 0, (SHORE + 4) * TS, 34 * TS);
     G.oil[0] = 0;
-    run(70);
+    G.credits[0] = 5000; G.wood[0] = 1000;
+    // no rig: the oil stays in the sea
+    run(20);
+    expect(G.oil[0]).toBe(0);
+    expect(canPlaceType('oilrig', SHORE + 5, 34, 0)).toBe(false); // no oil there
+    expect(canPlaceType('oilrig', SHORE - 3, 40, 0)).toBe(false); // on land
+    expect(canPlaceType('oilrig', SHORE + 5, 40, 0)).toBe(true);
+    const rig = startSite(0, 'oilrig', SHORE + 5, 40);
+    expect(rig).not.toBeNull();
+    expect(boat.order?.t).toBe('heal');
+    run(30);
+    expect(rig!.done).toBe(true);
+    run(90);
     expect(G.oil[0]).toBeGreaterThan(100);
   });
 });
@@ -162,7 +174,7 @@ describe('fighting at sea', () => {
 });
 
 describe('the computer at sea', () => {
-  it('builds a Shipyard by the shore once there is oil at sea, then Work Boats and a warship', () => {
+  it('builds a Shipyard by the shore once there is oil at sea, then Work Boats, an Oil Rig and a warship', () => {
     addBuilding('refinery', 0, SHORE - 8, 26, false);
     addBuilding('barracks', 0, SHORE - 4, 34, false);
     for (let dy = -1; dy <= 1; dy++) for (let dx = 1; dx <= 3; dx++) G.oilField[(30 + dy) * MW + SHORE + 9 + dx] = 400;
@@ -171,11 +183,14 @@ describe('the computer at sea', () => {
     ais[0].on = true;
     const random = Math.random;
     Math.random = mulberry32(77);
-    try { run(200); } finally { Math.random = random; }
+    try { run(260); } finally { Math.random = random; }
     ais[0].on = false;
     const yard = G.ents.find((e) => e.type === 'shipyard' && e.team === 0);
     expect(yard?.done).toBe(true);
     expect(G.ents.filter((e) => e.type === 'workboat' && e.team === 0).length).toBeGreaterThan(0);
     expect(G.ents.some((e) => e.team === 0 && isShip(e) && UNIT[e.type as keyof typeof UNIT].weapon)).toBe(true);
+    // the boats built a rig on the oil and are hauling from it
+    expect(G.ents.find((e) => e.type === 'oilrig' && e.team === 0)?.done).toBe(true);
+    expect(G.ents.some((e) => e.type === 'workboat' && e.order?.t === 'harvest')).toBe(true);
   }, 60_000);
 });

@@ -169,7 +169,7 @@ export function applyCommand(team: number, cmd: Command): void {
       // on a tree, Workers chop wood; elsewhere, harvesters and Workers dig ore
       for (const u of ownUnits(team, cmd.ids)) if (isHarvester(u)) (G.terr[cmd.ty * MW + cmd.tx] === TREE ? orderChop : orderHarvest)(u, cmd.tx, cmd.ty);
       // Work Boats fish the sea ore or oil there (or the nearest)
-      else if (unitDef(u).trawl && !orderTrawl(u, cmd.tx, cmd.ty)) say(team, 'No oil out on the water');
+      else if (unitDef(u).trawl && !orderTrawl(u, cmd.tx, cmd.ty)) say(team, 'Build an Oil Rig on the oil first');
       break;
     case 'board': {
       const t = valid(cmd.target);
@@ -196,7 +196,7 @@ export function applyCommand(team: number, cmd: Command): void {
     case 'fix': {
       // Workers mend one of the side's own buildings or units, or help a teammate build or repair
       const t = valid(cmd.target);
-      if (t && allied(t.team, team) && t.kind !== 'source') for (const u of ownUnits(team, cmd.ids)) if (u.type === 'worker' && u !== t) orderFix(u, t);
+      if (t && allied(t.team, team) && t.kind !== 'source') for (const u of ownUnits(team, cmd.ids)) if ((u.type === 'worker' || (u.type === 'workboat' && t.type === 'oilrig')) && u !== t) orderFix(u, t); // Work Boats build Oil Rigs
       break;
     }
     case 'attack': {

@@ -33,23 +33,27 @@ export function woodNear(m: Ent): number {
 const working = (team: number, type: BldType): Ent[] => G.ents.filter((e) => !e.dead && e.team === team && e.type === type && e.done);
 
 /** Most a derrick holds in store before Workers carry it away. */
-export const storeMax = (b: Ent): number => (b.type === 'derrick' ? DERRICK_STORE : 0);
+export const storeMax = (b: Ent): number => (b.type === 'derrick' || b.type === 'oilrig' ? DERRICK_STORE : 0);
 
 /** Oil tiles a derrick at (tx, ty, size s) reaches. */
-function wellTiles(tx: number, ty: number, s: number): number[] {
+function wellTiles(tx: number, ty: number, s: number, sea = false): number[] {
   const list: number[] = [];
-  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0 && !floatable(G.terr[i])) list.push(i); }); // offshore oil is for Work Boats (game/naval.ts)
+  // offshore oil is an Oil Rig's (game/naval.ts), oil on land a derrick's
+  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0 && floatable(G.terr[i]) === sea) list.push(i); });
   return list;
 }
+
+/** Offshore oil within reach of an Oil Rig placed here. */
+export const seaOilNear = (tx: number, ty: number, s: number): number => wellTiles(tx, ty, s, true).reduce((sum, i) => sum + G.oilField[i], 0);
 
 /** Oil left in the ground within reach of a derrick placed here. */
 export const oilNear = (tx: number, ty: number, s: number): number => wellTiles(tx, ty, s).reduce((sum, i) => sum + G.oilField[i], 0);
 
 /** Oil left in reach of a derrick. */
-export const oilLeft = (d: Ent): number => oilNear(d.tx, d.ty, d.w);
+export const oilLeft = (d: Ent): number => (d.type === 'oilrig' ? seaOilNear : oilNear)(d.tx, d.ty, d.w);
 
 /** Oil per second a team's derricks pump into their tanks (dry ones only trickle). */
-export const oilRate = (team: number): number => working(team, 'derrick').reduce((n, d) => n + (oilLeft(d) > 0 ? OIL_PER_DERRICK : OIL_TRICKLE), 0);
+export const oilRate = (team: number): number => [...working(team, 'derrick'), ...working(team, 'oilrig')].reduce((n, d) => n + (oilLeft(d) > 0 ? OIL_PER_DERRICK : OIL_TRICKLE), 0);
 
 /**
  * Derricks pump `dt` seconds of oil into their own stores (not the bank: Workers carry it home),
@@ -59,11 +63,11 @@ export function collect(dt: number): void {
   regrowTrees(dt);
   if (G.visualOnly) return; // online, the server's stores are the truth
   for (let team = 0; team < G.teams; team++) {
-    for (const d of working(team, 'derrick')) {
+    for (const d of [...working(team, 'derrick'), ...working(team, 'oilrig')]) {
       const room = DERRICK_STORE - d.carry;
       if (room <= 0) continue; // a full tank stops the pump: the well keeps the rest
       let want = Math.min(OIL_PER_DERRICK * refitBonus(d) * dt, room), got = 0;
-      for (const i of wellTiles(d.tx, d.ty, d.w)) {
+      for (const i of wellTiles(d.tx, d.ty, d.w, d.type === 'oilrig')) {
         if (want <= 0) break;
         const take = Math.min(want, G.oilField[i]);
         G.oilField[i] -= take;

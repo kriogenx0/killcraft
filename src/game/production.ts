@@ -384,7 +384,7 @@ export function pendingNeeds(team: number): Map<Ent, string> {
 /** Is a Worker already building a site close to this one (the next wall segment: it moves on to this after)? */
 function builderNear(b: Ent): boolean {
   for (const w of G.ents) {
-    if (w.dead || w.team !== b.team || w.type !== 'worker' || w.order?.t !== 'heal') continue;
+    if (w.dead || w.team !== b.team || w.type !== builderType(b) || w.order?.t !== 'heal') continue;
     const t = G.byId.get(w.order.tgt);
     if (t === b || (t && !t.dead && t.kind === 'bld' && !t.done && !t.unpaid && Math.hypot(t.x - b.x, t.y - b.y) <= 3 * TS)) return true;
   }
@@ -430,12 +430,16 @@ export function startSite(team: number, type: BldType, tx: number, ty: number, e
 /** A Worker free to build: idle, or digging ore (not hauling from a mill or derrick, nor building already). */
 const freeToBuild = (w: Ent): boolean => !w.order || (w.order.t === 'harvest' && !w.order.res) || w.order.t === 'move';
 
+/** Who builds a site: Work Boats put up an Oil Rig out at sea, Workers everything else. */
+export const builderType = (site: Ent): 'worker' | 'workboat' => (site.type === 'oilrig' ? 'workboat' : 'worker');
+
 /** Sites only go up while Workers build them: send the nearest free Worker to a new one. */
 export function sendBuilder(team: number, site: Ent): Ent | null {
-  const workers = G.ents.filter((e) => !e.dead && e.team === team && e.type === 'worker');
-  if (!workers.length) { say(team, 'Needs a Worker to build it'); return null; }
+  const boat = builderType(site) === 'workboat';
+  const workers = G.ents.filter((e) => !e.dead && e.team === team && e.type === builderType(site));
+  if (!workers.length) { say(team, boat ? 'Needs a Work Boat to build it' : 'Needs a Worker to build it'); return null; }
   // building comes before chopping wood: with nobody else free, take a chopper
-  let free = workers.filter(freeToBuild);
+  let free = workers.filter((w) => freeToBuild(w) || (boat && w.order?.t === 'harvest')); // a Work Boat leaves its hauling for it
   if (!free.length) free = workers.filter((w) => w.order?.t === 'harvest' && w.order.res === 'wood');
   // nearest first, but rather not one on its way home with a load (it'd carry it about the site)
   const cost = (w: Ent) => Math.hypot(w.x - site.x, w.y - site.y) + (w.carry > 0 && w.order?.t === 'harvest' && w.order.st === 'ret' ? 4 * TS : 0);
@@ -444,7 +448,7 @@ export function sendBuilder(team: number, site: Ent): Ent | null {
     if (w.order?.t === 'harvest') keepResume(w, { ...w.order }); // back to it once the site is up
     orderFix(w, site);
   }
-  else say(team, 'No Worker free: right-click the site with Workers selected');
+  else say(team, boat ? 'No Work Boat free: right-click the site with Work Boats selected' : 'No Worker free: right-click the site with Workers selected');
   return w ?? null;
 }
 

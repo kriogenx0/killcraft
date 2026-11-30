@@ -370,3 +370,40 @@ export function shipyard(team: number, look: 0 | 1 | 2 | 3): Model {
   for (const x of [-1.15, 1.15]) for (const z of [1.25, 0.6]) root.add(mesh(cyl(0.03, 0.035, 0.06, 6), M.dark(), x, 0.17, z));
   return { root, parts, height: 1.3 };
 }
+
+// ---------------------------------------------------------------- the Oil Rig
+
+/**
+ * The Oil Rig: a platform on legs out at sea with a drilling tower, a storage tank and a flare stack.
+ * Timber on piles in the Medieval age, steel from the Industrial age on. 2x2 tiles, centred.
+ */
+export function oilRig(team: number, look: 0 | 1 | 2 | 3): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  const wood = look <= 1, frame = wood ? M.timber() : M.darkSteel(), deck = wood ? M.wood() : M.steel();
+  // legs standing in the water, braced
+  for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) root.add(mesh(cyl(0.07, 0.09, 0.7, 8), frame, x, -0.1, z));
+  for (const z of [-0.7, 0.7]) root.add(across(mesh(cyl(0.025, 0.025, 1.4, 5), frame, 0, 0.05, z)).rotateY(Math.PI / 2));
+  root.add(mesh(box(1.8, 0.1, 1.8), deck, 0, 0.28, 0));
+  root.add(mesh(box(1.84, 0.04, 1.84), wood ? M.darkWood() : M.hazard(), 0, 0.22, 0));
+  // the drilling tower: four legs leaning in to a crown block
+  const top = 1.6, tx = -0.35, tz = -0.3;
+  for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
+    const leg = mesh(cyl(0.022, 0.03, top, 5), frame, tx + x * 0.55, 0.33 + top / 2, tz + z * 0.55);
+    leg.rotation.set(z * 0.28, 0, -x * 0.28);
+    root.add(leg);
+  }
+  for (let k = 1; k <= 3; k++) root.add(mesh(box(0.5 - k * 0.1, 0.025, 0.5 - k * 0.1), frame, tx, 0.33 + k * top / 4, tz));
+  root.add(mesh(box(0.16, 0.1, 0.16), M.dark(), tx, 0.35 + top, tz));
+  // storage tank in team colours
+  root.add(mesh(cyl(0.26, 0.26, 0.42, 16), wood ? M.wood() : M.steel(), 0.45, 0.54, 0.4));
+  root.add(mesh(cyl(0.27, 0.27, 0.06, 16), tm, 0.45, 0.62, 0.4));
+  // crew hut
+  root.add(mesh(box(0.5, 0.32, 0.4), wood ? M.plaster() : M.lightConcrete(), 0.45, 0.49, -0.45));
+  root.add(mesh(box(0.54, 0.04, 0.44), wood ? M.thatch() : M.metalRoof(), 0.45, 0.67, -0.45));
+  // flare stack (industrial) or a lantern pole (medieval), with the team flag
+  root.add(mesh(cyl(0.025, 0.03, 0.9, 6), frame, -0.75, 0.78, 0.75));
+  const flag = group(-0.75, 1.15, 0.75, mesh(box(0.26, 0.15, 0.01), tm, 0.13, 0, 0));
+  parts.flag = flag;
+  root.add(flag);
+  return { root, parts, height: 2.0 };
+}

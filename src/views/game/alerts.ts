@@ -73,7 +73,7 @@ function draw(): void {
     }
     const pic = ICON[a.what];
     // a unit's picture is cropped in close so the figure fills the box; buildings show whole
-    const html = `${pic ? `<span class="attack-alert-pic"><img class="attack-alert-img${a.what in UNIT ? ' attack-alert-img--unit' : ''}" src="${pic}" alt=""></span>` : '<span class="attack-alert-pic attack-alert-pic--mark" aria-hidden="true">!</span>'}<span class="attack-alert-text">${text}</span>`;
+    const html = `${pic ? `<span class="attack-alert-pic"><img class="attack-alert-img${a.what in UNIT ? ` attack-alert-img--${UNIT[a.what as keyof typeof UNIT].beast ? 'beast' : 'unit'}` : ''}" src="${pic}" alt=""></span>` : '<span class="attack-alert-pic attack-alert-pic--mark" aria-hidden="true">!</span>'}<span class="attack-alert-text">${text}</span>`;
     if (a.el.dataset.html !== html) { a.el.innerHTML = html; a.el.dataset.html = html; }
     a.el.title = `${text}: click to look (Space jumps to the latest)`;
     a.el.setAttribute('aria-label', `${text}. Look at the ${name.toLowerCase()}`);

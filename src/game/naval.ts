@@ -8,21 +8,21 @@
 //
 // - The Shipyard goes out on the water against the shore, in reach of the base; Workers build it
 //   from the beach. It trains ships and takes the ore and oil Work Boats bring in.
-// - Work Boats fish ore from sea shoals (ore tiles out on the water, round a sea rock) and oil from
-//   offshore slicks (oil on water tiles), and carry it to the nearest Shipyard. Like everything else,
-//   it counts only once it's unloaded there.
+// - Work Boats build Oil Rigs on offshore oil (oil on water tiles) and carry the rigs' oil to the
+//   nearest Shipyard. Like everything else, it counts only once it's unloaded there.
 // - Transports (Galley, Landing Craft) take troops aboard on the shore and land them on another one.
 //   Passengers are off the field while aboard (marked dead and kept on the ship, `aboard`); if the
 //   transport sinks, they go down with it.
-import { G, LAND_BLK, SEA_BLK, hooks, isShip, say, tileOf, unitDef, valid, withGrid, type BoardOrder, type Ent, type HarvestOrder, type Tile } from './state.ts';
+import { G, LAND_BLK, SEA_BLK, allied, bldDef, hooks, isShip, say, tileOf, unitDef, valid, withGrid, type BoardOrder, type Ent, type HarvestOrder, type HealOrder, type Tile } from './state.ts';
 import { GRASS, MH, MW, NEAR, TS, floatable, walkable } from './const.ts';
-import { UNIT } from '../data/unit.ts';
+import { UNIT, WORKER_BUILD, WORKER_REPAIR } from '../data/unit.ts';
 import { UNLOAD_RATE } from '../data/ore.ts';
-import { takeOre } from './ore.ts';
+import { advanceSite, mend } from './building.ts';
+import { lowPower } from './entity.ts';
 import { approach, followPath, turnToward } from './move.ts';
 import { pathFor } from './path.ts';
 import { beastDied } from './creatures.ts';
-import { groupMove, orderMove, setOrder } from './order.ts';
+import { groupMove, orderFix, orderMove, setOrder } from './order.ts';
 import { noteGathered } from './stats.ts';
 import { part } from './fx.ts';
 import { terrVer } from './map.ts';
@@ -33,8 +33,6 @@ import { SEA_BODY_MIN } from '../data/naval.ts';
 export const BOARD_REACH = 2.2 * TS;
 /** How close (px) a transport must be to land for its troops to wade ashore. */
 export const LAND_REACH = 2.5 * TS;
-/** A Work Boat fishes a tile from this close (px). */
-const TRAWL_REACH = TS * 1.2;
 /** Seconds an idle Work Boat waits before it goes fishing on its own. */
 const IDLE_FISH = 2;
 
@@ -109,35 +107,45 @@ export const seaOreAt = (i: number): boolean => G.ore[i] > 0 && floatable(G.terr
 /** Oil out on the water (an offshore slick). */
 export const seaOilAt = (i: number): boolean => G.oilField[i] > 0 && floatable(G.terr[i]);
 
-/** Work Boats working each tile, so two don't fish the same one. */
-function boatsOn(i: number, not: Ent): number {
+// ---------------------------------------------------------------- Oil Rigs
+// Offshore oil is pumped by an Oil Rig (Alex, 2026-11-30: "for worker boats to capture oil, they need
+// an oil rig built on the oil"), as Oil Derricks pump wells on land (game/economy.ts fills its tank).
+// Work Boats build the rig, then carry its oil home to the Shipyard.
+
+/** A side's finished Oil Rigs. */
+export const rigsOf = (team: number): Ent[] => G.ents.filter((e) => !e.dead && e.team === team && e.type === 'oilrig' && e.done);
+
+/** Work Boats hauling from a rig, so they spread over a side's rigs. */
+function boatsOn(rig: Ent, not: Ent): number {
   let n = 0;
-  for (const e of G.ents) if (e !== not && !e.dead && e.order?.t === 'harvest' && unitDef(e)?.trawl && e.order.ty * MW + e.order.tx === i) n++;
+  for (const e of G.ents) if (e !== not && !e.dead && e.order?.t === 'harvest' && unitDef(e)?.trawl && e.order.tx === rig.tx && e.order.ty === rig.ty) n++;
   return n;
 }
 
+/** The side's rig at a tile (any tile of its footprint). */
+function rigAt(team: number, tx: number, ty: number): Ent | null {
+  return rigsOf(team).find((r) => tx >= r.tx && tx < r.tx + r.w && ty >= r.ty && ty < r.ty + r.h) ?? null;
+}
+
 /**
- * The nearest tile of sea ore (or oil) to a boat, weighted toward its Shipyard, that no other boat
- * is fishing. Null if there's none on the map.
+ * The best rig for a boat to haul from: the nearest, weighted toward its Shipyard, toward a full tank
+ * and away from rigs other boats already work. Null if the side has none.
  */
-export function pickCatch(u: Ent, res: 'ore' | 'oil'): Tile | null {
+export function pickRig(u: Ent): Ent | null {
   const home = nearestShipyard(u);
   const hx = home ? home.x : u.x, hy = home ? home.y : u.y;
-  const has = res === 'oil' ? seaOilAt : seaOreAt;
-  let best: Tile | null = null, bd = Infinity;
-  for (let i = 0; i < MW * MH; i++) {
-    if (!has(i) || SEA_BLK[i]) continue;
-    const x = i % MW, y = (i / MW) | 0, px = (x + 0.5) * TS, py = (y + 0.5) * TS;
-    const d = Math.hypot(px - u.x, py - u.y) + Math.hypot(px - hx, py - hy) * 0.7 + boatsOn(i, u) * 6 * TS;
-    if (d < bd) { bd = d; best = [x, y]; }
+  let best: Ent | null = null, bd = Infinity;
+  for (const r of rigsOf(u.team)) {
+    const d = Math.hypot(r.x - u.x, r.y - u.y) + Math.hypot(r.x - hx, r.y - hy) * 0.7 + boatsOn(r, u) * 8 * TS - r.carry * 0.1 * TS;
+    if (d < bd) { bd = d; best = r; }
   }
   return best;
 }
 
-/** Is there any sea ore or oil left anywhere? */
+/** Is there any offshore oil left anywhere (for a rig)? Sea ore is gone (Alex: no ore at sea). */
 export function seaCatchLeft(res: 'ore' | 'oil'): boolean {
-  const has = res === 'oil' ? seaOilAt : seaOreAt;
-  for (let i = 0; i < MW * MH; i++) if (has(i)) return true;
+  if (res === 'ore') return false;
+  for (let i = 0; i < MW * MH; i++) if (seaOilAt(i)) return true;
   return false;
 }
 
@@ -147,85 +155,98 @@ export function nearestShipyard(u: Ent): Ent | null {
   return best;
 }
 
-/** Send a Work Boat to fish a tile (or the nearest catch of what's there). */
+const haul = (u: Ent, r: Ent, auto = false): void => setOrder(u, { t: 'harvest', st: 'go', tx: r.tx, ty: r.ty, wait: 0, res: 'oil', auto: auto || undefined });
+
+/** Send a Work Boat to haul from the rig at a tile (or the best rig, if there's none there). */
 export function orderTrawl(u: Ent, tx: number, ty: number): boolean {
-  const i = ty * MW + tx;
-  const res: 'ore' | 'oil' = seaOreAt(i) ? 'ore' : 'oil'; // the sea holds only oil now (Alex: no ore at sea)
-  const t = seaOreAt(i) || seaOilAt(i) ? [tx, ty] as Tile : pickCatch(u, res);
-  if (!t) return false;
-  setOrder(u, { t: 'harvest', st: 'go', tx: t[0], ty: t[1], wait: 0, res: res === 'oil' ? 'oil' : undefined });
+  const r = rigAt(u.team, tx, ty) ?? pickRig(u);
+  if (!r) return false;
+  haul(u, r);
   return true;
 }
 
-/** An idle Work Boat goes fishing for whatever its side has less of (ore against oil), if the sea has any. */
+/** An idle Work Boat builds an Oil Rig going up, or hauls from one, if its side has any. */
 export function autoTrawl(u: Ent): boolean {
-  const oreLeft = seaCatchLeft('ore'), oilLeft = seaCatchLeft('oil');
-  if (!oreLeft && !oilLeft) return false;
-  const res = !oilLeft ? 'ore' : !oreLeft ? 'oil' : G.oil[u.team] * 2 < G.credits[u.team] ? 'oil' : 'ore';
-  const t = pickCatch(u, res);
-  if (!t) return false;
-  setOrder(u, { t: 'harvest', st: 'go', tx: t[0], ty: t[1], wait: 0, res: res === 'oil' ? 'oil' : undefined, auto: true });
+  const site = G.ents.find((e) => !e.dead && e.team === u.team && e.type === 'oilrig' && !e.done && !e.unpaid);
+  if (site) { orderFix(u, site); return true; }
+  const r = pickRig(u);
+  if (!r) return false;
+  haul(u, r, true);
   return true;
 }
 
 const idleSince = new WeakMap<Ent, number>();
 
 /**
- * A Work Boat's turn (called in a ship's turn, on the sea grid). Handles its fishing and, while it's
- * idle, sends it out on its own. Returns true when it has dealt with the boat's turn.
+ * A Work Boat's turn (called in a ship's turn, on the sea grid). Handles its hauling and rig
+ * building and, while it's idle, sends it out on its own. Returns true when it has dealt with the
+ * boat's turn.
  */
 export function updBoat(u: Ent, dt: number): boolean {
   const o = u.order;
   if (!o) {
     const since = idleSince.get(u) ?? G.gameT;
     idleSince.set(u, since);
-    if (G.gameT - since >= IDLE_FISH) { idleSince.delete(u); if (u.carry > 0) setOrder(u, { t: 'harvest', st: 'ret', tx: tileOf(u.x), ty: tileOf(u.y), wait: 0, res: u.cargo === 'oil' ? 'oil' : undefined }); else autoTrawl(u); }
+    if (G.gameT - since >= IDLE_FISH) { idleSince.delete(u); if (u.carry > 0) setOrder(u, { t: 'harvest', st: 'ret', tx: tileOf(u.x), ty: tileOf(u.y), wait: 0, res: 'oil' }); else autoTrawl(u); }
     return true;
   }
   idleSince.delete(u);
+  if (o.t === 'heal') { buildRig(u, o, dt); return true; }
   if (o.t !== 'harvest') return false;
   trawl(u, o, dt);
   return true;
 }
 
-function trawl(u: Ent, o: HarvestOrder, dt: number): void {
-  const d = unitDef(u), load = d.trawl ?? 0, res: 'ore' | 'oil' = o.res === 'oil' ? 'oil' : 'ore';
-  if (o.wait > 0) { o.wait -= dt; return; }
-  // carrying the other thing: bank it first
-  if ((o.st === 'go' || o.st === 'gather') && u.carry > 0 && (u.cargo ?? 'ore') !== res) { o.st = 'ret'; u.path = null; }
-  if (o.st === 'go' && u.carry >= load - 0.5) { o.st = 'ret'; u.path = null; }
-  const has = res === 'oil' ? seaOilAt : seaOreAt;
-  if (o.st === 'go') {
-    if (!has(o.ty * MW + o.tx)) {
-      const t = pickCatch(u, res);
-      if (!t) { if (u.carry > 0) o.st = 'ret'; else setOrder(u, null); return; }
-      [o.tx, o.ty] = t;
-      u.path = null;
-    }
-    const dist = Math.hypot(u.x - (o.tx + 0.5) * TS, u.y - (o.ty + 0.5) * TS);
-    if (dist < TRAWL_REACH) { o.st = 'gather'; u.path = null; return; }
-    if (!u.path) { u.goal = [o.tx, o.ty]; u.path = pathFor(u, o.tx, o.ty); }
-    if (followPath(u, dt)) {
-      u.path = null;
-      if (Math.hypot(u.x - (o.tx + 0.5) * TS, u.y - (o.ty + 0.5) * TS) < TS * 1.8) o.st = 'gather';
-      else { o.wait = 0.5; const t = pickCatch(u, res); if (t && (t[0] !== o.tx || t[1] !== o.ty)) [o.tx, o.ty] = t; else if (u.carry > 0) o.st = 'ret'; else setOrder(u, null); }
-    }
+/** A Work Boat putting up (or patching up) its side's Oil Rig. */
+function buildRig(u: Ent, o: HealOrder, dt: number): void {
+  const t = valid(o.tgt);
+  if (!t || t.kind !== 'bld' || t.type !== 'oilrig' || !allied(t.team, u.team) || (t.done && t.hp >= t.maxhp)) {
+    setOrder(u, null);
+    if (t?.done && t.type === 'oilrig') haul(u, t, true); // built: straight to hauling from it
     return;
   }
-  if (o.st === 'gather') {
-    const i = o.ty * MW + o.tx, want = Math.min((d.trawlRate ?? 30) * dt, load - u.carry);
-    const got = res === 'oil' ? Math.min(want, G.oilField[i]) : takeOre(o.tx, o.ty, want);
-    if (res === 'oil') G.oilField[i] -= got;
-    if (got > 0) hooks.oreChanged();
+  const r = approach(u, t, NEAR + TS, dt);
+  if (r === null) { setOrder(u, null); return; }
+  if (!r) return;
+  u.face = turnToward(u.face, Math.atan2(t.y - u.y, t.x - u.x), unitDef(u).turn * dt);
+  if (t.unpaid) return;
+  u.atkT = 0.25;
+  if (!t.done) advanceSite(t, ((lowPower(t.team) ? 0.5 : 1) * WORKER_BUILD * dt) / bldDef(t).t);
+  else if (!mend(t, WORKER_REPAIR * dt)) setOrder(u, null);
+}
+
+function trawl(u: Ent, o: HarvestOrder, dt: number): void {
+  const load = unitDef(u).trawl ?? 0;
+  if (o.wait > 0) { o.wait -= dt; return; }
+  if (o.st === 'go' && u.carry >= load - 0.5) { o.st = 'ret'; u.path = null; }
+  if (o.st === 'go' || o.st === 'gather') {
+    let rig = rigAt(u.team, o.tx, o.ty);
+    if (!rig) {
+      rig = pickRig(u);
+      if (!rig) { if (u.carry > 0) o.st = 'ret'; else setOrder(u, null); return; }
+      [o.tx, o.ty] = [rig.tx, rig.ty];
+      o.st = 'go';
+      u.path = null;
+    }
+    if (o.st === 'go') {
+      const r = approach(u, rig, NEAR, dt);
+      if (r === null) { o.wait = 1; return; }
+      if (r) o.st = 'gather';
+      return;
+    }
+    // alongside the rig: take on oil from its tank
+    const got = Math.min((unitDef(u).trawlRate ?? 30) * dt, load - u.carry, rig.carry);
+    rig.carry -= got;
     u.carry += got;
-    u.cargo = res;
-    u.atkT = 0.2;
-    u.face = turnToward(u.face, u.face + 1, 0.25 * dt); // swinging round slowly on its nets
-    if (Math.random() < dt * 4) part('ore', u.x + Math.cos(u.face + 1.6) * 12, u.y + Math.sin(u.face + 1.6) * 12, { vz: 30, vx: (Math.random() - 0.5) * 20, max: 0.5, size: 2, col: res === 'oil' ? '#2a2418' : '#f0c040' });
+    u.cargo = 'oil';
+    if (got > 0) { u.atkT = 0.2; if (Math.random() < dt * 3) part('ore', u.x, u.y, { vz: 25, vx: (Math.random() - 0.5) * 16, max: 0.5, size: 2, col: '#2a2418' }); }
     if (u.carry >= load - 0.5) { o.st = 'ret'; return; }
-    if (!has(i)) {
-      const t = pickCatch(u, res);
-      if (t) { [o.tx, o.ty] = t; o.st = 'go'; } else o.st = u.carry > 0 ? 'ret' : 'go';
+    // the tank's run dry: take home what's aboard if it's worth the trip, else wait for the pump
+    if (rig.carry < 1) {
+      const other = pickRig(u);
+      if (u.carry >= load * 0.5) o.st = 'ret';
+      else if (other && other !== rig && other.carry > load * 0.5) { [o.tx, o.ty] = [other.tx, other.ty]; o.st = 'go'; u.path = null; }
+      else o.wait = 1;
     }
     return;
   }
@@ -238,16 +259,15 @@ function trawl(u: Ent, o: HarvestOrder, dt: number): void {
     return;
   }
   // unloading at the Shipyard
-  const a = Math.min(UNLOAD_RATE * dt, u.carry), cargo = u.cargo ?? 'ore';
+  const a = Math.min(UNLOAD_RATE * dt, u.carry);
   u.carry -= a;
-  if (cargo === 'oil') G.oil[u.team] += a;
-  else { G.credits[u.team] += a; hooks.income(u.team, a); }
-  hooks.gain(u.team, u.x, u.y, cargo === 'oil' ? 'oil' : 'ore', a, u.id);
-  noteGathered(u.team, cargo === 'oil' ? 'oil' : 'ore', a);
+  G.oil[u.team] += a;
+  hooks.gain(u.team, u.x, u.y, 'oil', a, u.id);
+  noteGathered(u.team, 'oil', a);
   if (u.carry <= 0.01) {
     u.carry = 0;
-    const t = pickCatch(u, res);
-    if (t) { o.st = 'go'; [o.tx, o.ty] = t; u.path = null; }
+    const r = rigAt(u.team, o.tx, o.ty) ?? pickRig(u);
+    if (r) { o.st = 'go'; [o.tx, o.ty] = [r.tx, r.ty]; u.path = null; }
     else setOrder(u, null);
   }
 }

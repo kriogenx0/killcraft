@@ -21,6 +21,8 @@ const CHIP = 96;
 /** A close-up: the top of the model touches the top edge and its legs run off the bottom (where the health
  *  strip sits), and wide models (tanks, rotors) run off the sides. */
 const CHIP_FIT = { x0: -0.45, x1: 1.45, y0: 0.02, y1: 1.32 };
+/** Creatures keep their whole body in the chip (Alex liked them before the closer crop): feet on the bottom edge. */
+const BEAST_CHIP_FIT = { x0: -0.12, x1: 1.12, y0: 0.03, y1: 0.97 };
 type Fit = typeof PIC_FIT;
 
 /** Backdrop per age: Medieval torchlit earth, Industrial olive drab, Modern steel blue. */
@@ -90,7 +92,8 @@ export function unitIcon(type: UnitType, team: number): string | null {
   if (!gl) return null;
   const m = unitModel(type, team);
   m.root.rotation.y = -0.5; // facing the viewer's right, three-quarters on
-  const url = snap(gl, m, ageOf(UNIT[type].era), PIC_W, PIC_H, UNIT_PIC_FIT);
+  // creatures keep the wider framing of structures
+  const url = snap(gl, m, ageOf(UNIT[type].era), PIC_W, PIC_H, UNIT[type].beast ? PIC_FIT : UNIT_PIC_FIT);
   cache.set(key, url);
   return url;
 }
@@ -104,7 +107,7 @@ export function unitChipIcon(type: UnitType, team: number): string | null {
   if (!gl) return null;
   const m = unitModel(type, team);
   m.root.rotation.y = -0.5;
-  const url = snap(gl, m, ageOf(UNIT[type].era), CHIP, CHIP, CHIP_FIT, false);
+  const url = snap(gl, m, ageOf(UNIT[type].era), CHIP, CHIP, UNIT[type].beast ? BEAST_CHIP_FIT : CHIP_FIT, false);
   cache.set(key, url);
   return url;
 }
