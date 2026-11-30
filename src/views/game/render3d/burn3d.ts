@@ -25,7 +25,7 @@ export const SMOKE_AT = 0.6, FIRE_AT = 0.35, BLAZE_AT = 0.15;
 const CAP = 1800;
 
 // particle kinds: flames and their light are drawn in one pool, smoke and steam in the other
-const FLAME = 0, SMOKE = 1, BLACK = 2, STEAM = 3, CHIMNEY = 4, EMBER = 5, GLOW = 6;
+const FLAME = 0, SMOKE = 1, BLACK = 2, STEAM = 3, CHIMNEY = 4, EMBER = 5, GLOW = 6, DUST = 7;
 const isFlame = (k: number): boolean => k === FLAME || k === EMBER || k === GLOW;
 
 interface Pool { pts: THREE.Points; pos: Float32Array; col: Float32Array; size: Float32Array; misc: Float32Array; n: number }
@@ -151,7 +151,7 @@ function emit(k: number, x: number, y: number, z: number, s: number, life0 = 0, 
   if (k === FLAME) { vy[i] = 0.55 + r() * 0.5; life[i] = 0.4 + r() * 0.35; }
   else if (k === EMBER) { vx[i] = (r() - 0.5) * 0.5; vz[i] = (r() - 0.5) * 0.5; vy[i] = 0.6 + r() * 0.9; life[i] = 1 + r() * 1.4; }
   else if (k === GLOW) { vx[i] = vz[i] = 0; vy[i] = 0; life[i] = 0.18 + r() * 0.12; }
-  else if (k >= STEAM) { const j = k === STEAM ? 0.2 : 0.05; px[i] = x + (r() - 0.5) * j; pz[i] = z + (r() - 0.5) * j; vy[i] = 0.55 + r() * 0.25; life[i] = 1.8 + r(); }
+  else if (k === STEAM || k === CHIMNEY) { const j = k === STEAM ? 0.2 : 0.05; px[i] = x + (r() - 0.5) * j; pz[i] = z + (r() - 0.5) * j; vy[i] = 0.55 + r() * 0.25; life[i] = 1.8 + r(); }
   else { vx[i] += 0.12; vz[i] += 0.05; vy[i] = 0.45 + r() * 0.3; life[i] = 2.2 + r() * 1.6; }
   if (life0) life[i] = life0 * (0.8 + r() * 0.4);
   base[i] = s * (0.7 + r() * 0.6);
@@ -321,6 +321,18 @@ function landed(x: number, y: number, z: number, w: string): void {
 
 const color = new THREE.Color();
 
+/** The kinds of puff other effects may spawn here (shells3d.ts: artillery shells). */
+export const PUFF = { flame: FLAME, smoke: SMOKE, black: BLACK, ember: EMBER, glow: GLOW, dust: DUST } as const;
+
+/** One particle of fire or smoke at (x, y, z) tiles, `s` across, living about `l` s, moving (vx, vy, vz) tiles/s. */
+export function puff(k: number, x: number, y: number, z: number, s: number, l: number, v?: [number, number, number]): void {
+  const i = emit(k, x, y, z, s, l);
+  if (i >= 0 && v) { vx[i] = v[0]; vy[i] = v[1]; vz[i] = v[2]; }
+}
+
+/** How much fire and smoke this device can afford right now (1 on a fast desktop, down to ~0.15). */
+export const fireBudget = (): number => budget;
+
 /** Advance the fires by dt seconds (0 when paused: they freeze) and refresh the sprites. */
 export function updateBurning(dt: number): void {
   const ms = frameTime();
@@ -355,7 +367,8 @@ export function updateBurning(dt: number): void {
         vx[i] = vx[i] * (1 - 1.2 * dt) + (Math.random() - 0.5) * 3 * dt + 0.08 * dt;
         vz[i] = vz[i] * (1 - 1.2 * dt) + (Math.random() - 0.5) * 3 * dt;
         vy[i] = vy[i] * (1 - 1.5 * dt) + 0.5 * dt;
-      } else if (k !== GLOW) { vx[i] += 0.05 * dt; vy[i] *= 1 - 0.25 * dt; } // smoke drifts downwind and slows
+      } else if (k === DUST) { const drag = 1 - 2.2 * dt; vx[i] *= drag; vz[i] *= drag; vy[i] *= drag; } // thrown dirt rolls out, then hangs
+      else if (k !== GLOW) { vx[i] += 0.05 * dt; vy[i] *= 1 - 0.25 * dt; } // smoke drifts downwind and slows
     }
   }
   flames.n = smoke.n = 0;
@@ -374,6 +387,11 @@ export function updateBurning(dt: number): void {
       const t = TINTS[tint[i]];
       color.setRGB(t[0] * 0.9, t[1] * 0.55, t[2] * 0.35);
       a = Math.sin(k * Math.PI) * 0.9 * (0.8 + Math.random() * 0.4); s = base[i];
+    } else if (kd === DUST) {
+      // earth thrown up by a shell: brown, lit orange for a moment by the blast
+      const lit = Math.max(0, 1 - k * 6);
+      color.setRGB(0.5 + lit * 0.4, 0.42 + lit * 0.15, 0.32, THREE.SRGBColorSpace);
+      a = Math.min(1, k * 10) * (1 - k) * 0.6; s = base[i] * (1 + k * 1.6);
     } else {
       // fire's smoke starts lit orange from below, then cools to soot; plain smoke stays grey
       const g = kd === STEAM ? 0.92 : kd === CHIMNEY ? 0.55 + k * 0.2 : kd === BLACK ? 0.16 + k * 0.18 : 0.45 + k * 0.15;
