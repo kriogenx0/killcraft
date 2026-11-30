@@ -146,9 +146,9 @@ function pickOre(u: Ent, underway = false, around: Tile | null = null): [number,
 
 /**
  * How far (tiles of walk from the nearest ore drop-off) salvage pulls gatherers off ordinary ore,
- * and Auto Workers off wood: about where a fight at the edge of the base leaves its wrecks.
+ * and Auto Workers off wood: anywhere on the side's own side of the map, short of the middle.
  */
-export const SALVAGE_REACH = 24;
+export const SALVAGE_REACH = 36;
 
 /**
  * The salvage tile (ore left by destroyed units and structures) nearest base within SALVAGE_REACH
@@ -837,7 +837,7 @@ const escortT = new WeakMap<Ent, { scan: number; path: number }>();
 
 /**
  * Escort: keep to its spot round the ward, take on enemies that come at it or near it (fighting stances
- * only; on Follow Orders it just fires at what's in range), never chasing far from it, then go back to
+ * only), never chasing far from it, then go back to
  * its spot. A Medic heals whoever it can reach. When the ward is gone the escort stops where it is.
  */
 function updEscort(u: Ent, o: EscortOrder, dt: number): void {
@@ -848,11 +848,10 @@ function updEscort(u: Ent, o: EscortOrder, dt: number): void {
   if (!tm) { tm = { scan: 0, path: 0 }; escortT.set(u, tm); }
   const fromWard = (e: Ent) => Math.hypot(e.x - w.x, e.y - w.y);
   const fights = !!d.weapon && u.stance !== 'passive' && u.stance !== 'tend';
-  const hold = reactOf(u) === 'hold';
   let t = valid(o.sub);
   if (t && (!fights || fromWard(t) > ESCORT_LEASH * TS || fromWard(u) > ESCORT_LEASH * TS || !isFoe(u, t))) t = null;
   if (!t && o.sub != null) { o.sub = null; u.path = null; u.goal = null; }
-  if (fights && !hold && (tm.scan -= dt) <= 0) {
+  if (fights && (tm.scan -= dt) <= 0) {
     tm.scan = 0.3;
     // whoever is hitting the ward first, then whoever is hitting this escort, then any enemy close to the ward
     const wf = valid(w.foe);
@@ -878,8 +877,8 @@ function updEscort(u: Ent, o: EscortOrder, dt: number): void {
     }
     if (u.path?.length && followPath(u, dt)) u.path = null;
   }
-  // shoot what's in range on the way (Move & attack, or Follow Orders), heal who's hurt (Medics)
-  if (d.weapon && (u.stance === 'skirmish' || (fights && hold))) fireOnTheMove(u, dt);
+  // shoot what's in range on the way (Move & attack), heal who's hurt (Medics)
+  if (d.weapon && u.stance === 'skirmish') fireOnTheMove(u, dt);
   if (u.type === 'medic') healOnTheMove(u, dt);
 }
 
@@ -910,7 +909,7 @@ function act(u: Ent, dt: number): void {
   if (d.trawl && updBoat(u, dt)) return; // a Work Boat fishing the sea (game/naval.ts)
   if (d.hold) updTransport(u, dt); // a transport lands its troops, or comes in for troops boarding
   const o = u.order;
-  // on Follow Orders (it holds where it was left), an idle fighter stands its ground and shoots only what's in range
+  // on Move & attack (Follow Orders: it holds where it was left), an idle fighter stands its ground and shoots only what's in range
   // (a jet can't stand anywhere: it always flies its attack runs, so it never holds like this)
   const jet = isJet(u), still = !o && !jet && reactOf(u) === 'hold' && !!d.weapon && !isHarvester(u) && (u.stance === 'skirmish' || u.stance === 'engage');
   if (u.stance !== 'skirmish' && !still && o?.t !== 'escort') u.shot = null;
@@ -1007,10 +1006,9 @@ function act(u: Ent, dt: number): void {
   busy.add(u);
   switch (o.t) {
     case 'move': {
-      // Follow Orders (react 'hold', Alex 2026-11-30): a move you gave is carried out whatever comes at it,
-      // so even on Stop & attack it never stops to fight or turns aside to chase; it fires on the way
-      const follow = reactOf(u) === 'hold' && u.stance === 'engage';
-      if ((u.stance === 'skirmish' || follow) && d.weapon && !o.flee) {
+      // Move & attack follows orders (Alex 2026-11-30): a move you gave is carried out whatever comes at
+      // it, never stopping to fight or turning aside to chase; it fires on the way
+      if (u.stance === 'skirmish' && d.weapon && !o.flee) {
         // keep going and shoot along the way; only an enemy wall it must get through stops it
         const wall = valid(o.sub);
         if (wall) { if (!combatStep(u, wall, dt)) { o.sub = null; u.path = null; } break; }
@@ -1031,7 +1029,7 @@ function act(u: Ent, dt: number): void {
         if (u.type === 'medic' && u.order === o) healOnTheMove(u, dt);
         break;
       }
-      // engage: stop to fight anything met on the way, then carry on
+      // Attack & Pursue: stop to fight anything met on the way, then carry on
       let t = valid(o.sub);
       if (!t && o.sub) { o.sub = null; u.path = null; u.scan = 0; } // it fell: look for the next one now
       u.scan -= dt;

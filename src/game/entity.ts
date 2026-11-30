@@ -9,6 +9,7 @@ import { LEADER_PLANTS } from '../data/economy.ts';
 import { setBlk } from './map.ts';
 import { burst, explosion } from './fx.ts';
 import { dropAether } from './aether.ts';
+import { salvageSpots } from './economy.ts';
 import { leaderHandicap } from './ai.ts';
 import { drown } from './naval.ts';
 
@@ -74,7 +75,7 @@ export function kill(e: Ent): void {
   }
   if (e.kind === 'unit') {
     explosion(e.x, e.y, UNIT[e.type as UnitType].radius * 1.3);
-    G.decals.push({ kind: 'wreck', x: e.x, y: e.y, max: 60, ...base, r: UNIT[e.type as UnitType].radius });
+    G.decals.push({ kind: 'wreck', x: e.x, y: e.y, max: 60, ...base, r: UNIT[e.type as UnitType].radius, tiles: salvageSpots(e) });
     return;
   }
   G.decals.push({ kind: 'rubble', x: e.x, y: e.y, max: 120, ...base });
