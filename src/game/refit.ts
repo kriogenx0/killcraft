@@ -2,7 +2,7 @@
 // its own, for a price and some time, to take on the new age's look, with a little more health
 // and a little more of whatever it does.
 import { G, bldDef, say, type Ent } from './state.ts';
-import { UPGRADE_BONUS, UPGRADE_HP, UPGRADE_MIN_TIME, UPGRADE_SHARE, UPGRADE_TIME, BUILDING, isWall, type BldType } from '../data/building.ts';
+import { UPGRADE_BONUS, UPGRADE_HP, UPGRADE_MIN_TIME, UPGRADE_SHARE, UPGRADE_TIME, BUILDING, upgradable, type BldType } from '../data/building.ts';
 import { ERA } from '../data/era.ts';
 
 /** The age a building's look and stats belong to. */
@@ -25,8 +25,8 @@ export const refitPrice = (b: Ent): { ore: number; wood: number } => {
 /** Seconds an upgrade takes at full power. */
 export const refitTime = (b: Ent): number => Math.max(UPGRADE_MIN_TIME, bldDef(b).t * UPGRADE_TIME);
 
-/** Is this building behind its side's age? (Walls are a different structure each age, so they don't upgrade.) */
-export const behind = (b: Ent): boolean => b.kind === 'bld' && !b.dead && b.done && !isWall(b.type) && lvlOf(b) < (G.era[b.team] ?? 0);
+/** Is this building behind its side's age, and can it be upgraded at all? (see NO_UPGRADE) */
+export const behind = (b: Ent): boolean => b.kind === 'bld' && !b.dead && b.done && upgradable(b.type) && lvlOf(b) < (G.era[b.team] ?? 0);
 
 export const canRefit = (b: Ent): boolean => b.done && behind(b) && b.upT == null;
 
@@ -50,6 +50,8 @@ export function toggleRefit(b: Ent): boolean {
 /** Work on an upgrade under way; half speed on low power. */
 export function updRefit(b: Ent, dt: number, slow: boolean): void {
   if (b.upT == null) return;
+  // an upgrade started (in an older save) on a structure that no longer has one: give the price back
+  if (!upgradable(b.type)) { toggleRefit(b); return; }
   b.upT += ((slow ? 0.5 : 1) * dt) / refitTime(b);
   if (b.upT < 1) return;
   b.upT = undefined;
