@@ -11,7 +11,7 @@ import { slowFactor } from './aether.ts';
 import { spellSpeed } from './spells.ts';
 import { canBreach, wallInWay } from './breach.ts';
 import { isWall } from '../data/building.ts';
-import { formStep, inForm } from './formation.ts';
+import { formStep, hurrying, inForm } from './formation.ts';
 
 /** Turn an angle toward a target angle by at most `max` radians. */
 export function turnToward(a: number, target: number, max: number): number {
@@ -516,6 +516,8 @@ export function separate(): void {
       const min = air[i] ? rad[i] + rad[j] : bodyRadius(a, dx, dy) + bodyRadius(b, dx, dy) + 4;
       if (d >= min) continue;
       if (d < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d = Math.hypot(dx, dy); }
+      // one hurrying to its place in a formation block slips through the ranks (avoid bends it round them)
+      if (sameFormation(a, b) && hurrying(a) !== hurrying(b)) continue;
       const weight = (u: Ent) => (anchored(u) ? 0.05 : u.moving ? 0.3 : 1);
       // a Queen's Bees buzz round her and everything else: they get out of the way, never shove anyone
       const bee = !!a.bee !== !!b.bee;

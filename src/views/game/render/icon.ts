@@ -5,10 +5,12 @@ import { TECH, TECH_TYPES } from '../../../data/era.ts';
 import { ctx2d, mkCanvas } from '../../../util/canvas.ts';
 import { drawTurretHead, drawUnitArt } from './unit_art.ts';
 import { sprite } from './building_art.ts';
-import { unitIcon } from '../render3d/icon3d.ts';
+import { unitChipIcon, unitIcon } from '../render3d/icon3d.ts';
 import { COMMAND_GLYPH } from './command_icons.ts';
 
 export const ICON: Record<string, string> = {};
+/** Close-up unit pictures for the selection chips, the model filling the square (falls back to ICON). */
+export const CHIP_ICON: Record<string, string> = {};
 
 const W = 64, H = 48;
 
@@ -22,11 +24,29 @@ function make(draw: (g: CanvasRenderingContext2D) => void, w = W, h = H): string
 
 const ANGLE = Math.PI / 5;
 
+/** A short blob: URL for a data URL, so the selection panel (one chip per unit, redrawn often) stays a small string. */
+const blobs = new Map<string, string>();
+function blobUrl(data: string): string {
+  const hit = blobs.get(data);
+  if (hit) return hit;
+  try {
+    const bin = atob(data.slice(data.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+    blobs.set(data, url);
+    return url;
+  } catch {
+    return data;
+  }
+}
+
 export function makeIcons(team = 0): void {
   for (const t of UNIT_TYPES) {
     const big = UNIT[t].radius > 8;
     // pictured from the 3D model, with the flat sprite as a fallback without WebGL
     const pic = unitIcon(t, team);
+    const chip = pic && unitChipIcon(t, team);
+    if (chip) CHIP_ICON[t] = blobUrl(chip);
     ICON[t] = pic ?? make((g) => drawUnitArt(g, t, team, W / 2, H / 2 + (big ? 4 : 8), { f: ANGLE, tf: ANGLE, walk: 0, atk: 0, load: 0.8 }, big ? 1.35 : 2.2));
   }
   for (const t of [...BLD_TYPES, 'yard' as const])

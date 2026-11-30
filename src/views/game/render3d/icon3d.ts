@@ -9,9 +9,14 @@ import { mkCanvas, ctx2d } from '../../../util/canvas.ts';
 import { bldLook, buildingModel, unitModel, type Model } from './models.ts';
 
 /** Picture size: twice the cell's size on screen, so it stays sharp on high-density displays. */
-const W = 256, H = 192;
+const PIC_W = 256, PIC_H = 192;
 /** Where the model goes, as fractions of the picture: clear of the cost (top) and the name (bottom). */
-const FIT = { x0: 0.07, x1: 0.93, y0: 0.2, y1: 0.8 };
+const PIC_FIT = { x0: 0.07, x1: 0.93, y0: 0.2, y1: 0.8 };
+/** Selection chips: a small square picture with the model filling almost all of it, no text to clear. */
+const CHIP = 96;
+/** The model's feet sit on the bottom edge and wide models (tanks, rotors) may run off the sides a little. */
+const CHIP_FIT = { x0: -0.12, x1: 1.12, y0: 0.03, y1: 0.97 };
+type Fit = typeof PIC_FIT;
 
 /** Backdrop per age: Medieval torchlit earth, Industrial olive drab, Modern steel blue. */
 const BACKDROP: Array<[string, string]> = [
@@ -33,7 +38,7 @@ function renderer(): THREE.WebGLRenderer | null {
   if (r || failed) return r;
   try {
     r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    r.setSize(W, H, false);
+    r.setSize(PIC_W, PIC_H, false);
     r.setClearColor(0x000000, 0);
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true;
@@ -85,6 +90,20 @@ export function unitIcon(type: UnitType, team: number): string | null {
   return url;
 }
 
+/** A square close-up of a unit for the selection chips: the model fills its box. Null without WebGL. */
+export function unitChipIcon(type: UnitType, team: number): string | null {
+  const key = `c|${type}|${team}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const gl = renderer();
+  if (!gl) return null;
+  const m = unitModel(type, team);
+  m.root.rotation.y = -0.5;
+  const url = snap(gl, m, ageOf(UNIT[type].era), CHIP, CHIP, CHIP_FIT, false);
+  cache.set(key, url);
+  return url;
+}
+
 /** Every vertex of the model's shown meshes, through `toSpace` (hidden parts like a muzzle flash don't count). */
 function eachPoint(root: THREE.Object3D, toSpace: THREE.Matrix4, fn: (v: THREE.Vector3) => void): void {
   const v = new THREE.Vector3(), mat = new THREE.Matrix4();
@@ -100,7 +119,8 @@ function eachPoint(root: THREE.Object3D, toSpace: THREE.Matrix4, fn: (v: THREE.V
   walk(root);
 }
 
-function snap(gl: THREE.WebGLRenderer, m: Model, age: number): string {
+function snap(gl: THREE.WebGLRenderer, m: Model, age: number, W = PIC_W, H = PIC_H, FIT: Fit = PIC_FIT, vignette = true): string {
+  gl.setSize(W, H, false);
   m.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
   scene.add(m.root);
   m.root.updateMatrixWorld(true);
@@ -146,6 +166,7 @@ function snap(gl: THREE.WebGLRenderer, m: Model, age: number): string {
   bg.addColorStop(0, lit); bg.addColorStop(1, dark);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.drawImage(gl.domElement, 0, 0, W, H);
+  if (!vignette) return c.toDataURL();
   const vig = g.createLinearGradient(0, 0, 0, H);
   vig.addColorStop(0, 'rgba(0,0,0,0.45)'); vig.addColorStop(0.22, 'rgba(0,0,0,0)');
   vig.addColorStop(0.78, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.55)');

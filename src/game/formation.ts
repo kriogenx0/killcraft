@@ -29,6 +29,9 @@ interface Form {
   /** the block's rows front to back (by how far behind the centre), whether vehicles need a tile clear after it, and its half-width (tiles) */
   rows: { back: number; ids: number[]; hull: boolean }[];
   half: number;
+  /** when the march began, and whether the block has formed up yet (it hardly moves off till then) */
+  t0: number;
+  formed: boolean;
   /** everyone's place this tick, and the tick it was worked out */
   lay?: Map<number, Spot>;
   layT: number;
@@ -46,6 +49,13 @@ const LAGGING = 0.4;
 const CREEP = 0.5;
 /** The block moves at this share of its slowest member's speed, so even the slowest can catch up its place. */
 const MARCH = 0.9;
+/**
+ * Forming up (Alex, 2026-11-30: "units still don't hurry to formation position"): when the order is
+ * given the centre barely moves (FORM_CREEP of the pace) until all but FORMED of the block are in
+ * place, or FORM_MAX seconds pass, so everyone runs straight to their place in a block that's
+ * standing still and the march sets off in shape, instead of chasing places that walk away from them.
+ */
+const FORMED = 0.15, FORM_CREEP = 0.15, FORM_MAX = 4;
 
 /** Start a formation march: the route from the group's middle to (gx, gy), and each unit's place. */
 export function startForm(fid: number, us: Ent[], slots: [number, number][], gx: number, gy: number, pace: number, heading: number): void {
@@ -86,7 +96,7 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
     rows.set(k, r);
   }
   const half = Math.ceil(Math.max(1, ...[...at.values()].map((p) => Math.abs(p.lat))));
-  forms.set(fid, { pts, cum, jump, s: 0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, layT: -1 });
+  forms.set(fid, { pts, cum, jump, s: 0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1 });
 }
 
 /**
@@ -183,9 +193,16 @@ function settled(f: Form, u: Ent, p: Spot): boolean {
   const d = Math.hypot(p.x - u.x, p.y - u.y);
   if (d <= IN_PLACE * TS) return true;
   // standing further along the route than its place, and not far off it: let the place come to it
+  // (only for a while: one that the place never reaches, shoved on by the ranks behind, goes back to it)
   const ahead = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy, side = Math.abs((u.x - p.x) * -p.dy + (u.y - p.y) * p.dx);
-  return ahead > 0 && side <= IN_PLACE * TS && d < ASTRAY * TS;
+  if (!(ahead > 0 && side <= IN_PLACE * TS && d < ASTRAY * TS)) { aheadSince.delete(u); return false; }
+  const t = aheadSince.get(u);
+  if (t == null || t > G.gameT || G.gameT - t > AHEAD_MAX + 1) { aheadSince.set(u, G.gameT); return true; }
+  return G.gameT - t <= AHEAD_MAX;
 }
+/** when each unit began waiting ahead of its place for it to come by, and how long (s) it waits at most */
+const aheadSince = new WeakMap<Ent, number>();
+const AHEAD_MAX = 2;
 
 /** Members still marching: alive, and on this formation's move order (not off fighting something). */
 const marching = (fid: number) => G.ents.filter((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !e.order.sub);
@@ -200,10 +217,21 @@ function advance(fid: number, f: Form): void {
   const lay = spots(fid, f);
   const out = us.filter((u) => { const p = lay.get(u.id); return p && !settled(f, u, p); }).length;
   f.lay = undefined;
-  f.s = Math.min(f.s + f.pace * dt * (out <= us.length * LAGGING ? 1 : CREEP), f.cum[f.cum.length - 1]);
+  if (!f.formed && (out <= us.length * FORMED || G.gameT - f.t0 > FORM_MAX)) f.formed = true;
+  const rate = !f.formed ? FORM_CREEP : out <= us.length * LAGGING ? 1 : CREEP;
+  f.s = Math.min(f.s + f.pace * dt * rate, f.cum[f.cum.length - 1]);
 }
 
 const pathedAt = new WeakMap<Ent, number>();
+/** When each member was last hurrying to its place (out of place and on its way there). */
+const hurriedAt = new WeakMap<Ent, number>();
+
+/**
+ * Hurrying to its place in a formation block this tick (Alex, 2026-11-30: "units still don't hurry to
+ * formation position"): the block's ranks make way for it (see separate in move.ts), so one whose place
+ * is up front gets through the ranks behind it instead of being shoved along at the block's pace.
+ */
+export const hurrying = (u: Ent): boolean => hurriedAt.get(u) === G.gameT && inForm(u);
 const released = new WeakSet<Ent>();
 
 /**
@@ -235,9 +263,11 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   if (d > ASTRAY * TS || unitLeg(f, u) !== sp.leg || !los(u.x, u.y, x, y, 4)) {
     // well off: its own way there, worked out again now and then as the place moves
     if (!u.path?.length || G.gameT - (pathedAt.get(u) ?? -9) > 1) { u.path = pathFor(u, tileOf(x), tileOf(y)); pathedAt.set(u, G.gameT); }
+    hurriedAt.set(u, G.gameT);
     return u.path.length ? null : false;
   }
   u.path = [[tileOf(x), tileOf(y)]];
+  if (d > IN_PLACE * TS) hurriedAt.set(u, G.gameT);
   if (d > 2) steer(x, y, Math.min(step, d));
   else {
     // in its place, waiting for the block to move on: face the way the block is going
