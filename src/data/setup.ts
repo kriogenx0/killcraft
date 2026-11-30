@@ -248,15 +248,22 @@ export function mapPickOf(v: unknown): MapPick | null {
   return null;
 }
 export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapId(v);
-/** The named maps by land, the sea maps last (the map picker's groups). */
+/**
+ * Play styles (Alex, 2026-11-30: "Since any map can be any terrain, lets not organize the maps by
+ * terrain, but rather play styles"): the map picker's groups, by what each shape makes the game about.
+ */
+export const MAP_STYLES: { name: string; desc: string; kinds: MapKind[] }[] = [
+  { name: 'All-round', desc: 'A bit of everything: woods, lakes, hills and open ground.', kinds: ['classic'] },
+  { name: 'Open battle', desc: 'Flat and open: armies meet fast, short fierce games.', kinds: ['plains'] },
+  { name: 'Chokepoints', desc: 'Walls, rivers or a strait between the sides, crossed at a few passes. Hold them.', kinds: ['canyons', 'rivers', 'strait'] },
+  { name: 'King of the hill', desc: 'Rich ground or high ground in the middle to take and hold.', kinds: ['lake', 'highlands'] },
+  { name: 'Naval', desc: 'Lots of water: Shipyards, boats and landings decide it.', kinds: ['coast', 'swamp', 'inland', 'islands'] },
+];
+/** The named maps by play style (the map picker's groups). */
 export function mapGroups(): [string, MapId[]][] {
-  const sea = (id: MapId) => SEA_SHAPES.includes(MAPS[id].kind);
-  return [
-    ...(Object.keys(TERRAINS) as TerrainMode[]).map((t): [string, MapId[]] => [TERRAINS[t].name, MAP_IDS.filter((id) => MAPS[id].terrain === t && !sea(id))]),
-    ['Sea', MAP_IDS.filter(sea)],
-  ].filter(([, ids]) => ids.length) as [string, MapId[]][];
+  return MAP_STYLES.map((g): [string, MapId[]] => [g.name, MAP_IDS.filter((id) => g.kinds.includes(MAPS[id].kind))]).filter(([, ids]) => ids.length);
 }
-/** The Map list's options: Random, then the named maps by land, the sea maps last. */
+/** The Map list's options: Random, then the named maps by play style. */
 export function mapOptions(): string {
   const opt = (v: string, m: { name: string; desc: string }) => `<option value="${v}" title="${m.desc}">${m.name}</option>`;
   return opt('random', RANDOM_MAP) + mapGroups().map(([label, ids]) => `<optgroup label="${label}">${ids.map((id) => opt(id, MAPS[id])).join('')}</optgroup>`).join('');
