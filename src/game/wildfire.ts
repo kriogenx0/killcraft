@@ -8,8 +8,9 @@ import { MH, MW, TREE, TS } from './const.ts';
 import { TREE_WOOD } from '../data/economy.ts';
 import { RAIN_DOUSE } from '../data/weather.ts';
 import {
-  CATCH_REACH, RAIN_DAMP, SINGE_REACH, TREE_BURN, TREE_FIRE_CAP, TREE_FUEL, TREE_SINGE, TREE_SPREAD,
+  CATCH_REACH, RAIN_DAMP, SINGE_REACH, SUMMER_FIRES, TREE_BURN, TREE_FIRE_CAP, TREE_FUEL, TREE_SINGE, TREE_SPREAD, WILD_FIRE_FIRST, WILD_FIRE_GAP,
 } from '../data/wildfire.ts';
+import { seasonAt, WINTER } from './seasons.ts';
 import { applyElement } from './spells.ts';
 
 /**
@@ -30,7 +31,8 @@ const TICK = 0.5;
 /** No trees burning, for a new match. */
 export function initWildfire(seed = G.seed): void {
   G.treeFire.fill(0);
-  G.wildfire = { burning: [], dice: (seed ^ 0x5f1e3a) | 0, acc: 0 };
+  G.wildfire = { burning: [], dice: (seed ^ 0x5f1e3a) | 0, acc: 0, nextT: Infinity };
+  G.wildfire.nextT = between(WILD_FIRE_FIRST);
 }
 
 /** Is this tree tile on fire? */
@@ -70,10 +72,33 @@ export function sparkTrees(x: number, y: number, r: number, chance: number): boo
 
 const NEAR: [number, number, number][] = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.5], [1, -1, 0.5], [-1, 1, 0.5], [-1, -1, 0.5]];
 
+const between = ([a, b]: [number, number]): number => a + rnd() * (b - a);
+
+/**
+ * Lightning strikes the woods now and then (with weather on), more often in summer: one tree somewhere
+ * catches. Not on snowy land, in winter, or while it rains.
+ */
+function strike(): void {
+  const w = G.wildfire;
+  w.nextT ??= G.gameT + between(WILD_FIRE_GAP); // a game saved before these
+  if (G.gameT < w.nextT) return;
+  const summer = G.seasons && seasonAt().i === 1;
+  w.nextT = G.gameT + between(WILD_FIRE_GAP) / (summer ? SUMMER_FIRES : 1);
+  const mode = G.weather?.mode ?? 'off';
+  if (mode === 'off' || G.snow || (G.seasons && seasonAt().i === WINTER) || (G.weather?.rain ?? 0) > 0.05 || (G.weather?.snow ?? 0) > 0.3) return;
+  // a tree at random: a few tries, so a map with few trees mostly goes without
+  for (let k = 0; k < 60; k++) {
+    const i = Math.floor(rnd() * MW * MH);
+    if (fuel(i) && lightTree(i)) return;
+  }
+}
+
 /** Advance the forest fires by one step. */
 export function updWildfire(dt: number): void {
   const w = G.wildfire;
-  if (!w?.burning.length) return;
+  if (!w) return;
+  if (!G.visualOnly) strike();
+  if (!w.burning.length) return;
   if (G.visualOnly) { for (const i of w.burning) G.treeFire[i] = Math.max(0.05, G.treeFire[i] - dt); return; } // shown until the server says it's out
   const rain = G.weather?.rain ?? 0;
   if (rain >= RAIN_DOUSE) { for (const i of w.burning) G.treeFire[i] = 0; w.burning = []; return; } // a downpour puts the woods out

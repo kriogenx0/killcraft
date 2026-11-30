@@ -158,3 +158,19 @@ describe('forest fires', () => {
     } finally { G.visualOnly = false; }
   });
 });
+
+describe('fires that start by themselves (Alex, 2026-11-30: "More forest fires")', () => {
+  it('lightning sets the woods alight now and then, but not in the rain, with weather off or on snowy land', () => {
+    const strikeAt = (opts: Parameters<typeof initWorld>[2], rain = 0): boolean => {
+      initWorld(7, 2, opts);
+      G.weather.rain = rain;
+      G.gameT = (G.wildfire.nextT ?? 0) + 0.1;
+      updWildfire(0.01);
+      return G.wildfire.burning.length > 0;
+    };
+    expect(strikeAt({ weather: 'storms' })).toBe(true);
+    expect(strikeAt({ weather: 'storms' }, 0.6)).toBe(false);
+    expect(strikeAt({ weather: 'off' })).toBe(false);
+    expect(strikeAt({ weather: 'storms', snow: true })).toBe(false);
+  });
+});

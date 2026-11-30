@@ -496,7 +496,7 @@ export const G = {
   fog: 'reveal' as FogMode,
   /** rain and storms (game/weather.ts) */
   /** forest fires (game/wildfire.ts): the burning tree tiles, their own dice, and the spread check's timer */
-  wildfire: { burning: [] as number[], dice: 1, acc: 0 },
+  wildfire: { burning: [] as number[], dice: 1, acc: 0, nextT: Infinity as number | undefined },
   weather: { mode: 'off', rain: 0, raining: false, rainT: Infinity, stormT: Infinity, storms: [], nextId: 1, dice: 1 } as Weather,
   /** the latest age any side may research (0 Medieval, 1 Industrial, 2 Modern); campaign missions cap it */
   maxEra: 2,
