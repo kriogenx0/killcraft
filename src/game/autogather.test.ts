@@ -323,6 +323,51 @@ describe('idle Workers', () => {
       expect(left()).toBeLessThan(before);
     });
 
+    /** Open ground in front of the base, past the nearest ore: where a fight at the edge of the base leaves wrecks. */
+    const edgeOfBase = (): [number, number] => {
+      const cx = yard.tx + 1, cy = yard.ty + 1;
+      let ore = Infinity;
+      for (let i = 0; i < MW * MW; i++) if (G.ore[i] > 0) ore = Math.min(ore, Math.hypot((i % MW) - cx, ((i / MW) | 0) - cy));
+      for (let r = Math.max(12, Math.ceil(ore) + 4); r < 20; r++)
+        for (let a = 0; a < 32; a++) {
+          const x = Math.round(cx + Math.cos(a / 32 * Math.PI * 2) * r), y = Math.round(cy + Math.sin(a / 32 * Math.PI * 2) * r);
+          let open = true;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (y + dy) * MW + x + dx; if (G.terr[i] !== 0 || G.blk[i] || G.ore[i] > 0) open = false; }
+          if (open) return [x, y];
+        }
+      throw new Error('no open ground by the base');
+    };
+
+    it('wrecks at the edge of the base go before the ore field', () => {
+      const [w] = workers(1);
+      G.credits[0] = 5000; G.wood[0] = 5000;
+      applyCommand(0, { c: 'gather', ids: [w.id], res: 'ore' });
+      run(1);
+      const [x, y] = edgeOfBase();
+      wreckAt(x, y);
+      let went = false;
+      for (let i = 0; i < 90 / STEP && !went; i++) { update(STEP); went = onScrap(w); }
+      expect(went).toBe(true);
+    });
+
+    it('Auto Workers on wood fetch the salvage in, then go back to their wood', () => {
+      const ws = workers(3);
+      G.credits[0] = 5000; G.wood[0] = 0; // wood is what the side needs: Auto sends them all to the trees
+      run(5);
+      expect(ws.every((w) => jobOf(w) === 'wood')).toBe(true);
+      const [x, y] = edgeOfBase();
+      wreckAt(x, y);
+      const left = () => { let n = 0; for (let i = 0; i < MW * MW; i++) if (G.scrap[i]) n += G.ore[i]; return n; };
+      let most = 0;
+      for (let i = 0; i < 90 / STEP; i++) { update(STEP); G.wood[0] = 0; most = Math.max(most, ws.filter(onScrap).length); }
+      expect(most).toBeGreaterThan(0);
+      expect(most).toBeLessThanOrEqual(2); // the rest keep chopping
+      for (let i = 0; i < 400 / STEP && left() > 0; i++) { update(STEP); G.wood[0] = 0; }
+      expect(left()).toBe(0);
+      run(40);
+      expect(ws.every((w) => jobOf(w) === 'wood')).toBe(true);
+    });
+
     it('but not out in the middle of the map, a long way from base', () => {
       const ws = workers(2);
       G.credits[0] = 5000; G.wood[0] = 0;

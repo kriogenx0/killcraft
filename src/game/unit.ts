@@ -136,9 +136,34 @@ function pickOre(u: Ent, underway = false, around: Tile | null = null): [number,
   const homes = banksOf(u.team, ORE_BANKS);
   const walk = walkOf(u.team, homes);
   const x = tileOf(u.x), y = tileOf(u.y);
+  // what's left of the fallen within a fair walk of base goes first: it's lying there for the taking
+  const wreck = salvageNear(u, free, homes, walk);
+  if (wreck) return wreck;
   // a tile worth a trip first: crumbs of regrowth only once there's nothing else
   const best = nearestOre(x, y, MW, ORE_WORTH, free, homes, walk) ?? nearestOre(x, y, MW, 1, free, homes, walk) ?? nearestOre(x, y, MW, 1, ok, homes, walk);
   return best;
+}
+
+/**
+ * How far (tiles of walk from the nearest ore drop-off) salvage pulls gatherers off ordinary ore,
+ * and Auto Workers off wood: about where a fight at the edge of the base leaves its wrecks.
+ */
+export const SALVAGE_REACH = 24;
+
+/**
+ * The salvage tile (ore left by destroyed units and structures) nearest base within SALVAGE_REACH
+ * walk of a drop-off, that nobody else has claimed and no armed enemy stands by. None if there's none.
+ */
+function salvageNear(u: Ent, skip: (i: number) => boolean, homes = banksOf(u.team, ORE_BANKS), walk = walkOf(u.team, homes)): Tile | null {
+  if (!walk) return null;
+  const t = nearestOre(tileOf(u.x), tileOf(u.y), MW, 1, (i) => !G.scrap[i] || walk[i] > SALVAGE_REACH || skip(i), homes, walk);
+  return t;
+}
+
+/** Salvage an Auto Worker could go and dig now, for autogather.ts to send a Worker off wood for. */
+export function salvageFor(u: Ent): Tile | null {
+  const bad = cantReach.get(u), scrap = scrapInDanger(u), near = threatenedSpot(u);
+  return salvageNear(u, (i) => !!bad?.has(i) || !found(u.team, i) || oreTaken(i, u, true) || scrap(i) || near(i % MW, (i / MW) | 0));
 }
 
 /** Salvage this close (tiles) to an armed enemy (or enemy tower) is left until the fighting's over. */

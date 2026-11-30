@@ -12,6 +12,7 @@ import { priceOf } from './production.ts';
 import { setOrder } from './order.ts';
 import { ais } from './ai.ts';
 import { oilLeft } from './economy.ts';
+import { salvageFor } from './unit.ts';
 
 export type Res = 'ore' | 'wood' | 'oil';
 
@@ -117,8 +118,10 @@ function gather(u: Ent, r: Res): void {
   // back from a job in between (building, a repair) it has no job: the one it had before counts
   const was = jobOf(u) ?? lastJob.get(u) ?? null;
   // a load of oil is an errand: the Worker goes back to what it was doing once it's banked
-  if (r === 'oil' && was && was !== 'oil') errandFrom.set(u, was);
+  if (r === 'oil' && was && was !== 'oil') errandFrom.set(u, errandFrom.get(u) ?? was);
   else if (was && was !== r && was !== 'oil') movedAt.set(u, G.gameT);
+  // wrecks near base: a few loads of ore lying ready, so a chopper fetches them in before its wood
+  if (r === 'wood' && salvageErrand(u, 'wood')) return;
   const [x, y] = r === 'ore' ? oreStart(u) : [tileOf(u.x), tileOf(u.y)];
   if (r !== 'oil') lastJob.set(u, r);
   if (r === 'oil') {
@@ -126,6 +129,25 @@ function gather(u: Ent, r: Res): void {
     if (!d) return;
     setOrder(u, { t: 'harvest', st: 'go', tx: d.tx, ty: d.ty, wait: 0, res: 'oil', src: d.id, auto: true });
   } else setOrder(u, { t: 'harvest', st: 'go', tx: x, ty: y, wait: 0, res: r === 'wood' ? 'wood' : undefined, auto: true });
+}
+
+/** How many of a side's Auto Workers leave their wood at once to dig salvage. */
+const SALVAGE_CREW = 2;
+
+/**
+ * Send an Auto Worker to dig the salvage nearest base, as an errand: once it's all carried home the
+ * Worker goes back to `back`. False if there's none in reach, or enough Workers are already on it.
+ */
+function salvageErrand(u: Ent, back: Res): boolean {
+  let on = 0;
+  for (const e of G.ents) if (e !== u && !e.dead && e.team === u.team && e.type === 'worker' && errandFrom.get(e) === back && jobOf(e) === 'ore') on++;
+  if (on >= SALVAGE_CREW) return false;
+  const t = salvageFor(u);
+  if (!t) return false;
+  errandFrom.set(u, back);
+  lastJob.set(u, back);
+  setOrder(u, { t: 'harvest', st: u.carry > 0 && (u.cargo ?? 'ore') !== 'ore' ? 'ret' : 'go', tx: t[0], ty: t[1], wait: 0, auto: true });
+  return true;
 }
 
 /**
@@ -171,6 +193,17 @@ export function rethink(u: Ent, o: HarvestOrder): void {
     if (next) gather(u, next);
     return;
   }
+  // out digging salvage: on to the next of it, or back to the wood once it's all home
+  const back = errandFrom.get(u);
+  if (now === 'ore' && back === 'wood') {
+    if (r === 'oil') { gather(u, 'oil'); return; }
+    if (salvageFor(u)) return; // pickOre already set it on the next salvage tile
+    errandFrom.delete(u);
+    if (can.includes('wood')) gather(u, 'wood');
+    return;
+  }
+  // a chopper back at a drop-off goes for salvage lying near base
+  if (now === 'wood' && r !== 'oil' && salvageErrand(u, 'wood')) return;
   // a load of oil is an errand, not a change of job: go whenever oil is what the side has least of
   if (now !== 'oil' && r === 'oil') { gather(u, 'oil'); return; }
   if (!r || r === now || !can.includes(now)) return;
