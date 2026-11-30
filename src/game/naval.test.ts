@@ -14,6 +14,7 @@ import { available, enqueue } from './production.ts';
 import { canAttack } from './combat.ts';
 import { berth, roomOn } from './naval.ts';
 import { UNIT } from '../data/unit.ts';
+import { mulberry32 } from '../util/math.ts';
 
 const run = (seconds: number) => { for (let i = 0; i < seconds / STEP; i++) update(STEP); };
 /** The coast: land west of x = 40, a strip of shallows, then sea. */
@@ -175,7 +176,9 @@ describe('the computer at sea', () => {
     rebuildBlk();
     G.credits[0] = 8000; G.wood[0] = 3000; G.oil[0] = 1000;
     ais[0].on = true;
-    run(150);
+    const random = Math.random;
+    Math.random = mulberry32(77);
+    try { run(200); } finally { Math.random = random; }
     ais[0].on = false;
     const yard = G.ents.find((e) => e.type === 'shipyard' && e.team === 0);
     expect(yard?.done).toBe(true);

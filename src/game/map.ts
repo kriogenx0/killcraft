@@ -7,7 +7,7 @@ import { hash, mulberry32 } from '../util/math.ts';
 import type { MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, LAKE_IN, LAKE_OUT, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
@@ -110,6 +110,7 @@ function mapParams(kind: MapKind, desert: boolean): MapParams {
   else if (kind === 'rivers') Object.assign(p, { lake: 0.76, river: 0, coast: 0, plateau: 0.68 });
   else if (kind === 'highlands') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.5, ramp: 0.55, hills: HILL_HEIGHT * 1.3 });
   else if (kind === 'plains') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.66, treeOdds: 0.6, hills: HILL_HEIGHT * 0.45 });
+  else if (kind === 'coast') Object.assign(p, { lake: 0.72, river: 0, coast: 0, plateau: 0.68 });
   // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
   if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
   return p;
@@ -168,8 +169,24 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     };
     return { wet: Math.max(river(ax, ay), river(ay, ax)), wall: false };
   }
+  if (kind === 'coast') {
+    // a beach of shallows, then open sea
+    const sea = (d: number) => (d > 1.6 ? 1.2 : d > 0 ? 0.7 : 0);
+    if (!four) {
+      // the two empty corners, the shore wavering along a line across each
+      const shore = (wx: number, wy: number) => SEA_COAST - (wx + wy) - (n - 0.5) * 8 - Math.sin((wx - wy) * 0.09 + ph) * 3;
+      return { wet: Math.max(sea(shore(x, y)), sea(shore(MW - 1 - x, MH - 1 - y))), wall: false };
+    }
+    // a bay in the middle of each edge, between neighbouring bases
+    const ax = Math.abs(x - CX), ay = Math.abs(y - CY), wob = (n - 0.5) * 5;
+    const bay = (along: number, off: number) => SEA_BAY - Math.hypot(along, CX + 4 - off) - wob;
+    return { wet: Math.max(sea(bay(ax, ay)), sea(bay(ay, ax))), wall: false };
+  }
   return { wet: 0, wall: false };
 }
+
+/** Kinds of map whose water is a sea: oil wells that fall out in it stay out there, for Work Boats. */
+const SEA_KINDS: readonly MapKind[] = ['coast'];
 
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
 function genMap(seed: number): boolean {
@@ -301,6 +318,11 @@ function genMap(seed: number): boolean {
     });
   }
   for (const [x, y] of oil) {
+    // out at sea on a sea map: an offshore oil field on the water (game/sea_map.ts), not an island
+    if (SEA_KINDS.includes(kind) && terr[y * MW + x] === WATER) {
+      eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => { if (terr[i] === WATER) { ore[i] = 0; oilField[i] = Math.round(OIL_TILE_MAX * (1 - Math.hypot(tx - x, ty - y) / (OIL_WELL_RADIUS + 1.5))); } });
+      continue;
+    }
     clear(x, y, OIL_WELL_RADIUS + 2);
     eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => {
       ore[i] = 0;
