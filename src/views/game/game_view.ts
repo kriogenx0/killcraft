@@ -70,6 +70,8 @@ import { stageBattle } from '../../sim/stage.ts';
 
 const MAX_STEPS_PER_FRAME = 16;
 const MESSAGE_TIME = 2600;
+/** longest the loader waits for an online game's first snapshot before showing the map anyway */
+const LOADER_MAX_MS = 10_000;
 const FOG_INTERVAL = 0.2;
 const RESIGN_CONFIRM = 3000;
 const ORE_REFRESH = 0.5;
@@ -140,6 +142,23 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const { lobby, setup } = deps;
   const setupEl = must<HTMLElement>(root, '.view-setup');
   root.classList.add('view-game--loaded');
+  // ---- the loader ----
+  // While a game is being set up only a loader shows (menu.scss), never the map it's replacing or the HUD.
+  // `starting`: no game set up yet; `shownFrom`: when one was (online, it also waits for the first snapshot).
+  let starting = boot === 'resume' || root.classList.contains('view-game--loading'), shownFrom = 0, snapSeen = false;
+  if (starting) root.classList.add('view-game--loading');
+  /** put the loader up until the next game is set up and drawn */
+  const hold = () => { starting = true; shownFrom = 0; root.classList.add('view-game--loading'); };
+  /** the game is set up: the loader goes after its first frame (online, once the server's first snapshot is in) */
+  const ready = () => { starting = false; shownFrom = performance.now(); snapSeen = false; };
+  /** after a frame is drawn: take the loader down if that frame showed the game, or a screen (a modal) took its place */
+  const releaseLoader = () => {
+    if (!root.classList.contains('view-game--loading')) return;
+    const shown = !starting && V.started && (!V.online || snapSeen || performance.now() - shownFrom > LOADER_MAX_MS);
+    if (!shown && !root.querySelector('.ui-modal--open')) return;
+    starting = false;
+    root.classList.remove('view-game--loading');
+  };
   const canvas = must<HTMLCanvasElement>(root, '.game-canvas'), overlay = must<HTMLCanvasElement>(root, '.game-overlay'), og = ctx2d(overlay);
   const minimap = must<HTMLCanvasElement>(root, '.sidebar-minimap'), mg = ctx2d(minimap);
   const sidebar = must<HTMLElement>(root, '.sidebar'), topbar = must<HTMLElement>(root, '.topbar');
@@ -275,6 +294,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   // ---- solo and AI vs AI ----
   /** Start a game against the computer (or, with `demo`, a computer-only match to watch) with these settings. */
   const startSolo = (demo: boolean, s: GameSetup = DEFAULT_SETUP, locked: LockedMap | null = null) => {
+    hold();
     setOffline(false);
     closeModal(startModal);
     const mission = demo ? null : missionById(s.mission);
@@ -305,6 +325,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     (document.activeElement as HTMLElement | null)?.blur?.(); // keys go to the game, not a closed dialog's field
     home(me);
     setSelection([]);
+    ready();
     saveNow();
     void pruneGames().catch(() => {});
     if (mission) show(`${mission.name}: ${ageLimit(mission)}`);
@@ -352,6 +373,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     Object.assign(V.cam, g.view.cam);
     clampCam();
     setSelection([]);
+    ready();
     return true;
   };
 
@@ -380,6 +402,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     // someone watching gets every side's stock; a player only their own
     if (s.sides) s.sides.forEach((side, team) => { if (team < G.teams) setStock(team, side); });
     else setStock(V.team, s);
+    snapSeen = true;
     if (s.ore) decodeOre(s.ore);
     applyWeatherSnap(s.wx);
     applySnapshot(s.ents, s.ev, (ev) => {
@@ -477,6 +500,8 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   };
 
   const startOnline = (m: Extract<ServerMsg, { k: 'start' }>) => {
+    // back in after a dropped connection: carry on in view (a refresh or a new match waits behind the loader)
+    if (!(V.started && V.online && m.game && root.dataset.gameId === m.game)) hold();
     closeModal(startModal);
     serverRestarting = droppedMidGame = restartEnd = false; // in (or back in) a running match
     watchingNames = null;
@@ -507,6 +532,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     againBtn.textContent = 'Back to lobby';
     home(m.team);
     setSelection([]);
+    ready();
     const mates = (m.names ?? []).filter((n, t) => n && t !== m.team && allied(t, m.team));
     const you = mates.length ? `you & ${mates.join(' & ')}` : 'you';
     show(m.resumed ? `Back in your game: ${you} vs ${m.opponent}` : `Match found: ${you} vs ${m.opponent}`);
@@ -518,6 +544,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     watchingNames = m.players;
     setWatchedGame(m.game);
     if (again) { show('Back to watching'); return; } // reconnected: snapshots carry on
+    hold();
     closeModal(startModal);
     V.online = true;
     V.team = 0;
@@ -544,6 +571,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const [a, b] = mapLayout().yards;
     centerCam(((a[0] + b[0]) / 2 + 1.5) * TS, ((a[1] + b[1]) / 2 + 1.5) * TS);
     setSelection([]);
+    ready();
     show(`Watching ${sidesTitle(m.players.map((p, t) => (p ? `${p} (${teamColors(t).name})` : '')), m.ally)}`);
   };
 
@@ -558,6 +586,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     }
     const mission = watch ? null : missionById(s.mission);
     if (!mission) { startSolo(watch, s); return; }
+    hold(); // while the mission's map comes in
     // a campaign mission plays its saved map (game/map_lock.ts); without it, the map from its seed
     fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
       .then((locked) => startSolo(false, s, locked));
@@ -727,6 +756,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     } catch (err) {
       hooks.error(err);
     }
+    releaseLoader();
     perfEnd();
   };
   requestAnimationFrame(frame);

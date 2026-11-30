@@ -87,19 +87,21 @@ export function mountMenu(root: HTMLElement): Promise<void> {
     if (game) { start(game); return; }
     buffering = true;
     root.classList.add('view-game--loading');
+    // the game view takes the loader down once its first real frame is drawn (see GameView.hold)
     mountGame(null).then((g) => {
       buffering = false;
       start(g);
       for (const m of buffered.splice(0)) g.feed(m);
     }, (err) => {
       console.error(err);
+      root.classList.remove('view-game--loading');
       buffering = false;
       buffered.length = 0;
       if (rescue?.()) return;
       net.close();
       openMenu();
       status.textContent = "Couldn't load the game. Check your connection and try again.";
-    }).finally(() => root.classList.remove('view-game--loading'));
+    });
   };
 
   // ---- the menu's screens ----
