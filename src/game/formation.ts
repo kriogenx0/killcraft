@@ -232,7 +232,8 @@ const hurriedAt = new WeakMap<Ent, number>();
  * is up front gets through the ranks behind it instead of being shoved along at the block's pace.
  */
 export const hurrying = (u: Ent): boolean => hurriedAt.get(u) === G.gameT && inForm(u);
-const released = new WeakSet<Ent>();
+/** The formation each unit was last let go from at its goal (only that one: a later march is a new block). */
+const released = new WeakMap<Ent, number>();
 
 /**
  * Walk a unit marching in formation: towards its place in the block (`step` px this tick at full
@@ -248,7 +249,7 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   if (!forms.has(o.fid)) return null;
   // the centre is at the goal: on to its spot in the final block
   if (f.s >= f.cum[f.cum.length - 1]) {
-    if (!released.has(u)) { released.add(u); u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy); }
+    if (released.get(u) !== o.fid) { released.set(u, o.fid); u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy); }
     return null;
   }
   const sp = spots(o.fid, f).get(u.id);
@@ -288,5 +289,5 @@ function turnTo(a: number, b: number, max: number): number {
 /** Is this unit marching in a formation block right now (its pace is the block's, not its own)? */
 export const inForm = (u: Ent): boolean => {
   const o = u.order;
-  return o?.t === 'move' && o.fid != null && !o.sub && !!forms.get(o.fid)?.at.has(u.id) && !released.has(u);
+  return o?.t === 'move' && o.fid != null && !o.sub && !!forms.get(o.fid)?.at.has(u.id) && released.get(u) !== o.fid;
 };

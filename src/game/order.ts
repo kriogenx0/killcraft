@@ -190,6 +190,20 @@ export function formRank(u: Ent): number {
 }
 
 /**
+ * Each unit's rank in this group's formation (formRank), except that Medics go right behind whatever
+ * the group's front line is: a group with no melee in it has its ranged troops (or tanks, or siege)
+ * in front, and its Medics behind them, not out ahead of everyone (Alex, 2026-11-30: "Medics keep
+ * ending up in front").
+ */
+export function groupRanks(us: Ent[]): number[] {
+  const ranks = us.map(formRank);
+  const armed = us.map((u, i) => (u.type === 'medic' || ranks[i] === 4 ? Infinity : ranks[i]));
+  const lead = Math.min(...armed);
+  if (lead === Infinity) return ranks;
+  return us.map((u, i) => (u.type === 'medic' ? lead + 0.5 : ranks[i]));
+}
+
+/**
  * Each unit's tile in formation. The group is drawn up afresh in rows across the way it's heading
  * (snapped to the eight compass directions so rows sit on the tile grid): the front line in the
  * front rows, Medics right behind it, then the ranged troops, siege at the back, each rank starting
@@ -208,8 +222,9 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
   const width = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
   // rows front to back: each rank in rows of `width`, each row ordered from side to side
   const rows: number[][] = [];
-  for (let rank = 0; rank <= 4; rank++) {
-    const ids = us.map((_, i) => i).filter((i) => formRank(us[i]) === rank);
+  const ranks = groupRanks(us);
+  for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
+    const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
     // fill rows front to back, picking for each row the members furthest forward now
     ids.sort((i, j) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy));
     for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
