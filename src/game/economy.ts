@@ -91,16 +91,21 @@ export function salvageOf(e: Ent): number {
   return Math.round(price * SALVAGE_SHARE + e.carry + (e.loot ?? 0));
 }
 
+/** The open ground round where a destroyed thing stood that its salvage is scattered over, nearest first. */
+export function salvageSpots(e: Ent): number[] {
+  const cx = Math.floor(e.x / TS), cy = Math.floor(e.y / TS), size = Math.max(1, e.w);
+  const tiles: number[] = [];
+  around(cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, 2, (i) => { if (G.terr[i] === GRASS && !G.blk[i]) tiles.push(i); });
+  const d = (i: number) => Math.hypot((i % MW) - cx, ((i / MW) | 0) - cy);
+  return tiles.sort((a, b) => d(a) - d(b));
+}
+
 /** Scatter a destroyed (or scrapped) thing's salvage as ore on open ground around where it stood. */
 export function dropSalvage(e: Ent, amount = salvageOf(e)): void {
   if (G.visualOnly) return; // the server's ore map is the truth online
   let left = amount;
   if (left <= 0) return;
-  const cx = Math.floor(e.x / TS), cy = Math.floor(e.y / TS), size = Math.max(1, e.w);
-  const tiles: number[] = [];
-  around(cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, 2, (i) => { if (G.terr[i] === GRASS && !G.blk[i]) tiles.push(i); });
-  const d = (i: number) => Math.hypot((i % MW) - cx, ((i / MW) | 0) - cy);
-  tiles.sort((a, b) => d(a) - d(b));
+  const size = Math.max(1, e.w), tiles = salvageSpots(e), got: number[] = [];
   // spread it evenly over the nearest tiles, a little on each
   const share = Math.max(40, Math.ceil(left / Math.max(1, Math.min(tiles.length, size * size + 4))));
   for (const i of tiles) {
@@ -108,7 +113,10 @@ export function dropSalvage(e: Ent, amount = salvageOf(e)): void {
     if (put <= 0) continue;
     G.ore[i] += put;
     G.scrap[i] = 1;
+    got.push(i);
     if ((left -= put) <= 0) break;
   }
+  // its wreck stays until just these are dug
+  for (let k = G.decals.length - 1; k >= 0; k--) { const d = G.decals[k]; if (d.kind === 'wreck' && d.seed === e.id) { d.tiles = got; break; } }
   hooks.oreChanged();
 }

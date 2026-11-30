@@ -201,7 +201,8 @@ function dodge(dt: number): void {
   if (!storms.length) return;
   for (const e of G.ents) {
     if (e.dead || e.kind !== 'unit' || e.team < 0 || !ais[e.team]?.on || G.human[e.team]) continue;
-    if ((e.dodgeT ?? 0) > G.gameT && e.order?.t === 'move') continue;
+    // one step aside at a time: a unit that dropped its dodge to fight back isn't sent off again until then
+    if ((e.dodgeT ?? 0) > G.gameT) continue;
     for (const s of storms) {
       if (s.kind === 'meteor' && isAir(e)) continue; // stones fall past aircraft
       const pad = DODGE_MARGIN * TS;

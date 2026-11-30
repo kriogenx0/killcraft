@@ -146,9 +146,9 @@ function pickOre(u: Ent, underway = false, around: Tile | null = null): [number,
 
 /**
  * How far (tiles of walk from the nearest ore drop-off) salvage pulls gatherers off ordinary ore,
- * and Auto Workers off wood: about where a fight at the edge of the base leaves its wrecks.
+ * and Auto Workers off wood: anywhere on the side's own side of the map, short of the middle.
  */
-export const SALVAGE_REACH = 24;
+export const SALVAGE_REACH = 36;
 
 /**
  * The salvage tile (ore left by destroyed units and structures) nearest base within SALVAGE_REACH

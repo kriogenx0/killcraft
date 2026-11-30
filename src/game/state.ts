@@ -374,6 +374,8 @@ export interface Waygate extends Portal { team: number }
 export interface Decal {
   kind: 'splat' | 'corpse' | 'rubble' | 'wreck' | 'scorch';
   x: number; y: number; t: number; max: number; team: number; seed: number; w: number; r: number; a: number;
+  /** a wreck's salvage tiles: the wreck stays until the ore on them has been carried off */
+  tiles?: number[];
 }
 
 export const G = {
