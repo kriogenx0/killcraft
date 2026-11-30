@@ -1,6 +1,6 @@
 // Ore fields: crystal rocks slowly regrow ore around them, harvesters scoop it up.
-import { G, hooks, type Tile } from './state.ts';
-import { MW, MH, GRASS } from './const.ts';
+import { G, LAND_BLK, SEA_BLK, hooks, type Tile } from './state.ts';
+import { MW, MH, GRASS, floatable } from './const.ts';
 import { ORE_FIELD_FULL, ORE_REGROW, ORE_REGROW_BARE, ORE_REGROW_RADIUS, ORE_REGROW_TILES, ORE_TILE_MAX } from '../data/ore.ts';
 import { GATE_SIZE, GATE_TILE } from '../data/hell.ts';
 
@@ -23,13 +23,15 @@ export function regrowOre(): void {
     if (('dead' in s && s.dead) || ('type' in s && s.type !== 'source')) continue;
     // a dug-out field grows back faster; a full one doesn't grow past what a fresh field holds.
     // (The tiles are still picked when it's full, so the dice everything else rolls stay the same.)
+    const sea = floatable(G.terr[s.ty * MW + s.tx]);
     const bare = 1 - fieldOre(s.tx, s.ty) / ORE_FIELD_FULL, add = bare > 0 ? Math.round(ORE_REGROW * (1 + ORE_REGROW_BARE * bare)) : 0;
     for (let k = 0; k < ORE_REGROW_TILES; k++) {
       const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * ORE_REGROW_RADIUS;
       const x = Math.round(s.tx + Math.cos(a) * r), y = Math.round(s.ty + Math.sin(a) * r);
       if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
       const i = y * MW + x;
-      if (G.terr[i] !== GRASS || G.blk[i]) continue;
+      // a rock out in the sea grows its shoal on the water around it (game/sea_map.ts)
+      if (sea ? !floatable(G.terr[i]) || SEA_BLK[i] : G.terr[i] !== GRASS || LAND_BLK[i]) continue;
       if (!add) continue;
       G.ore[i] = Math.min(ORE_TILE_MAX, G.ore[i] + add);
       changed = true;

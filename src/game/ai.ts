@@ -3,7 +3,7 @@
 // and a small hunting party goes to beat down and capture the nearest wild creature of myth.
 import { WEAPON, type WeaponType } from '../data/weapon.ts';
 import { REVIVE_PRICE, fallenAllies, revive } from './revive.ts';
-import { G, oreLoadOf, allied, bldDef, escort, hostile, isAir, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
+import { G, oreLoadOf, allied, bldDef, escort, hostile, isAir, isShip, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
 import { found } from './fog.ts';
 import { TECH, isTechType, type TechType } from '../data/era.ts';
 import { MH, MW, TS } from './const.ts';
@@ -28,6 +28,7 @@ import { canRefit, refitPrice, toggleRefit } from './refit.ts';
 import { CAPTURE_REACH } from '../data/creatures.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY } from '../data/aether.ts';
 import { AI_LEVEL, type AiLevel, type Difficulty } from '../data/setup.ts';
+import { aiNaval, aiNavalBuild } from './ai_naval.ts';
 
 interface AiState {
   on: boolean;
@@ -1280,7 +1281,7 @@ function harass(team: number, foe: number, free: Ent[], from: { x: number; y: nu
 function military(team: number): void {
   const A = ais[team], foe = foeOf(team);
   if (foe < 0) return;
-  const all = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e));
+  const all = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e) && !isShip(e));
   holdAether(team, all, homeOf(team));
   huntBeasts(team, all.filter((e) => !A.guards.has(e.id)), homeOf(team));
   // islands: ground troops can't cross the sea, so they guard home and only aircraft go out in waves
@@ -1466,9 +1467,11 @@ export function aiThink(team: number): void {
   research(team);
   refits(team);
   armory(team);
+  aiNavalBuild(team);
   training(team);
   upkeep(team);
   lendHands(team);
   aetherReturn(team);
   military(team);
+  aiNaval(team);
 }

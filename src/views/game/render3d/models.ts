@@ -13,6 +13,7 @@ import { aetherBuilding } from './aether3d.ts';
 import { across, along, group, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { infirmary, medievalBuilding, smithy } from './medieval.ts';
 import { bertha, missileTurret, pillbox, wallModel } from './defenses.ts';
+import { shipModel, shipyard } from './ships3d.ts';
 import { airfield, balloon, biplane, carrier, drone, fighter, flak, helicopter, hornet, striker } from './aircraft.ts';
 import { creatureModel } from './creatures3d.ts';
 import { demonModel } from './demons3d.ts';
@@ -974,6 +975,7 @@ function buildUnit(type: UnitType, team: number): Model {
   if (UNIT[type].giant) return giantModel(team);
   if (type === 'chicken' || UNIT[type].hatches) return chickenModel(team, !!UNIT[type].hatches);
   if (UNIT[type].look) return aetherUnit(type, team);
+  if (UNIT[type].sea) return shipModel(type, team) ?? rifleman(team);
   switch (type) {
     case 'rifleman': return rifleman(team);
     case 'gunner': return gunner(team);
@@ -1537,7 +1539,7 @@ function arsenal(team: number): Model {
   return { root, parts, height: 1.6 };
 }
 
-function makeBuilding(type: Exclude<BldType, 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower' | AetherBld | FixedLook>, team: number): Model {
+function makeBuilding(type: Exclude<BldType, 'shipyard' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower' | AetherBld | FixedLook>, team: number): Model {
   switch (type) {
     case 'yard': return yard(team);
     case 'power': return powerPlant(team);
@@ -1705,6 +1707,7 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
   }
   const lk = bldLook(type, era);
   if (isAetherBld(type)) return cached(`b:${type}:${team}`, () => aetherBuilding(type, team)); // timeless: the same in every age
+  if (type === 'shipyard') return cached(`b:${type}:${team}:${lk}`, () => shipyard(team, lk));
   if (type === 'airfield') return cached(`b:${type}:${team}:${lk}`, () => (lk === 1 ? airfield(team, 'field') : lk === 2 ? industrial(airfield(team, 'hangar')) : airfield(team, 'hangar')));
   if (type === 'armory') return cached(`b:${type}:${team}:${lk}`, () => (lk <= 1 ? smithy(team, lk === 1) : lk === 2 ? industrial(arsenal(team)) : arsenal(team)));
   if (type === 'magetower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? industrial(mageTower(team, 3)) : mageTower(team, lk)));

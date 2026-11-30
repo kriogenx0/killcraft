@@ -1,5 +1,5 @@
 // Walking along paths, approaching targets, and keeping units from stacking on each other.
-import { G, blkAt, isAir, isJet, tileOf, unitDef, type Ent, type Target } from './state.ts';
+import { G, blkAt, isAir, isJet, isShip, onSeaGrid, tileOf, unitDef, withGrid, type Ent, type Target } from './state.ts';
 import { MW, MH, TS, SHALLOW } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
 import { SNOW_SLOW } from '../data/weather.ts';
@@ -145,7 +145,7 @@ function avoid(u: Ent, ux: number, uy: number, look: number, dt: number): [numbe
   const ru = bodyRadius(u, ux, uy), px = -uy, py = ux, heading = Math.atan2(uy, ux); // (px, py): the unit's right
   let side = 0, pace = 1;
   for (const e of nearby(u.x, u.y)) {
-    if (e === u || passThrough(u, e)) continue;
+    if (e === u || passThrough(u, e) || isShip(e) !== isShip(u)) continue;
     const rx = e.x - u.x, ry = e.y - u.y, along = rx * ux + ry * uy, lat = rx * px + ry * py;
     const re = bodyRadius(e, ux, uy), clear = ru + re + 4;
     if (Math.abs(lat) >= clear + 4 || along <= -clear || along > look) continue;
@@ -500,6 +500,7 @@ const anchored = (u: Ent): boolean => u.order?.t === 'harvest' && (u.order.st ==
 
 /** Push a unit by (dx, dy); against a wall, slide along it instead of not moving at all. */
 function nudge(u: Ent, dx: number, dy: number, air: boolean): void {
+  if (isShip(u) && !onSeaGrid()) { withGrid(true, () => nudge(u, dx, dy, air)); return; }
   if (air || canStep(u.x, u.y, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; }
   else if (canStep(u.x, u.y, u.x + dx, u.y)) u.x += dx;
   else if (canStep(u.x, u.y, u.x, u.y + dy)) u.y += dy;
@@ -512,11 +513,13 @@ export const shoved = { px: 0 };
 export function separate(): void {
   const us = G.ents.filter((e) => !e.dead && e.kind === 'unit').sort((a, b) => a.x - b.x);
   const rad = us.map((u) => unitDef(u).radius * (u.kind === 'unit' && unitDef(u).cls === 'vehicle' ? VEHICLE_BODY : 1) + 2), air = us.map(isAir), maxRad = Math.max(17, ...rad);
+  // ships only bump into ships: soldiers wading in the shallows go round them as they come
+  const layer = us.map((u, i) => (air[i] ? 1 : isShip(u) ? 2 : 0));
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
     for (let j = i + 1; j < us.length; j++) {
       const b = us[j];
-      if (air[i] !== air[j]) continue;
+      if (layer[i] !== layer[j]) continue;
       let dx = a.x - b.x;
       if (dx < -(rad[i] + maxRad)) break;
       let dy = a.y - b.y;
