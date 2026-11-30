@@ -70,7 +70,9 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   if (G.blk[ey * MW + ex] || !walkable(G.terr[ey * MW + ex])) [ex, ey] = [gx, gy];
   const route = findPath(sx, sy, ex, ey, us[0].team);
   if (route.length < 3) return; // nearly there: just walk to the spots
-  const pts: [number, number][] = [[cx, cy], ...route.map(([x, y]) => [(x + 0.5) * TS, (y + 0.5) * TS] as [number, number])];
+  // (from the group's middle, or the nearest open tile to it when that's in water or rock)
+  const mid: [number, number] = G.blk[tileOf(cy) * MW + tileOf(cx)] || !walkable(G.terr[tileOf(cy) * MW + tileOf(cx)]) ? [(sx + 0.5) * TS, (sy + 0.5) * TS] : [cx, cy];
+  const pts: [number, number][] = [mid, ...route.map(([x, y]) => [(x + 0.5) * TS, (y + 0.5) * TS] as [number, number])];
   // a step of more than a tile is a waygate: the block goes through it, not straight across the map
   const cum = [0], jump = [false];
   for (let i = 1; i < pts.length; i++) {
@@ -112,15 +114,17 @@ function along(f: Form, d: number): { x: number; y: number; dx: number; dy: numb
 }
 
 /** Which leg of the route a unit is on: it moves on to the next one when it comes out of that waygate. */
-const legOf = new WeakMap<Ent, number>();
+const legOf = new WeakMap<Ent, { f: Form; leg: number }>();
 function unitLeg(f: Form, u: Ent): number {
-  let leg = legOf.get(u) ?? 0;
+  // (counted afresh for each march: a gate gone through on an earlier one doesn't count)
+  const was = legOf.get(u);
+  let leg = was?.f === f ? was.leg : 0;
   for (let i = 1, k = 0; i < f.pts.length; i++) {
     if (!f.jump[i]) continue;
     k++;
     if (k > leg && Math.hypot(u.x - f.pts[i][0], u.y - f.pts[i][1]) < 1.5 * TS) leg = k;
   }
-  legOf.set(u, leg);
+  legOf.set(u, { f, leg });
   return leg;
 }
 
@@ -188,7 +192,8 @@ function spots(fid: number, f: Form): Map<number, Spot> {
 
 /** Is this unit in its place, or ahead of it with the place coming its way (so it should just wait)? */
 function settled(f: Form, u: Ent, p: Spot): boolean {
-  if (p.hold) return true;
+  // the tail waiting its turn where the march began; not one left on the far side of a gate or a river
+  if (p.hold) return unitLeg(f, u) === p.leg && Math.hypot(p.x - u.x, p.y - u.y) < ASTRAY * TS;
   if (unitLeg(f, u) !== p.leg) return false;
   const d = Math.hypot(p.x - u.x, p.y - u.y);
   if (d <= IN_PLACE * TS) return true;
@@ -260,7 +265,8 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
     u.face = turnTo(u.face, Math.atan2(sp.dy, sp.dx), unitDef(u).turn * dt);
     return false;
   }
-  const { x, y } = sp, d = Math.hypot(x - u.x, y - u.y);
+  // left behind somewhere the tail can't stand (over a river, through a gate): make for where the march began
+  const [x, y] = sp.hold ? f.pts[0] : [sp.x, sp.y], d = Math.hypot(x - u.x, y - u.y);
   if (d > ASTRAY * TS || unitLeg(f, u) !== sp.leg || !los(u.x, u.y, x, y, 4)) {
     // well off: its own way there, worked out again now and then as the place moves
     if (!u.path?.length || G.gameT - (pathedAt.get(u) ?? -9) > 1) { u.path = pathFor(u, tileOf(x), tileOf(y)); pathedAt.set(u, G.gameT); }
@@ -284,6 +290,14 @@ function turnTo(a: number, b: number, max: number): number {
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
   return Math.abs(d) <= max ? b : a + Math.sign(d) * max;
+}
+
+/** Is this unit in a formation block's tail, waiting its turn where the march began (at a bridge, a gap, a gate)? */
+export function waitingTurn(u: Ent): boolean {
+  const o = u.order;
+  if (!inForm(u) || o?.t !== 'move' || o.fid == null) return false;
+  const f = forms.get(o.fid);
+  return !!f?.lay?.get(u.id)?.hold;
 }
 
 /** Is this unit marching in a formation block right now (its pace is the block's, not its own)? */

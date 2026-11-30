@@ -368,8 +368,9 @@ function walkPath(u: Ent, dt: number): boolean {
   if (!air && G.blk[wp[1] * MW + wp[0]]) return repath();
   // anywhere on a map portal's swirl counts as entering it, so a crowd doesn't have to queue for the centre
   const through = u.path[1];
-  if (!air && through && isJump(wp, through) && isMapPortal(wp[0], wp[1]) && G.warp[wp[1] * MW + wp[0]] === through[1] * MW + through[0]
-    && Math.hypot((wp[0] + 0.5) * TS - u.x, (wp[1] + 0.5) * TS - u.y) <= PORTAL_RADIUS * TS) {
+  // (a Waygate's doorstep too, a tile round: a block marching through queued for its centre, Alex 2026-11-30)
+  if (!air && through && isJump(wp, through) && G.warp[wp[1] * MW + wp[0]] === through[1] * MW + through[0]
+    && Math.hypot((wp[0] + 0.5) * TS - u.x, (wp[1] + 0.5) * TS - u.y) <= (isMapPortal(wp[0], wp[1]) ? PORTAL_RADIUS : WAYGATE_RADIUS) * TS) {
     u.path.shift();
     warp(u, through);
     return !u.path.length;
@@ -397,6 +398,9 @@ function walkPath(u: Ent, dt: number): boolean {
   if (next && isJump(wp, next) && G.warp[wp[1] * MW + wp[0]] === next[1] * MW + next[0]) warp(u, next);
   return !u.path.length;
 }
+
+/** How near (tiles) a Waygate's doorstep counts as stepping in. */
+const WAYGATE_RADIUS = 0.9;
 
 /** Step through a portal: come out at the centre of the exit gate (its tile is the path's next waypoint). */
 function warp(u: Ent, exit: [number, number]): void {
