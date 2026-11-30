@@ -1,7 +1,7 @@
 // Fixed layout of the skirmish map; terrain between these points is generated from a seed.
 import type { Tile } from '../game/state.ts';
 import { BASE_W, MW, MH } from '../game/const.ts';
-import type { MapKind } from './setup.ts';
+import { SEA_SHAPES, type MapKind } from './setup.ts';
 
 // The map is 96×96 tiles (Alex, 2026-11-24: "50% bigger map", 1.5× each side of the old 64×64).
 // Each base keeps its old distance from its corner and its own ore, oil and woods sit where they
@@ -125,9 +125,9 @@ const LAKE_MOVE: Record<string, Tile> = { '24,42': [16, 40], '71,53': [79, 55], 
  */
 export const WATER_MAP_SIZE = 144;
 /** Maps with a sea for ships to sail: the only ones with a Shipyard. */
-export const hasSea = (kind: MapKind): boolean => kind === 'coast' || kind === 'islands';
+export const hasSea = (kind: MapKind): boolean => SEA_SHAPES.includes(kind);
 export const mapSizeFor = (kind: MapKind, small: number | boolean, locked: boolean): number =>
-  !smallSize(small) && !locked && (kind === 'coast' || kind === 'islands') ? WATER_MAP_SIZE : BASE_W;
+  !smallSize(small) && !locked && hasSea(kind) ? WATER_MAP_SIZE : BASE_W;
 
 /**
  * Coastline (game/map.ts): two players share one broad land along the diagonal between their bases,

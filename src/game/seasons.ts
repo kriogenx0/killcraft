@@ -38,7 +38,7 @@ export function seasonLook(t?: number): { autumn: number; spring: number } {
   if (!G.seasons) return { autumn: 0, spring: 0 };
   const { i, f } = seasonAt(t);
   const autumn = i === 2 ? smooth(0, 0.4, f) : i === 3 ? 1 : i === 0 ? 1 - smooth(0.05, 0.4, f) : 0;
-  const spring = i === 0 ? smooth(0.3, 0.6, f) : i === 1 ? 1 - smooth(0, 0.5, f) : 0;
+  const spring = i === 0 ? smooth(0.15, 0.45, f) : i === 1 ? 1 - smooth(0, 0.5, f) : 0;
   return { autumn, spring };
 }
 
