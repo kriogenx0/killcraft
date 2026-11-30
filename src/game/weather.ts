@@ -64,7 +64,7 @@ export function formStorm(kind: StormKind = rnd() < METEOR_SHARE ? 'meteor' : 'h
   for (let t = 0; t < G.teams; t++) {
     if (G.absent?.[t]) continue;
     say(t, `${what} is coming in from the ${from}! Keep your troops out from under it.`);
-    hooks.alert(t, ex, ey);
+    hooks.alert(t, ex, ey, -1, kind);
   }
   return s;
 }

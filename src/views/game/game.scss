@@ -393,6 +393,105 @@ $sidebar-width: 248px;
     user-select: none;
   }
 
+  // under-attack alerts: buttons bottom-right of the map, newest on top; click one to look there
+  .attack-alerts {
+    position: absolute;
+    right: $sidebar-width + $gutter;
+    bottom: $space-3;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: $space-1;
+    align-items: flex-end;
+    max-width: calc(100% - #{$sidebar-width} - 2 * #{$gutter});
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .attack-alert {
+    position: relative;
+    display: flex;
+    gap: $space-2;
+    align-items: center;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 3px 10px 3px 3px;
+    font: inherit;
+    font-size: $font-sm;
+    font-weight: 600;
+    color: #ffe9d6;
+    text-align: left;
+    pointer-events: auto;
+    cursor: pointer;
+    background: rgb(70 12 8 / 88%);
+    border: 2px solid #d9452e;
+    border-radius: $radius;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 55%);
+    transition: opacity 1.4s ease;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover,
+    &:focus-visible {
+      background: rgb(110 20 12 / 94%);
+      border-color: #ff7a5c;
+    }
+  }
+
+  .attack-alert--new {
+    animation: attack-alert-in 0.9s ease-out;
+  }
+
+  .attack-alert--fading {
+    opacity: 0;
+  }
+
+  .attack-alert-pic {
+    display: block;
+    flex: none;
+    width: 48px;
+    height: 36px;
+    overflow: hidden;
+    background: #1a1e18;
+    border: 1px solid rgb(255 255 255 / 25%);
+    border-radius: 3px;
+  }
+
+  .attack-alert-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .attack-alert-img--unit {
+    transform: scale(1.7) translateY(6%);
+  }
+
+  // a storm on its way, or something with no picture: a warning mark instead
+  .attack-alert-pic--mark {
+    display: grid;
+    place-items: center;
+    font-size: $font-xl;
+    font-weight: 800;
+    color: #ffd36b;
+    background: #2a1410;
+  }
+
+  .attack-alert-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @keyframes attack-alert-in {
+    0% { transform: translateX(16px); box-shadow: 0 0 0 0 rgb(255 90 60 / 90%); }
+    35% { transform: none; }
+    100% { box-shadow: 0 0 0 12px rgb(255 90 60 / 0%); }
+  }
+
   // touch selection bar: one segmented control of icon buttons, bottom-left of the map, under
   // the thumb; only on touch screens
   .touch-bar {
@@ -1157,6 +1256,23 @@ $sidebar-width: 248px;
     // phones: the sun or moon alone; tap it for the hour
     .topbar-clock-text {
       display: none;
+    }
+
+    // the map has the whole width: alerts sit at its right edge, above the bottom panel and the touch bar
+    .attack-alerts {
+      right: $space-2;
+      bottom: calc(min(30vh, 240px) + #{$space-2} + 44px + #{$space-2});
+      max-width: calc(100% - 2 * #{$space-2});
+    }
+
+    .attack-alert {
+      min-height: 40px;
+      font-size: $font-xs;
+    }
+
+    .attack-alert-pic {
+      width: 40px;
+      height: 30px;
     }
 
     // centred across the screen, under the radar floating in the top-right corner

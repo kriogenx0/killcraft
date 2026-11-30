@@ -74,7 +74,7 @@ const pending: FxEvent[][] = ALL.map(() => []);
 const watched: FxEvent[] = [];
 let watchers = 0;
 hooks.notify = (team, msg) => pending[team]?.push(['m', msg]);
-hooks.alert = (team, x, y) => pending[team]?.push(['a', Math.round(x), Math.round(y)]);
+hooks.alert = (team, x, y, id, what) => pending[team]?.push(['a', Math.round(x), Math.round(y), id, what]);
 hooks.fired = (s, w, t) => {
   for (const team of TEAMS) if (visibleTo(s, team) || visibleTo(t, team)) pending[team].push(['f', s.id, t.id, weaponIndex(w)]);
   if (watchers) watched.push(['f', s.id, t.id, weaponIndex(w)]);

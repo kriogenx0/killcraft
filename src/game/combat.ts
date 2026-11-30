@@ -67,7 +67,7 @@ export function dealDamage(t: Ent, dmg: number, src: Ent | null, dot = false, qu
     if (!G.demo && G.gameT - G.alertT[t.team] > ALERT_COOLDOWN) {
       G.alertT[t.team] = G.gameT;
       hooks.notify(t.team, t.kind === 'bld' ? 'Our base is under attack!' : 'Unit under attack!');
-      hooks.alert(t.team, t.x, t.y);
+      hooks.alert(t.team, t.x, t.y, t.id, t.type);
     }
   }
   if (t.wild && subdue(t)) return; // wild creatures kneel instead of dying

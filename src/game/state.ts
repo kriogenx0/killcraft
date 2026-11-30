@@ -508,8 +508,8 @@ export const hooks = {
   fogUpdated: (): void => {},
   /** a message for one team's player */
   notify: (_team: number, _msg: string): void => {},
-  /** one team is under attack at a spot */
-  alert: (_team: number, _x: number, _y: number): void => {},
+  /** one team is under attack at a spot: `id` and `what` (its unit or building type) name what was hit, if anything ('hail' or 'meteor' for a storm on its way) */
+  alert: (_team: number, _x: number, _y: number, _id = -1, _what = ''): void => {},
   /** a weapon fired (the server forwards these so clients can draw shots) */
   fired: (_shooter: Ent, _weapon: string, _target: Ent): void => {},
   /** a meteor shower's stone starts falling toward a spot (the server forwards these so clients can draw it) */

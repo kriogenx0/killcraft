@@ -61,6 +61,7 @@ import { initInput, scrollCamera, updatePlacement } from './input.ts';
 import { updateFollow } from './follow_cam.ts';
 import { initTouchBar, refreshTouchBar } from './touch_bar.ts';
 import { initGroupBar, refreshGroupBar } from './group_bar.ts';
+import { clearAlerts, initAlerts, pushAlert } from './alerts.ts';
 import { ageMarkers, centerCam, clampCam, V } from './view_state.ts';
 import { perfEnd, perfLap, perfStart } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
@@ -196,7 +197,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     messageTimer = window.setTimeout(() => { message.textContent = ''; }, MESSAGE_TIME);
   };
   hooks.notify = (team, msg) => { if (team === V.team && !G.demo) show(msg); };
-  hooks.alert = (team, x, y) => { if (team === V.team) V.pings.push({ x, y, t: 0 }); };
+  hooks.alert = (team, x, y, id, what) => { if (team === V.team) { V.pings.push({ x, y, t: 0 }); if (!G.demo) pushAlert(x, y, id, what); } };
   hooks.error = (err) => { console.error(err); root.dataset.errors = String(++errors); };
 
   /** Build everything drawn for the current map: terrain art, fog, and the 3D layers. */
@@ -212,6 +213,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     initHellGate3d();
     initWeather3d();
     resetEntities3d();
+    clearAlerts();
     initFx3d();
     initBurning();
     initSnow3d();
@@ -233,6 +235,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   initInput(canvas, minimap);
   initTouchBar(root);
   initGroupBar(root);
+  initAlerts(root);
 
   // phones: the radar floats over the map, so it lives outside the scrolling bottom panel (a fixed
   // element inside a scroller isn't drawn reliably on iOS); on wide screens it heads the sidebar
@@ -381,7 +384,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     applySnapshot(s.ents, s.ev, (ev) => {
       if (ev[0] === 'm') show(ev[1]);
       else if (ev[0] === 's') { const st = G.weather.storms.find((w) => Math.hypot(w.x - ev[1], w.y - ev[2]) <= w.r + TS); dropStone(ev[1], ev[2], st); }
-      else if (ev[0] === 'a') { V.pings.push({ x: ev[1], y: ev[2], t: 0 }); G.lastAlert = { x: ev[1], y: ev[2] }; }
+      else if (ev[0] === 'a') { V.pings.push({ x: ev[1], y: ev[2], t: 0 }); G.lastAlert = { x: ev[1], y: ev[2] }; pushAlert(ev[1], ev[2], ev[3], ev[4]); }
     });
   };
 
