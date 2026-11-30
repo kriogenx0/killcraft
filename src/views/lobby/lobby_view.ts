@@ -4,6 +4,7 @@ import { net } from '../../net/client.ts';
 import { MAX_NAME, cleanName, type LiveGame, type LobbyMsg, type OnlinePlayer, type RoomView, type ServerMsg } from '../../net/protocol.ts';
 import { FOG_MODES, LANDS, MODES, SEASONS_MODES, WEATHER_MODES, isFogMode, isLandPick, isMapPick, isMode, isWeatherMode, mapOptions } from '../../data/setup.ts';
 import { seatRows } from '../../components/seats/seats.ts';
+import { mapGridMarkup, mapPickerMarkup, mountMapPicker } from '../../components/map_picker/map_picker.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { copyButton } from '../../components/copy_button/copy_button.ts';
 import { gameIdFromUrl, leaveGameUrl } from '../game/resume.ts';
@@ -60,10 +61,9 @@ const MARKUP = `
     </div>
     <div class="lobby-room-fog lobby-room-map">
       <span class="lobby-room-fog-label">Map</span>
-      <select class="lobby-room-map-select" aria-label="Map">
-        ${mapOptions()}
-      </select>
+      ${mapPickerMarkup('class="lobby-room-map-select" aria-label="Map"', mapOptions())}
     </div>
+    ${mapGridMarkup()}
     <div class="lobby-room-fog lobby-room-land">
       <span class="lobby-room-fog-label">Land</span>
       <select class="lobby-room-map-select lobby-room-land-select" aria-label="Land">
@@ -176,6 +176,7 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   let waiting: 'quick' | 'host' | 'room' | 'invite' | null = null, connectedAs = '';
   const roomBox = $('.lobby-room'), roomTitle = $('.lobby-room-title'), roomSeats = $('.lobby-seats'), begin = $<HTMLButtonElement>('.lobby-begin');
   const roomMode = $('.lobby-room-mode'), roomFog = $('.lobby-room-fog'), roomWeather = $('.lobby-room-weather'), roomMap = $<HTMLSelectElement>('.lobby-room-map-select'), roomLand = $<HTMLSelectElement>('.lobby-room-land-select'), roomSeasons = $('.lobby-room-seasons');
+  const roomMapPicker = mountMapPicker($('.lobby-room-map .map-picker'), $('.map-grid'));
   let last: LobbyMsg | null = null, lastAt = 0;
   const link = $('.lobby-invite-box'), linkUrl = $<HTMLInputElement>('.lobby-link-url'), copy = $<HTMLButtonElement>('.lobby-copy');
   const share = $<HTMLButtonElement>('.lobby-share');
@@ -226,6 +227,7 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
     roomWeather.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === (r.weather ?? 'storms'); i.disabled = !r.host; });
     roomMap.value = r.map ?? 'random';
     roomMap.disabled = !r.host;
+    roomMapPicker.refresh();
     roomLand.value = r.land ?? 'map';
     roomLand.disabled = !r.host;
     roomSeasons.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === (r.seasons ?? 'off'); i.disabled = !r.host; });
