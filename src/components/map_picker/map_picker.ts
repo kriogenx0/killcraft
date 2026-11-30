@@ -1,9 +1,9 @@
 // The map picker (Alex, 2026-11-30: "Make map selector expand and show thumbnails"): a button showing
-// the chosen map's picture and name that opens into a grid of every map, grouped by land, each with a
+// the chosen map's picture and name that opens into a grid of every map, grouped by play style, each with a
 // thumbnail drawn from the map itself (virtual:map-thumbs, made at build time). It drives a hidden
 // <select> of the same maps, so the screens that use it (new game, online room) keep reading and
 // setting that select as before; call refresh() after setting its value in code.
-import { MAPS, RANDOM_MAP, isMapId, mapGroups } from '../../data/setup.ts';
+import { MAPS, MAP_STYLES, RANDOM_MAP, isMapId, mapGroups } from '../../data/setup.ts';
 
 let thumbs: Promise<Record<string, string>> | null = null;
 const loadThumbs = () => (thumbs ??= import('virtual:map-thumbs').then((m) => m.default).catch((): Record<string, string> => ({})));
@@ -22,11 +22,11 @@ export const mapPickerMarkup = (selectAttrs: string, options: string): string =>
     </button>
   </div>`;
 
-/** The grid of maps, placed (by the screen) where it has the full width: Random, then each land's maps. */
+/** The grid of maps, placed (by the screen) where it has the full width: Random, then each play style's maps. */
 export const mapGridMarkup = (): string => `
   <div class="map-grid" role="listbox" aria-label="Maps" hidden>
     <button type="button" class="map-card map-card--wide" data-map="random" title="${RANDOM_MAP.desc}" role="option">${thumb('random')}<span class="map-card-name">${RANDOM_MAP.name}<small>${RANDOM_MAP.desc}</small></span></button>
-    ${mapGroups().map(([label, ids]) => `<p class="map-grid-label">${label}</p><div class="map-grid-cards">${ids.map((id) => card(id, MAPS[id])).join('')}</div>`).join('')}
+    ${mapGroups().map(([label, ids]) => `<p class="map-grid-label">${label}<small>${MAP_STYLES.find((g) => g.name === label)?.desc ?? ''}</small></p><div class="map-grid-cards">${ids.map((id) => card(id, MAPS[id])).join('')}</div>`).join('')}
   </div>`;
 
 export interface MapPicker { refresh(): void; close(): void }

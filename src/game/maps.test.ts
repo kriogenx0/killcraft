@@ -4,7 +4,7 @@ import { MW, MH, TREE, WATER, SHALLOW, walkable } from './const.ts';
 import { initWorld } from './world.ts';
 import { mapLayout } from './map.ts';
 import { GATE_TILE } from '../data/hell.ts';
-import { MAPS, MAP_IDS, MAP_KINDS, mapPickOf, mapPlay, type MapKind } from '../data/setup.ts';
+import { MAPS, MAP_IDS, MAP_KINDS, mapGroups, mapPickOf, mapPlay, type MapKind } from '../data/setup.ts';
 import { playMatch } from '../sim/match.ts';
 
 /** Tiles reachable on foot from a tile (4-way, terrain and buildings). */
@@ -139,4 +139,11 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
       expect(r.firstBlood).not.toBeNull();
     }
   }, 240_000);
+
+  it('groups the map picker by play style, not land (Alex, 2026-11-30): every map in exactly one group', () => {
+    const groups = mapGroups(), all = groups.flatMap(([, ids]) => ids);
+    expect(all.sort()).toEqual([...MAP_IDS].sort());
+    expect(groups.map(([name]) => name)).not.toContain('Desert');
+    for (const [, ids] of groups) expect(new Set(ids.map((id) => MAPS[id].kind)).size).toBeGreaterThan(0);
+  });
 });

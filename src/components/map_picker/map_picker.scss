@@ -104,6 +104,15 @@
     color: #e8d8a8;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+
+    small {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.85em;
+      letter-spacing: 0;
+      text-transform: none;
+      color: #b8b0a0;
+    }
   }
 
   .map-grid-cards {
