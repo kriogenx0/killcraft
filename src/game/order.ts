@@ -225,8 +225,10 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
   const ranks = groupRanks(us);
   for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
     const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
-    // fill rows front to back, picking for each row the members furthest forward now
-    ids.sort((i, j) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy));
+    // fill rows front to back, picking for each row the members furthest forward now; in the front
+    // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
+    const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
+    ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
     for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
   }
   // a tank is longer than a tile: going straight along a row of tiles, a row with vehicles in it

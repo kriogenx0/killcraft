@@ -115,6 +115,26 @@ describe('formation', () => {
     expect(back(medics)).toBeLessThan(front([...rifles, ...rockets]));
   });
 
+  it('puts the toughest of the front line at the very front', () => {
+    openField();
+    // (Alex, 2026-11-30: "in formation, melees with more HP get in front") Heavy Guardians start at
+    // the back of the melee, swordsmen in front of them; heading east
+    const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2, 3].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
+    const guards = col('guardian', 12.5), knights = col('knight', 14.5), swords = col('swordsman', 16.5);
+    const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);
+    const front = (us: Ent[]) => Math.max(...us.map(gx)), back = (us: Ent[]) => Math.min(...us.map(gx));
+    groupMove([...swords, ...knights, ...guards], 45, 31, false, true);
+    // (rows are five wide: the first row is the four Guardians and a Knight)
+    expect(back(guards)).toBeGreaterThanOrEqual(front(knights));
+    expect(back(knights)).toBeGreaterThanOrEqual(front(swords));
+    expect(Math.min(...guards.map(gx))).toBe(front([...knights, ...swords, ...guards]));
+    // and once they get there, it holds
+    run(40);
+    const x = (us: Ent[]) => us.reduce((s, u) => s + u.x, 0) / us.length;
+    expect(x(guards)).toBeGreaterThan(x(knights));
+    expect(x(knights)).toBeGreaterThan(x(swords));
+  });
+
   it('faces the way it moved, on the way and once there', () => {
     openField();
     const us = ['swordsman', 'swordsman', 'medic', 'rifleman', 'rifleman', 'catapult'].map((t, i) => addUnit(t as Parameters<typeof addUnit>[0], 0, (40.5 + (i % 3)) * TS, (29.5 + Math.floor(i / 3)) * TS));
