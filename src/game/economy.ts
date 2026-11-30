@@ -2,7 +2,7 @@
 // part of their ore behind for harvesters. Ore fields themselves are in ore.ts.
 import { refitBonus } from './refit.ts';
 import { G, hooks, type Ent } from './state.ts';
-import { MW, MH, TS, TREE, GRASS } from './const.ts';
+import { MW, MH, TS, TREE, GRASS, floatable } from './const.ts';
 import { ORE_TILE_MAX } from '../data/ore.ts';
 import { UNIT, isUnitType } from '../data/unit.ts';
 import { BUILDING, type BldType } from '../data/building.ts';
@@ -38,7 +38,7 @@ export const storeMax = (b: Ent): number => (b.type === 'derrick' ? DERRICK_STOR
 /** Oil tiles a derrick at (tx, ty, size s) reaches. */
 function wellTiles(tx: number, ty: number, s: number): number[] {
   const list: number[] = [];
-  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0) list.push(i); });
+  around(tx, ty, s, DERRICK_REACH, (i) => { if (G.oilField[i] > 0 && !floatable(G.terr[i])) list.push(i); }); // offshore oil is for Work Boats (game/naval.ts)
   return list;
 }
 
@@ -91,16 +91,21 @@ export function salvageOf(e: Ent): number {
   return Math.round(price * SALVAGE_SHARE + e.carry + (e.loot ?? 0));
 }
 
+/** The open ground round where a destroyed thing stood that its salvage is scattered over, nearest first. */
+export function salvageSpots(e: Ent): number[] {
+  const cx = Math.floor(e.x / TS), cy = Math.floor(e.y / TS), size = Math.max(1, e.w);
+  const tiles: number[] = [];
+  around(cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, 2, (i) => { if (G.terr[i] === GRASS && !G.blk[i]) tiles.push(i); });
+  const d = (i: number) => Math.hypot((i % MW) - cx, ((i / MW) | 0) - cy);
+  return tiles.sort((a, b) => d(a) - d(b));
+}
+
 /** Scatter a destroyed (or scrapped) thing's salvage as ore on open ground around where it stood. */
 export function dropSalvage(e: Ent, amount = salvageOf(e)): void {
   if (G.visualOnly) return; // the server's ore map is the truth online
   let left = amount;
   if (left <= 0) return;
-  const cx = Math.floor(e.x / TS), cy = Math.floor(e.y / TS), size = Math.max(1, e.w);
-  const tiles: number[] = [];
-  around(cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, 2, (i) => { if (G.terr[i] === GRASS && !G.blk[i]) tiles.push(i); });
-  const d = (i: number) => Math.hypot((i % MW) - cx, ((i / MW) | 0) - cy);
-  tiles.sort((a, b) => d(a) - d(b));
+  const size = Math.max(1, e.w), tiles = salvageSpots(e), got: number[] = [];
   // spread it evenly over the nearest tiles, a little on each
   const share = Math.max(40, Math.ceil(left / Math.max(1, Math.min(tiles.length, size * size + 4))));
   for (const i of tiles) {
@@ -108,7 +113,10 @@ export function dropSalvage(e: Ent, amount = salvageOf(e)): void {
     if (put <= 0) continue;
     G.ore[i] += put;
     G.scrap[i] = 1;
+    got.push(i);
     if ((left -= put) <= 0) break;
   }
+  // its wreck stays until just these are dug
+  for (let k = G.decals.length - 1; k >= 0; k--) { const d = G.decals[k]; if (d.kind === 'wreck' && d.seed === e.id) { d.tiles = got; break; } }
   hooks.oreChanged();
 }

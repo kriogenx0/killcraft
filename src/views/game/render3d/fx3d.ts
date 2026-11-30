@@ -192,6 +192,7 @@ function updateParticles(): void {
       continue;
     }
     if (p.kind === 'fire') continue; // drawn as real flames: burn3d.ts
+    if (p.kind === 'blood') continue; // drawn as flying drops and stains (blood3d.ts), or not at all with Blood off
     const c = clouds[KIND_CLOUD[p.kind]];
     if (c.n >= CAP) continue;
     // smoke and dust drift upward as they age

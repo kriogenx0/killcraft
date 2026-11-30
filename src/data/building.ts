@@ -4,7 +4,8 @@ import { LAST_ERA } from './era.ts';
 
 export type BldType = 'yard' | 'power' | 'mill' | 'refinery' | 'camp' | 'barracks' | 'factory' | 'tower' | 'turret' | 'derrick' | 'works' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower'
   | 'shrine' | 'wardstone' | 'waygate'
-  | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha';
+  | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha'
+  | 'shipyard';
 
 /** Structures bought with Aether. */
 export type AetherBld = 'shrine' | 'wardstone' | 'waygate';
@@ -59,7 +60,7 @@ export const BUILDING: Record<BldType, BldDef> = {
   hospital: { name: 'Hospital', size: 2, top: 30, hp: 500, cost: 500, wood: 150, t: 12, era: 0, power: -20, sight: 5, requires: ['barracks'], produces: 'hospital', buildable: true, desc: 'Tends the wounded: your infantry and knights heal a little faster while you have one. Researches faster healing, and the Barracks can train Medics.' },
   armory: { name: 'Armory', size: 2, top: 30, hp: 600, cost: 600, wood: 200, t: 14, era: 0, power: -20, sight: 5, requires: ['barracks'], produces: 'armory', buildable: true, desc: 'Forges better weapons and armor: researches damage and armor upgrades for troops and for vehicles and aircraft, one level per age. Upgrade the Armory to each new age to open that age\'s level.' },
   magetower: { name: 'Arcane Circle', size: 2, top: 60, hp: 550, cost: 500, wood: 200, t: 14, era: 0, power: -20, sight: 6, requires: ['barracks'], buildable: true, key: 'Z', desc: 'A school of magic where spellcasters learn their craft. The Barracks can train Battle Mages, Tide Callers and, in later ages, the other spellcasters only while you have one. Upgrade it to each new age to open that age\'s spellcasters.' },
-  tower: { name: 'Watchtower', size: 1, top: 44, hp: 420, cost: 400, wood: 150, t: 9, era: 0, power: -10, sight: 7, requires: ['barracks'], weapon: 'ballista', buildable: true, desc: 'Stone tower with a ballista on top. Strong against infantry and cavalry.' },
+  tower: { name: 'Watchtower', size: 1, top: 44, hp: 420, cost: 400, wood: 150, t: 9, era: 0, power: -10, sight: 7, requires: [], weapon: 'ballista', buildable: true, desc: 'Stone tower with a ballista on top. Strong against infantry and cavalry.' },
   turret: { name: 'Gun Turret', size: 1, top: 12, hp: 450, cost: 700, t: 10, era: 1, power: -20, sight: 7, requires: ['barracks'], weapon: 'turretcannon', buildable: true, desc: 'Defensive cannon. Strong against vehicles.' },
   derrick: { name: 'Oil Derrick', size: 2, top: 40, hp: 500, cost: 800, t: 16, era: 0, power: -30, sight: 4, requires: ['refinery'], buildable: true, desc: 'Pumps oil for tanks, jeeps and rockets. Build it on an oil well (the dark pools); wells run dry and never refill.' },
   works: { name: 'Engine Works', size: 2, top: 40, hp: 700, cost: 1000, wood: 150, t: 35, era: 0, opens: 1, power: -20, sight: 5, requires: ['derrick'], buildable: true, desc: 'Turns your oil into engines and gunpowder. Lets the Town Hall research the Industrial age. Needs an Oil Derrick.' },
@@ -77,14 +78,16 @@ export const BUILDING: Record<BldType, BldDef> = {
   // Aether structures, revealed once a side finds Aether (see data/aether.ts)
   shrine: { name: 'Star Shrine', size: 2, top: 40, hp: 500, cost: 300, aether: 80, t: 20, era: 0, power: 0, sight: 5, requires: [], buildable: true, desc: 'A ring of standing stones around a fallen-star shard. Slowly heals your units nearby, machines included.' },
   wardstone: { name: 'Ward Stone', size: 1, top: 36, hp: 300, cost: 150, aether: 40, t: 10, era: 0, power: 0, sight: 6, requires: [], buildable: true, desc: 'An obelisk with an Aether eye. Sees far and reveals cloaked enemies near it.' },
+  // the Shipyard (game/naval.ts): built out on the water, against the shore, by Workers on the beach
+  shipyard: { name: 'Shipyard', size: 3, top: 30, hp: 900, cost: 600, wood: 300, t: 18, era: 0, power: -20, sight: 6, requires: ['power'], produces: 'naval', buildable: true, group: 'Expand', desc: 'Builds ships. Goes out on the water against any shore you have explored, away from the enemy; Workers build it from the beach. Work Boats bring the ore and oil they fish out of the sea here. Upgrade it to each new age to open that age\'s ships.' },
   waygate: { name: 'Waygate', size: 2, top: 44, hp: 600, cost: 400, aether: 75, t: 18, era: 1, power: -10, sight: 4, requires: [], buildable: true, desc: 'Build two and they link: your units step through one and out of the other. Enemies can\'t use them.' },
 };
 
 /** Does a building train units (and so take a rally point)? */
-export const isUnitProducer = (p: BldDef['produces']): p is Producer => p === 'infantry' || p === 'vehicle' || p === 'air';
+export const isUnitProducer = (p: BldDef['produces']): p is Producer => p === 'infantry' || p === 'vehicle' || p === 'air' || p === 'naval';
 
 /** Order the structures appear in the sidebar. */
-export const BLD_TYPES: BldType[] = ['power', 'mill', 'refinery', 'camp', 'yard', 'barracks', 'hospital', 'armory', 'magetower', 'factory', 'tower', 'turret', 'derrick', 'works', 'airfield', 'flak', 'pillbox', 'bertha', 'atturret', 'palisade', 'stonewall', 'concretewall', 'shrine', 'wardstone', 'waygate'];
+export const BLD_TYPES: BldType[] = ['power', 'mill', 'refinery', 'camp', 'yard', 'barracks', 'hospital', 'armory', 'magetower', 'factory', 'tower', 'turret', 'derrick', 'works', 'airfield', 'shipyard', 'flak', 'pillbox', 'bertha', 'atturret', 'palisade', 'stonewall', 'concretewall', 'shrine', 'wardstone', 'waygate'];
 
 export const WALL_TYPES: BldType[] = ['palisade', 'stonewall', 'concretewall'];
 export const isWall = (t: string): boolean => !!BUILDING[t as BldType]?.wall;

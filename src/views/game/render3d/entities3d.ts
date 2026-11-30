@@ -3,7 +3,7 @@
 import { inHail } from '../../../game/weather.ts';
 import { updateBuildZone } from './build_zone3d.ts';
 import * as THREE from 'three';
-import { G, allied, loadOf, valid, type Cargo, type Ent } from '../../../game/state.ts';
+import { G, allied, loadOf, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
 import { WOOD_LOAD } from '../../../data/economy.ts';
 import { MH, MW, TS } from '../../../game/const.ts';
 import { BUILDING, isWall, type BldType } from '../../../data/building.ts';
@@ -35,7 +35,7 @@ import { armorKit, armorLevel } from './armor3d.ts';
 import { makeTeamDiscs, updateTeamDiscs } from './team_discs3d.ts';
 import { makeNightLights, updateNightLights } from './night_lights3d.ts';
 import { resetTargets, updateTargets } from './targets3d.ts';
-import { footprintRange, footprintY, heightAt, slopeAt, surfaceY } from './heights.ts';
+import { footprintRange, footprintY, heightAt, slopeAt, surfaceY, WATER_LEVEL } from './heights.ts';
 
 interface Obj { model: Model; key: string }
 
@@ -124,7 +124,7 @@ function create(e: Ent, wallMask: number): Model {
   }
   if (e.kind === 'unit') { const k = UNIT_SCALE * (UNIT[e.type as UnitType]?.beast ? CREATURE_SCALE : 1); m.root.scale.setScalar(k); m.height *= k; }
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
-  const foot = e.kind === 'bld' ? foundation(e) : null;
+  const foot = e.kind === 'bld' && e.type !== 'shipyard' ? foundation(e) : null; // a Shipyard stands on piles in the water
   if (foot) { m.root.add(foot); m.parts.foundation = foot; }
   // how far the model reaches from its origin, to tell when it's out of view (instancer.ts)
   m.root.updateMatrixWorld(true);
@@ -290,6 +290,23 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
   if (UNIT[e.type as UnitType]?.giant) animateGiant(m, e, w, atk);
   if (UNIT[e.type as UnitType]?.demon) animateDemon(m, e, w, atk);
   if (e.type === 'chicken') animateChicken(m, e, w, atk);
+}
+
+/** A ship rocks on the swell, pulls its oars or spins its screw under way, and shows its load and passengers. */
+function floatShip(m: Model, e: Ent): void {
+  const P = m.parts, t = G.gameT + e.id * 0.37, d = UNIT[e.type as UnitType];
+  const r = m.root;
+  r.rotation.order = 'YXZ';
+  r.rotation.x = Math.sin(t * 1.3) * 0.035;
+  r.rotation.z = Math.sin(t * 0.9) * 0.02 + (e.moving ? -0.03 : 0);
+  // a submerged Submarine rides low: only its tower shows
+  r.position.y += Math.sin(t * 1.7) * 0.012 - (d.submerged ? 0.06 : 0);
+  if (P.oars) P.oars.rotation.x = e.moving ? Math.sin(t * 6) * 0.25 : 0;
+  if (P.prop) P.prop.rotation.x += e.moving ? 0.6 : 0;
+  if (P.heap) { P.heap.visible = e.carry > 1; P.heap.scale.setScalar(0.6 + Math.min(1, e.carry / (d.trawl ?? 1)) * 0.6); }
+  if (P.crew) { const n = e.aboard?.length ?? 0; P.crew.children.forEach((c, i) => { c.visible = i < n; }); }
+  if (P.radar) P.radar.rotation.y = t * 2;
+  if (P.sail) P.sail.scale.x = e.moving ? 1.6 : 1;
 }
 
 function animateBuilding(m: Model, e: Ent, dt: number): void {
@@ -571,30 +588,33 @@ export function syncEntities(dt: number): void {
       hitFlash(o.model, e);
       statusFx(o.model, e, dt);
       stoneLook(o.model, e);
-      const air = !!UNIT[e.type as UnitType]?.alt;
-      // ground units stand on the ground (wading in shallows); aircraft keep their height over water
-      r.position.y += air ? surfaceY(x, z) : heightAt(x, z);
-      if (!air && UNIT[e.type as UnitType]?.cls === 'vehicle') tilt(r, x, z, e.face);
+      const air = !!UNIT[e.type as UnitType]?.alt, sea = !!UNIT[e.type as UnitType]?.sea;
+      // ground units stand on the ground (wading in shallows); aircraft keep their height over water;
+      // ships float on the water and ride the swell
+      r.position.y += air || sea ? surfaceY(x, z) : heightAt(x, z);
+      if (sea) floatShip(o.model, e);
+      else if (!air && UNIT[e.type as UnitType]?.cls === 'vehicle') tilt(r, x, z, e.face);
     } else if (e.kind === 'bld') {
       r.position.set(x, footprintY(e.tx, e.ty, e.w, e.h), z);
       animateBuilding(o.model, e, dt);
       if (e.done && !isWall(e.type)) lit.push(e);
     } else {
-      r.position.set(x, heightAt(x, z), z);
+      // a sea shoal's rock stands up out of the water
+      r.position.set(x, e.type === 'source' ? Math.max(heightAt(x, z), WATER_LEVEL - 0.22) : heightAt(x, z), z);
       // an Aether deposit shrinks as it's drawn down and grows back with it
       if (e.type === 'aether') r.scale.setScalar(0.35 + 0.65 * Math.min(1, e.hp / (e.maxhp || 1)));
     }
   }
-  let killed: Map<number, string> | null = null;
+  let killed: Map<number, Decal> | null = null;
   for (const [id, o] of objs) {
     if (seen.has(id)) continue;
     objs.delete(id);
     const ice = o.model.root.userData.ice as THREE.Object3D | undefined;
     if (ice) { o.model.root.remove(ice); o.model.root.userData.ice = undefined; }
     // a unit that just died leaves its body (or wreck) behind; anything else simply goes
-    killed ??= new Map(G.decals.filter((d) => d.kind === 'corpse' || d.kind === 'wreck').map((d) => [d.seed, d.kind]));
-    const kind = killed.get(id);
-    if (kind && o.model.root.visible) fall(o.model, kind === 'wreck');
+    killed ??= new Map(G.decals.filter((d) => d.kind === 'corpse' || d.kind === 'wreck').map((d) => [d.seed, d]));
+    const dead = killed.get(id);
+    if (dead && o.model.root.visible) fall(o.model, dead.kind === 'wreck' ? dead.tiles ?? [] : null);
     else { holder.remove(o.model.root); dropHit(o.model); }
   }
   updateFallen();
@@ -707,10 +727,12 @@ function dropHit(m: Model): void {
 const LIE = 3, SINK = 5, TOPPLE = 0.35;
 /** Dead units turn grey: black and white, and darker (their shading still shows the detail). */
 const DEAD_DARK = 0.45;
-interface Fallen { model: Model; t0: number; wreck: boolean; sinkT: number; y0: number; fly: number; tip: number; mats: THREE.Material[] }
+interface Fallen { model: Model; t0: number; wreck: boolean; /** a wreck's salvage tiles */ tiles: number[]; sinkT: number; y0: number; fly: number; tip: number; mats: THREE.Material[] }
 const fallen: Fallen[] = [];
 
-function fall(m: Model, wreck: boolean): void {
+/** A unit's model falls: a body (`tiles` null) or a wreck that stays until the salvage on `tiles` is dug. */
+function fall(m: Model, tiles: number[] | null): void {
+  const wreck = !!tiles;
   const r = m.root, mats: THREE.Material[] = [];
   dropHit(m);
   // grey, on its own copies of the materials (the originals are shared by every model of its kind)
@@ -726,24 +748,23 @@ function fall(m: Model, wreck: boolean): void {
     o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
   });
   const x = r.position.x, z = r.position.z;
-  fallen.push({ model: m, t0: G.gameT, wreck, sinkT: wreck ? Infinity : G.gameT + LIE, y0: heightAt(x, z), fly: r.position.y - heightAt(x, z), tip: wreck ? 0 : (r.rotation.z || 0), mats });
+  fallen.push({ model: m, t0: G.gameT, wreck, tiles: tiles ?? [], sinkT: wreck ? Infinity : G.gameT + LIE, y0: heightAt(x, z), fly: r.position.y - heightAt(x, z), tip: wreck ? 0 : (r.rotation.z || 0), mats });
 }
 
-/** Scrap (ore) still lying where a wreck stands: the wreck stays until it has been carried off. */
-function scrapLeft(x: number, z: number): boolean {
-  const cx = Math.floor(x), cz = Math.floor(z);
-  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    const tx = cx + dx, tz = cz + dz;
-    if (tx >= 0 && tz >= 0 && tx < MW && tz < MH && G.ore[tz * MW + tx] > 0) return true;
-  }
-  return false;
+/**
+ * Salvage still lying round a wreck: the wreck stays until it has all been carried off. Online the
+ * server drops the salvage and only the ore map comes over, so a client goes by the ore on the tiles
+ * it would have been spread over.
+ */
+function scrapLeft(tiles: number[]): boolean {
+  return tiles.some((i) => G.ore[i] > 0 && (G.visualOnly || G.scrap[i] === 1));
 }
 
 function updateFallen(): void {
   const now = G.gameT;
   for (let i = fallen.length - 1; i >= 0; i--) {
     const f = fallen[i], r = f.model.root, x = r.position.x, z = r.position.z, age = now - f.t0;
-    if (f.wreck && f.sinkT === Infinity && age > LIE && !scrapLeft(x, z)) f.sinkT = now;
+    if (f.wreck && f.sinkT === Infinity && age > LIE && !scrapLeft(f.tiles)) f.sinkT = now;
     const sink = Math.max(0, (now - f.sinkT) / SINK);
     if (sink >= 1 || now < f.t0) {
       holder.remove(r);

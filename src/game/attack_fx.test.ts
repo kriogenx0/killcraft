@@ -12,7 +12,7 @@ import { UNIT, UNIT_TYPES, type UnitType } from '../data/unit.ts';
 import { WEAPON, type WeaponType } from '../data/weapon.ts';
 
 const FRAME = 1 / 60;
-const TARGETS: UnitType[] = ['rifleman', 'tank', 'helicopter'];
+const TARGETS: UnitType[] = ['rifleman', 'tank', 'helicopter', 'ironclad']; // a ship last, for torpedoes
 
 beforeEach(() => {
   G.reveal = true;

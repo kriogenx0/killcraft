@@ -1,7 +1,8 @@
 // Setting up a match and advancing the simulation by one fixed step.
-import type { FogMode, WeatherMode } from '../data/setup.ts';
+import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
-import { G, allied, hooks, isSpy, say, unitDef, type Ent, type Goal, type Rush, type Tile } from './state.ts';
+import { placeSeaCatch } from './sea_map.ts';
+import { G, allied, hooks, isShip, isSpy, say, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
 import { GRASS, MW, MH, TS } from './const.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS } from '../data/map.ts';
@@ -55,6 +56,10 @@ export interface StartOptions {
   ban?: readonly string[];
   /** a winter map (looks only) */
   snow?: boolean;
+  /** a desert map: shapes the land (oases, fewer lakes, more mesas) as well as the look */
+  desert?: boolean;
+  /** the map's shape (default Classic) */
+  map?: MapKind;
   /** false: no creature lairs (campaign missions before 8; cows, sheep and unicorns stay) */
   wild?: boolean;
   /** false: no Gate of Hell (campaign missions) */
@@ -102,7 +107,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const n = teams > 2 ? 4 : 2, each = <T>(f: () => T): T[] => Array.from({ length: n }, f);
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? [])], snow: !!start.snow, small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? [])], snow: !!start.snow && !start.desert, desert: !!start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });
@@ -114,11 +119,14 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   resetAi(n);
   generateMap(seed);
   const locked = start.locked && applyGround(start.locked) ? start.locked : null;
-  const wild = start.wild ?? true, gate = start.gate ?? wild;
+  // no Gate of Hell on the Islands map: its demons could never reach anyone
+  const wild = start.wild ?? true, gate = start.gate ?? (wild && G.map !== 'islands');
   if (gate) placeGate();
   else G.hell = { gate: false, spawnT: 0, raidT: Infinity, archT: Infinity, prey: -1, burst: 0, burstT: 0, stay: 0, stir: false };
   const { yards, ore } = mapLayout();
   for (const [x, y] of ore) if (!gate || !onGate(x, y)) addSource(x, y); // the Gate of Hell stands in for the middle field's rock
+  // sea shoals and oil slicks for Work Boats, on skirmish maps with a big sea (game/sea_map.ts)
+  if (!start.layout && !start.small) for (const [x, y] of placeSeaCatch(G.seed)) addSource(x, y);
   const scattered = (team: number) => !!start.scatter?.length && G.ally[team] !== G.ally[0];
   yards.forEach(([x, y], team) => {
     if (G.absent[team]) return;
@@ -289,7 +297,7 @@ export function update(dt: number): void {
   for (const e of G.ents) {
     if (e.dead) continue;
     try {
-      if (e.kind === 'unit') updUnit(e, dt);
+      if (e.kind === 'unit') { if (isShip(e)) withGrid(true, () => updUnit(e, dt)); else updUnit(e, dt); }
       else if (e.kind === 'bld') updBld(e, dt);
     } catch (err) {
       hooks.error(err);
@@ -307,7 +315,7 @@ export function update(dt: number): void {
   updFx(dt);
   if (G.ents.some((e) => e.dead)) {
     G.ents = G.ents.filter((e) => {
-      if (e.dead) { G.byId.delete(e.id); if (e.kind === 'unit') beastDied(e); }
+      if (e.dead) { G.byId.delete(e.id); if (e.kind === 'unit' && e.afloat == null) beastDied(e); }
       return !e.dead;
     });
   }

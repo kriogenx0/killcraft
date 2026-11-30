@@ -368,6 +368,18 @@ describe('idle Workers', () => {
       expect(ws.every((w) => jobOf(w) === 'wood')).toBe(true);
     });
 
+    it("a wreck knows its salvage tiles, so it can go once they're dug", () => {
+      const e = wreckAt(yard.tx + 1, yard.ty + 6);
+      const d = G.decals.find((k) => k.kind === 'wreck' && k.seed === e.id);
+      expect(d?.tiles?.length).toBeGreaterThan(0);
+      expect(d?.tiles?.every((i) => G.scrap[i] === 1 && G.ore[i] > 0)).toBe(true);
+      const [w] = workers(1);
+      G.credits[0] = 5000; G.wood[0] = 5000;
+      applyCommand(0, { c: 'gather', ids: [w.id], res: 'ore' });
+      for (let i = 0; i < 300 / STEP && d?.tiles?.some((t) => G.scrap[t]); i++) update(STEP);
+      expect(d?.tiles?.some((t) => G.scrap[t])).toBe(false);
+    });
+
     it('but not out in the middle of the map, a long way from base', () => {
       const ws = workers(2);
       G.credits[0] = 5000; G.wood[0] = 0;

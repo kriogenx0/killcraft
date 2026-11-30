@@ -115,13 +115,53 @@ describe('formation', () => {
     expect(back(medics)).toBeLessThan(front([...rifles, ...rockets]));
   });
 
+  it('puts the toughest of the front line at the very front', () => {
+    openField();
+    // (Alex, 2026-11-30: "in formation, melees with more HP get in front") Heavy Guardians start at
+    // the back of the melee, swordsmen in front of them; heading east
+    const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2, 3].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
+    const guards = col('guardian', 12.5), knights = col('knight', 14.5), swords = col('swordsman', 16.5);
+    const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);
+    const front = (us: Ent[]) => Math.max(...us.map(gx)), back = (us: Ent[]) => Math.min(...us.map(gx));
+    groupMove([...swords, ...knights, ...guards], 45, 31, false, true);
+    // (rows are wider than the Guardians: the first row is the four Guardians and a Knight or two)
+    expect(back(guards)).toBeGreaterThanOrEqual(front(knights));
+    expect(back(knights)).toBeGreaterThanOrEqual(front(swords));
+    expect(Math.min(...guards.map(gx))).toBe(front([...knights, ...swords, ...guards]));
+  });
+
+  it('keeps everyone in the same place in the block for later orders, turned to face the new way', () => {
+    openField();
+    // (Alex, 2026-11-30: "once a formation with a group is determined, it doesn't need to change")
+    const us: Ent[] = [];
+    const mix = ['swordsman', 'knight', 'medic', 'rifleman', 'crossbowman', 'catapult'] as const;
+    for (let i = 0; i < 18; i++) us.push(addUnit(mix[i % mix.length], 0, (14 + (i % 5)) * TS, (28 + Math.floor(i / 5)) * TS));
+    const spots = () => new Map(us.map((u) => [u.id, u.order?.t === 'move' ? [u.order.gx, u.order.gy] : [NaN, NaN]]));
+    // where each one stands in the block: rows back from the front and tiles to the right, facing (fx, fy)
+    const inBlock = (s: Map<number, number[]>, gx: number, gy: number, fx: number, fy: number) =>
+      us.map((u) => { const [x, y] = s.get(u.id) as number[]; return [-((x - gx) * fx + (y - gy) * fy) + 0, (x - gx) * -fy + (y - gy) * fx + 0]; }); // (+ 0: no -0)
+    groupMove(us, 45, 31, false, true);
+    const east = inBlock(spots(), 45, 31, 1, 0);
+    run(20);
+    groupMove(us, 45, 5, false, true); // now north
+    expect(inBlock(spots(), 45, 5, 0, -1)).toEqual(east);
+    run(25);
+    groupMove(us, 10, 5, false, true); // and west
+    expect(inBlock(spots(), 10, 5, -1, 0)).toEqual(east);
+    // one of them gone: drawn up afresh, and still in rank order
+    us[0].dead = true;
+    const rest = us.slice(1);
+    groupMove(rest, 45, 31, false, true);
+    expect(rest.every((u) => u.order?.t === 'move')).toBe(true);
+  });
+
   it('faces the way it moved, on the way and once there', () => {
     openField();
     const us = ['swordsman', 'swordsman', 'medic', 'rifleman', 'rifleman', 'catapult'].map((t, i) => addUnit(t as Parameters<typeof addUnit>[0], 0, (40.5 + (i % 3)) * TS, (29.5 + Math.floor(i / 3)) * TS));
     for (const u of us) u.face = 0; // facing east, about to head west
     groupMove(us, 12, 30, false, true);
     const west = (u: Ent) => Math.cos(u.face - Math.PI) > 0.9;
-    run(6);
+    run(8);
     expect(us.every(west)).toBe(true);
     run(30);
     expect(us.every((u) => !u.order)).toBe(true);
@@ -257,10 +297,11 @@ describe('formation', () => {
     for (let i = 0; i < 12; i++) rifles.push(addUnit('rifleman', 0, (20.5 + (i % 4)) * TS, (29.5 + Math.floor(i / 4)) * TS));
     const brutes = [0, 1, 2, 3].map((i) => addUnit('minotaur', 0, 15.5 * TS, (28.5 + i * 1.2) * TS));
     groupMove([...rifles, ...brutes], 50, 30, false, true);
-    run(6);
+    run(8);
     // the Minotaurs started behind the riflemen and are now out in front of them all
     expect(Math.min(...brutes.map((u) => u.x))).toBeGreaterThan(Math.max(...rifles.map((u) => u.x)));
     // and the block has hardly moved off yet: it waited for them
-    expect(Math.max(...rifles.map((u) => u.x))).toBeLessThan(30 * TS);
+    // (it forms up a little way on, so nobody turns back: rifles started at 20-23)
+    expect(Math.max(...rifles.map((u) => u.x))).toBeLessThan(33 * TS);
   });
 });

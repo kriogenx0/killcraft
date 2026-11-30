@@ -3,7 +3,7 @@
 // was hit; clicking it points the camera there. Alarms near one already showing merge into it (it
 // flashes again and stays longer), at most MAX_SHOWN show at once, and each fades after a while.
 import { TS } from '../../game/const.ts';
-import { valid } from '../../game/state.ts';
+import { G, valid } from '../../game/state.ts';
 import { UNIT } from '../../data/unit.ts';
 import { BUILDING } from '../../data/building.ts';
 import { ICON } from './render/icon.ts';
@@ -25,7 +25,7 @@ let timer = 0;
 
 /** What the alert says and pictures for what was hit. */
 export function alertLabel(what: string): { name: string; text: string } {
-  if (what === 'hail') return { name: 'Hailstorm', text: 'Hailstorm coming' };
+  if (what === 'hail') return G.desert ? { name: 'Sandstorm', text: 'Sandstorm coming' } : { name: 'Hailstorm', text: 'Hailstorm coming' };
   if (what === 'meteor') return { name: 'Meteor shower', text: 'Meteor shower coming' };
   const u = UNIT[what as keyof typeof UNIT], b = BUILDING[what as keyof typeof BUILDING];
   if (u) return { name: u.name, text: `${u.name} under attack` };

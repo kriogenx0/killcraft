@@ -1,6 +1,9 @@
 // Giving orders to units. Every order goes through setOrder so stale paths are dropped.
-import { G, tileOf, unitDef, type Ent, type Order, type React, type Stance, type Tile } from './state.ts';
-import { MW, MH, TS, walkable } from './const.ts';
+import { G, onSeaGrid, tileOf, unitDef, type Ent, type Order, type Stance, type Tile } from './state.ts';
+import { MW, MH, TS, walkable as walkableLand, floatable } from './const.ts';
+
+/** Terrain the group being moved can stand on: water for ships (the sea grid is in), else land. */
+const walkable = (t: number): boolean => (onSeaGrid() ? floatable(t) : walkableLand(t));
 import { clamp } from '../util/math.ts';
 import { WEAPON } from '../data/weapon.ts';
 import { nearestFree, pathFor } from './path.ts';
@@ -86,15 +89,10 @@ export const orderStop = (u: Ent): void => setOrder(u, null);
 export function setStance(u: Ent, stance: Stance): void {
   if (stance === 'tend' && u.type !== 'worker') return; // only Workers fix things
   u.stance = stance;
+  u.react = undefined; // the attack mode now decides what it does when attacked
   u.shot = null;
   if (stance !== 'engage' && u.order?.t === 'attack') orderStop(u);
   if (u.order?.t === 'move' && u.order.sub) { u.order.sub = null; u.path = null; }
-}
-
-/** Change what a unit does when attacked. One told to stay put or get away drops a chase it started on its own. */
-export function setReact(u: Ent, react: React): void {
-  u.react = react;
-  if (react !== 'pursue' && u.order?.t === 'attack' && u.order.auto) orderStop(u);
 }
 
 /** Harvest starting at a tile (or the nearest ore to it). */
@@ -156,9 +154,16 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   }
   const cx = us.reduce((s, u) => s + u.x, 0) / n, cy = us.reduce((s, u) => s + u.y, 0) / n;
   if (form) {
-    const slots = formationSlots(us, gx, gy, cx, cy, tiles), heading = formHeading(gx, gy, cx, cy);
+    // the block faces the way from the last spot it was sent to (Alex, 2026-11-30: "the direction the
+    // formation faces is based on previous location set"): where each unit was going, if it was still
+    // on its way there, else where it stands
+    const was = us.map((u): [number, number] => (u.order?.t === 'move' && !u.order.sub ? [(u.order.gx + 0.5) * TS, (u.order.gy + 0.5) * TS] : [u.x, u.y]));
+    let lx = was.reduce((s, p) => s + p[0], 0) / n, ly = was.reduce((s, p) => s + p[1], 0) / n;
+    // (sent back to about where it was already going: face from where it stands instead)
+    if (Math.hypot(gx + 0.5 - lx / TS, gy + 0.5 - ly / TS) < 2) [lx, ly] = [cx, cy];
+    const slots = formationSlots(us, gx, gy, lx, ly, tiles), heading = formHeading(gx, gy, lx, ly);
     slots.forEach((t, i) => send(us[i], t));
-    if (fid != null && pace) startForm(fid, us, slots, gx, gy, pace, heading);
+    if (fid != null && pace) startForm(fid, us, formationSlots(us, gx, gy, lx, ly, tiles, true), gx, gy, pace, heading);
     // once there, the block faces the way it moved (Alex, 2026-11-29)
     for (const u of us) if (u.order?.t === 'move') u.faceTo = heading;
     return;
@@ -216,18 +221,70 @@ export function formHeading(gx: number, gy: number, cx: number, cy: number): num
   return Math.round(Math.atan2(gy + 0.5 - cy / TS, gx + 0.5 - cx / TS) / (Math.PI / 4)) * (Math.PI / 4);
 }
 
-function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[]): Tile[] {
+/** Each group's block as last drawn up (its rows of unit ids, front to back), kept by its lowest-id member. */
+const drawnUp = new WeakMap<Ent, { key: string; rows: number[][] }>();
+
+function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: number, free: Tile[], march = false): Tile[] {
   const n = us.length, oct = formHeading(gx, gy, cx, cy);
   const fx = Math.round(Math.cos(oct)), fy = Math.round(Math.sin(oct)), px = -fy, py = fx; // forward, and to the right
-  const width = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
-  // rows front to back: each rank in rows of `width`, each row ordered from side to side
-  const rows: number[][] = [];
-  const ranks = groupRanks(us);
-  for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
-    const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
-    // fill rows front to back, picking for each row the members furthest forward now
-    ids.sort((i, j) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy));
-    for (let k = 0; k < ids.length; k += width) rows.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+  // rows front to back: each rank in rows of `width`, each row ordered from side to side. Worked out
+  // once for a group (Alex, 2026-11-30: "once a formation with a group is determined, it doesn't need
+  // to change"): the same group ordered on keeps everyone where they stand in the block, which just
+  // turns to face the new way. A different group (one fell, one joined) is drawn up afresh.
+  const key = us.map((u) => u.id).sort((a, b) => a - b).join(','), keeper = us.reduce((a, b) => (b.id < a.id ? b : a));
+  const kept = drawnUp.get(keeper);
+  let rows: number[][];
+  if (kept?.key === key) {
+    const at = new Map(us.map((u, i) => [u.id, i]));
+    rows = kept.rows.map((row) => row.map((id) => at.get(id) as number));
+  } else {
+    const ranks = groupRanks(us);
+    const draw = (width: number): number[][] => {
+      const out: number[][] = [];
+      for (const rank of [...new Set(ranks)].sort((a, b) => a - b)) {
+        const ids = us.map((_, i) => i).filter((i) => ranks[i] === rank);
+        // fill rows front to back, picking for each row the members furthest forward now; in the front
+        // line the toughest go first (Alex, 2026-11-30: "in formation, melees with more HP get in front")
+        const ahead = (i: number, j: number) => (us[j].x * fx + us[j].y * fy) - (us[i].x * fx + us[i].y * fy);
+        ids.sort(rank === 0 ? (i, j) => us[j].maxhp - us[i].maxhp || ahead(i, j) : ahead);
+        for (let k = 0; k < ids.length; k += width) out.push(ids.slice(k, k + width).sort((i, j) => (us[i].x * px + us[i].y * py) - (us[j].x * px + us[j].y * py)));
+      }
+      return out;
+    };
+    // nobody further behind the front line than their reach less two tiles, so they can still hit
+    // what the front line is fighting (Alex, 2026-11-30: "in formation, units should be as far away as
+    // their range - 2"): a block too deep for that is drawn up wider instead
+    const over = (rs: number[][]): number => {
+      let d = 0, worst = 0;
+      rs.forEach((row, r) => {
+        if (r) d += rs[r - 1].some((i) => unitDef(us[i]).cls === 'vehicle') || row.some((i) => unitDef(us[i]).cls === 'vehicle') ? 2 : 1;
+        for (const i of row) { const w = unitDef(us[i]).weapon; if (w && us[i].type !== 'medic') worst += Math.max(0, d - Math.max(1, Math.ceil(WEAPON[w].range - 2))); }
+      });
+      return worst;
+    };
+    // (only so much wider, though: a very wide block jams in every gap on the way)
+    const base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6))), WIDEST = 1.5;
+    rows = draw(base);
+    for (let w = base + 1, best = over(rows); best > 0 && w <= Math.min(n, Math.ceil(base * WIDEST)); w++) {
+      const rs = draw(w), o = over(rs);
+      if (o < best) { rows = rs; best = o; }
+    }
+    drawnUp.set(keeper, { key, rows: rows.map((row) => row.map((i) => us[i].id)) });
+  }
+  // on the march the block keeps to its usual width, however wide it draws up at the goal: a wide
+  // block jams in every gap on the way. The same order front to back and side to side, in rows of that width
+  if (march) {
+    const ranks = groupRanks(us), base = Math.max(3, Math.ceil(Math.sqrt(n * 1.6)));
+    const narrow: number[][] = [];
+    let run: number[] = [];
+    rows.forEach((row, r) => {
+      run.push(...row);
+      if (r === rows.length - 1 || ranks[rows[r + 1][0]] !== ranks[row[0]]) {
+        for (let k = 0; k < run.length; k += base) narrow.push(run.slice(k, k + base));
+        run = [];
+      }
+    });
+    rows = narrow;
   }
   // a tank is longer than a tile: going straight along a row of tiles, a row with vehicles in it
   // keeps a tile clear before and after it, so they don't sit nose to tail (diagonal rows have room)
@@ -239,6 +296,7 @@ function formationSlots(us: Ent[], gx: number, gy: number, cx: number, cy: numbe
     const back = Math.round(depth[r] - mid), side = Math.round(c - (row.length - 1) / 2);
     want[i] = [gx - fx * back + px * side, gy - fy * back + py * side];
   }));
+  if (march) return want;
   const taken = new Set<number>(), slots: Tile[] = new Array(n);
   const open = (x: number, y: number) => x >= 0 && y >= 0 && x < MW && y < MH && !G.blk[y * MW + x] && walkable(G.terr[y * MW + x]) && !taken.has(y * MW + x);
   // front rows claim their spots first

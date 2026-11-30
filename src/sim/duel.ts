@@ -8,8 +8,8 @@
 // the other side): the share of its value still standing, minus the other side's.
 import { writeFileSync } from 'node:fs';
 import { initWeather } from '../game/weather.ts';
-import { G, hooks, type Ent } from '../game/state.ts';
-import { GRASS, MH, MW, STEP, TS } from '../game/const.ts';
+import { G, hooks, withGrid, type Ent } from '../game/state.ts';
+import { GRASS, MH, MW, STEP, TS, WATER } from '../game/const.ts';
 import { ais } from '../game/ai.ts';
 import { initWorld, update } from '../game/world.ts';
 import { addBuilding, addUnit } from '../game/entity.ts';
@@ -29,12 +29,15 @@ export const duelPrice = (type: UnitType | BldType): number => {
 };
 
 /** Units that fight (not Workers, Harvesters or Medics). */
-export const FIGHTERS = UNIT_TYPES.filter((t) => UNIT[t].weapon && t !== 'worker' && !UNIT[t].demon && !UNIT[t].summoned); // demons can't be trained, nor can Bees
+export const FIGHTERS = UNIT_TYPES.filter((t) => UNIT[t].weapon && t !== 'worker' && !UNIT[t].demon && !UNIT[t].summoned && !UNIT[t].sea); // demons can't be trained, nor can Bees
+/** Warships: they fight each other out on open water (and the coast), never on the land arena. */
+export const WARSHIPS = UNIT_TYPES.filter((t) => UNIT[t].weapon && UNIT[t].sea);
 
 /** Can units of this type be trained in this age? Creatures come in any age once captured. */
 export const inAge = (t: UnitType, age: number) => UNIT[t].era <= age && (UNIT[t].until ?? 99) > age;
 
-function arena(seed: number): void {
+/** The open ground everyone fights on, or (`sea`) open water, with land west of `shore` when one is given. */
+function arena(seed: number, sea = false, shore = 0): void {
   for (const a of ais) a.on = false;
   G.headless = true;
   G.demo = true;
@@ -49,7 +52,8 @@ function arena(seed: number): void {
   G.portals = [];
   G.hell.gate = false;
   initWeather('off');
-  G.terr.fill(GRASS);
+  G.terr.fill(sea ? WATER : GRASS);
+  if (sea) for (let y = 0; y < MH; y++) for (let x = 0; x < shore; x++) G.terr[y * MW + x] = GRASS;
   G.elev.fill(0);
   G.ore.fill(0);
   rebuildBlk();
@@ -71,11 +75,11 @@ export function counts(pa: number, pb: number, budget: number): [number, number]
   return best;
 }
 
-function place(type: UnitType, team: number, n: number, cx: number): Ent[] {
+function place(type: UnitType, team: number, n: number, cx: number, back = team ? 1 : -1): Ent[] {
   const big = UNIT[type].radius > 9, gap = big ? 1.5 : 1, rows = Math.min(n, big ? 5 : 8);
   return Array.from({ length: n }, (_, i) => {
     const col = Math.floor(i / rows), row = i % rows;
-    const x = (cx + (team ? col : -col) * gap) * TS, y = (MH / 2 - (rows * gap) / 2 + row * gap) * TS;
+    const x = (cx + back * col * gap) * TS, y = (MH / 2 - (rows * gap) / 2 + row * gap) * TS;
     const u = addUnit(type, team, x, y);
     u.face = u.tface = team ? Math.PI : 0;
     return u;
@@ -91,9 +95,14 @@ export function duel(a: UnitType, b: UnitType, budget: number, seed: number, max
   const prevRandom = Math.random;
   Math.random = mulberry32(seed ^ 0xd0e1);
   hooks.error = (e) => { throw e; };
-  arena(seed);
+  // a ship against a land unit: they meet at a shore, the ship on the water and the land unit on the beach
+  const coast = !!UNIT[a].sea !== !!UNIT[b].sea;
+  arena(seed, !!UNIT[a].sea || !!UNIT[b].sea, coast ? MW / 2 : 0);
   const [na, nb] = counts(duelPrice(a), duelPrice(b), budget);
-  const A = place(a, 0, na, MW / 2 - 6), B = place(b, 1, nb, MW / 2 + 6);
+  const gap = coast ? 5 : 6, west = (t: UnitType) => (coast ? (UNIT[t].sea ? MW / 2 + gap : MW / 2 - gap) : 0);
+  // ranks stand back from the shore: west on land, east at sea
+  const back = (t: UnitType, team: number) => (coast ? (UNIT[t].sea ? 1 : -1) : team ? 1 : -1);
+  const A = place(a, 0, na, coast ? west(a) : MW / 2 - 6, back(a, 0)), B = place(b, 1, nb, coast ? west(b) : MW / 2 + 6, back(b, 1));
   const ta = na * duelPrice(a), tb = nb * duelPrice(b);
   const armed = (us: Ent[]) => us.some((u) => !u.dead);
   let t = 0;
@@ -104,7 +113,10 @@ export function duel(a: UnitType, b: UnitType, budget: number, seed: number, max
         const live = them.filter((u) => !u.dead);
         if (!live.length) continue;
         const gx = Math.floor(live.reduce((s, u) => s + u.x, 0) / live.length / TS), gy = Math.floor(live.reduce((s, u) => s + u.y, 0) / live.length / TS);
-        groupMove(us.filter((u) => !u.dead && (!u.order || u.order.t === 'move')), gx, gy);
+        const sea = !!UNIT[us[0].type as UnitType].sea, air = UNIT[us[0].type as UnitType].cls === 'air';
+        // at a shore each side closes in only as far as its own ground goes
+        const tx = coast && !air ? (sea ? Math.max(gx, MW / 2) : Math.min(gx, MW / 2 - 1)) : gx;
+        withGrid(sea, () => groupMove(us.filter((u) => !u.dead && (!u.order || u.order.t === 'move')), tx, gy));
       }
     }
     update(STEP);
@@ -150,7 +162,7 @@ export function wreck(atk: UnitType, budget: number, seed: number, maxSeconds = 
   const prevRandom = Math.random;
   Math.random = mulberry32(seed ^ 0x3ec4);
   hooks.error = (e) => { throw e; };
-  arena(seed);
+  arena(seed, !!UNIT[atk].sea, MW / 2 + 1);
   const Bs = Array.from({ length: 4 }, (_, i) => addBuilding('power', 0, MW / 2 - 4, MH / 2 - 6 + i * 3, false));
   // two Watchtowers guard them: units that out-range towers (siege) can knock the base down unhurt
   for (const dy of [-3, 3]) Bs.push(addBuilding('tower', 0, MW / 2 - 1, MH / 2 + dy, false));
@@ -189,15 +201,25 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const scores = new Map<string, number>();
   const all: Duel[] = [];
   const t0 = performance.now();
-  for (let i = 0; i < FIGHTERS.length; i++)
-    for (let j = i + 1; j < FIGHTERS.length; j++) {
-      const a = FIGHTERS[i], b = FIGHTERS[j];
+  // land units fight land units, and warships warships (they never meet on the same ground)
+  for (const L of [FIGHTERS, WARSHIPS]) for (let i = 0; i < L.length; i++)
+    for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j];
       if (only && !only.includes(a) && !only.includes(b)) continue;
       const rs = Array.from({ length: reps }, (_, r) => duel(a, b, budget, 1000 + r * 31));
       all.push(...rs);
       scores.set(`${a}|${b}`, avg(rs.map((r) => r.score)));
       scores.set(`${b}|${a}`, -avg(rs.map((r) => r.score)));
     }
+  // warships against land units and flyers of their ages, at a shore
+  const coastal = new Map<string, number>();
+  for (const sh of WARSHIPS) for (const u of FIGHTERS) {
+    if (![0, 1, 2].some((age) => inAge(sh, age) && inAge(u, age)) || UNIT[u].beast || UNIT[u].hatched) continue;
+    if (only && !only.includes(sh) && !only.includes(u)) continue;
+    const rs = Array.from({ length: reps }, (_, r) => duel(sh, u, budget, 4000 + r * 31));
+    all.push(...rs);
+    coastal.set(`${sh}|${u}`, avg(rs.map((r) => r.score)));
+  }
   const DEFS: BldType[] = ['tower', 'turret', 'pillbox', 'atturret', 'flak'];
   const sieges = new Map<string, number>();
   for (const d of DEFS) for (const u of FIGHTERS) {
@@ -207,7 +229,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     sieges.set(`${d}|${u}`, avg(rs.map((r) => r.score)));
   }
   const wrecks = new Map<string, number>();
-  for (const u of FIGHTERS) {
+  for (const u of [...FIGHTERS, ...WARSHIPS]) {
     if (only && !only.includes(u)) continue;
     wrecks.set(u, avg([0, 1].map((r) => wreck(u, 2000, 3000 + r * 31))));
   }
@@ -216,9 +238,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   const fmt = (n: number | undefined) => (n == null ? '' : (n >= 0 ? '+' : '') + n.toFixed(2));
   const out: string[] = [`# Unit duels: equal value, open ground (budget ${budget}, Aether at ${AETHER_VALUE} ore)`, ''];
-  for (let age = 0; age < ERA.length; age++) {
-    const us = FIGHTERS.filter((t) => inAge(t, age));
-    out.push(`## ${ERA[age].name}`, '', 'Average score against every other unit of the age (+ wins its trades, - loses them):', '');
+  for (const L of [FIGHTERS, WARSHIPS]) for (let age = 0; age < ERA.length; age++) {
+    const us = L.filter((t) => inAge(t, age));
+    if (us.length < 2) continue;
+    out.push(`## ${ERA[age].name}${L === WARSHIPS ? ' at sea' : ''}`, '', 'Average score against every other unit of the age (+ wins its trades, - loses them):', '');
     const rows = us.map((a) => ({ a, s: avg(us.filter((b) => b !== a).map((b) => scores.get(`${a}|${b}`) ?? 0)) })).sort((x, y) => y.s - x.s);
     out.push('| Unit | Price | Avg score | Best against | Worst against |', '| --- | ---: | ---: | --- | --- |');
     for (const { a, s } of rows) {
@@ -229,12 +252,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   out.push('## Does every unit have a purpose?', '', `A unit has a purpose in an age if it beats at least one other unit of that age by ${NICHE} or more at equal value, or is among the three fastest at knocking down buildings. It is outclassed if another unit from the same producer, no harder to get (creatures need a capture, Aether units need Aether) and with the same cloak or cloak detection, does at least as well against every opponent, better overall, and knocks down buildings about as fast. Things duels can't measure (cloaking, the hex slow, sight, speed for raiding) are not counted.`, '');
   out.push('| Age | Unit | Beats clearly | Wrecks buildings (hp/s per 1000) | Outclassed by | Verdict |', '| --- | --- | --- | ---: | --- | --- |');
-  for (let age = 0; age < ERA.length; age++) {
-    const us = FIGHTERS.filter((t) => inAge(t, age));
+  for (const L of [FIGHTERS, WARSHIPS]) for (let age = 0; age < ERA.length; age++) {
+    const us = L.filter((t) => inAge(t, age));
     const topWreck = [...us].sort((x, y) => (wrecks.get(y) ?? 0) - (wrecks.get(x) ?? 0)).slice(0, 3);
     for (const a of us) {
       const others = us.filter((b) => b !== a);
-      const beats = others.filter((b) => (scores.get(`${a}|${b}`) ?? 0) >= NICHE);
+      // a warship also has a purpose if it clearly beats some land unit or flyer of the age at the shore
+      const beats = [...others.filter((b) => (scores.get(`${a}|${b}`) ?? 0) >= NICHE),
+        ...(L === WARSHIPS ? FIGHTERS.filter((b) => inAge(b, age) && (coastal.get(`${a}|${b}`) ?? 0) >= NICHE) : [])];
       const sa = avg(others.map((b) => scores.get(`${a}|${b}`) ?? 0));
       // only something no harder to get counts: creatures need a capture, Aether units need Aether
       // and one-of-a-kind units (the Titan) or ones only an egg hatches are harder still
@@ -251,6 +276,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const verdict = !purpose ? '**no clear purpose**' : over.length ? '**outclassed**' : 'ok';
       out.push(`| ${ERA[age].name} | ${UNIT[a].name} | ${beats.length ? beats.map((b) => UNIT[b].name).slice(0, 4).join(', ') + (beats.length > 4 ? ` +${beats.length - 4}` : '') : '–'} | ${(wrecks.get(a) ?? 0).toFixed(0)}${topWreck.includes(a) ? ' (top 3)' : ''} | ${over.map((c) => UNIT[c].name).join(', ') || '–'} | ${verdict} |`);
     }
+  }
+  out.push('');
+  out.push('## Warships at the shore', '', 'Each warship against the land units and flyers of its ages, the ship on the water and the others on the beach (+ the ship wins).', '');
+  out.push('| Ship | Beats clearly | Loses clearly to | Avg |', '| --- | --- | --- | ---: |');
+  for (const sh of WARSHIPS) {
+    const vs = [...coastal].filter(([k]) => k.startsWith(`${sh}|`)).map(([k, v]) => [k.split('|')[1] as UnitType, v] as const).sort((x, y) => y[1] - x[1]);
+    if (!vs.length) continue;
+    const names = (xs: (readonly [UnitType, number])[]) => xs.map(([u, v]) => `${UNIT[u].name} ${fmt(v)}`).join(', ') || '–';
+    out.push(`| ${UNIT[sh].name} | ${names(vs.filter(([, v]) => v >= NICHE))} | ${names(vs.filter(([, v]) => v <= -NICHE).reverse())} | ${fmt(avg(vs.map(([, v]) => v)))} |`);
   }
   out.push('');
   out.push('## Defenses against attackers of equal value', '', 'Score is the defense\'s side (+ it holds, - it falls cheaply).', '');

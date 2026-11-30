@@ -43,8 +43,9 @@ export const UNLOCKS: Thing[][] = [
     'fighter', 'striker', 'carrier', 'juggernaut'],
   // 10: creatures only, on both sides (Alex): the Mystery Egg, which hatches them
   ['mystery'],
-  // 11: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it
-  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy'],
+  // 11: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it; and the Shipyard and its ships
+  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy',
+    'shipyard', 'workboat', 'galley', 'longship', 'speedboat', 'ironclad', 'submarine', 'landing', 'destroyer', 'cruiser'],
   // 12: everything is open (Alex: "2v2 hard")
   [],
 ];
@@ -119,14 +120,18 @@ export const MISSIONS: Mission[] = [
     // Alex: "First camp should not have buildings. Just some beginning units"
     // Alex: "First mission should have basic units such as footman, knights, crossbowmen": only basic Medieval troops on both sides
     army: [...rep('swordsman', 4), ...rep('knight', 2), ...rep('crossbowman', 3)], patches: 7, // Alex: "too many enemies nearby. There should be just 7 patches"
-    scatter: ['swordsman', 'swordsman', 'crossbowman', 'knight', 'crossbowman', 'swordsman', 'swordsman', 'crossbowman'],
+    // Alex: "Add more enemies to mission 1": 12 now (was 8; 16 beat the player 4 times in 5)
+    scatter: ['swordsman', 'swordsman', 'crossbowman', 'knight', 'crossbowman', 'swordsman', 'swordsman',
+      'crossbowman', 'swordsman', 'swordsman', 'crossbowman', 'swordsman'],
     brief: 'No town to look after yet: just a band of Footmen, Knights and Crossbowmen on a small island. Enemy soldiers are camped across it. Hunt them all down.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'low', army: 'squad', seed: 1101 }),
   },
   {
     id: 'two-workers', name: 'Two Workers', maxEra: 0, small: 68, // half the full map's area (Alex: "Level 2 map half size")
-    guard: ['swordsman', 'swordsman', 'crossbowman'], calm: 900, // Alex: "Level 2 is too difficult"
-    brief: 'The usual start: a Town Hall and two Workers, plus two Footmen and a Crossbowman, against one Easy computer. It won\'t attack in earnest for the first 15 minutes, so build up.',
+    guard: ['swordsman', 'swordsman', 'crossbowman'], // Alex: "Level 2 is too difficult"
+    // Alex: "Mission 2 should not have an ally. Enemy should be a lot of sparse enemies without a base"
+    scatter: [...rep('swordsman', 10), ...rep('crossbowman', 8), ...rep('knight', 2)], patches: 10,
+    brief: 'The usual start: a Town Hall and two Workers, plus two Footmen and a Crossbowman. There is no enemy town: small groups of enemy soldiers are camped all over the map. They stay put, so build up an army, then hunt every one of them down.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 2202 }),
   },
   {

@@ -9,10 +9,11 @@ export type UnitType = 'rifleman' | 'gunner' | 'rocket' | 'swordsman' | 'crossbo
   | 'centaur' | 'minotaur' | 'harpy' | 'griffin' | 'pegasus' | 'cyclops' | 'hydra' | 'cerberus'
   | 'medusa' | 'nemean' | 'phoenix' | 'sphinx' | 'satyr' | 'chimera' | 'dragon' | 'beequeen' | 'bee'
   | 'mystery' | 'chicken' | 'spy'
-  | 'imp' | 'fiend' | 'archfiend' | 'drake';
+  | 'imp' | 'fiend' | 'archfiend' | 'drake'
+  | 'workboat' | 'galley' | 'longship' | 'speedboat' | 'ironclad' | 'submarine' | 'landing' | 'destroyer' | 'cruiser';
 /** infantry turn on the spot and bleed (knights included); vehicles turn slowly and explode; aircraft fly over everything */
 export type UnitClass = 'infantry' | 'vehicle' | 'air';
-export type Producer = 'infantry' | 'vehicle' | 'air';
+export type Producer = 'infantry' | 'vehicle' | 'air' | 'naval';
 
 export interface UnitDef {
   name: string;
@@ -134,6 +135,18 @@ export interface UnitDef {
   jet?: boolean;
   /** aircraft only: how high it flies, in tiles */
   alt?: number;
+  /**
+   * a ship (game/naval.ts): it sails on deep and shallow water and never comes ashore. Built at a
+   * Shipyard; it floats at the water's surface. Swords and claws can't reach it.
+   */
+  sea?: boolean;
+  /** a ship that fishes ore and oil out of the sea (the Work Boat): most it carries per trip, and how fast it loads, per second */
+  trawl?: number;
+  trawlRate?: number;
+  /** a transport: room aboard for this many foot soldiers (a horse or a big soldier takes 2, a vehicle 3; game/naval.ts) */
+  hold?: number;
+  /** runs submerged (the Submarine): only weapons that reach under water (WeaponDef.deep) can hit it */
+  submerged?: boolean;
   /** preferred hotkey letter; otherwise one is picked from the name (views/game/hotkeys.ts) */
   key?: string;
   /** the hotkey sub-menu it sits in at its producer (views/game/hotkeys.ts); creatures and spellcasters get one by default */
@@ -234,6 +247,17 @@ export const UNIT: Record<UnitType, UnitDef> = {
   fiend: { name: 'Hell Fiend', cls: 'infantry', armor: 'light', hp: 480, spd: 2.6, turn: 4, weapon: 'fiendclaw', cost: 450, t: 1, era: 0, sight: 6, producer: 'infantry', turret: false, radius: 15, demon: true, regen: 0.004, desc: 'A horned brute from the Gate of Hell. Tears through troops and walls with its claws.' },
   archfiend: { name: 'Archfiend', cls: 'infantry', armor: 'heavy', hp: 3400, spd: 1.6, turn: 2, weapon: 'hellblade', cost: 2500, t: 1, era: 0, sight: 8, producer: 'infantry', turret: false, radius: 26, demon: true, regen: 0.003, desc: 'A giant demon that climbs out of the Gate of Hell only now and then. Its burning blade cleaves everything around the blow. Can\'t hit aircraft.' },
   drake: { name: 'Hell Drake', cls: 'air', armor: 'air', hp: 300, spd: 4.2, turn: 3, weapon: 'drakefire', cost: 500, t: 1, era: 0, sight: 8, producer: 'air', turret: false, radius: 20, alt: 1.6, demon: true, desc: 'A winged wyrm out of the Gate of Hell. Flies over walls and rains fire on troops and buildings. Flak, archers, rockets and fighters bring it down.' },
+
+  // ships (game/naval.ts), built at the Shipyard: they sail the sea and never come ashore
+  workboat: { name: 'Work Boat', cls: 'vehicle', armor: 'light', hp: 240, spd: 2.6, turn: 2.2, weapon: null, cost: 200, wood: 120, t: 10, era: 0, sight: 5, producer: 'naval', turret: false, radius: 13, sea: true, trawl: 250, trawlRate: 30, desc: 'Fishes ore and oil out of the sea from the shoals and offshore oil slicks, and carries it home to the Shipyard. Unarmed. Right-click sea ore or an oil slick to send it there.' },
+  galley: { name: 'Galley', cls: 'vehicle', armor: 'light', hp: 380, spd: 2.4, turn: 1.8, weapon: null, cost: 250, wood: 200, t: 12, era: 0, until: 1, sight: 6, producer: 'naval', turret: false, radius: 16, sea: true, hold: 6, desc: 'Oared transport. Carries 6 foot soldiers across the water (a knight or Guardian takes 2 places, a catapult 3). Right-click it with troops to board, then right-click the shore to land them. Unarmed.' },
+  longship: { name: 'Longship', cls: 'vehicle', armor: 'light', hp: 420, spd: 3.4, turn: 2.4, weapon: 'shipbow', cost: 300, wood: 250, t: 14, era: 0, until: 1, sight: 7, producer: 'naval', turret: false, radius: 15, sea: true, desc: 'Fast raider crewed by archers. Sinks Work Boats and transports, rakes troops on the shore and shoots down flyers. Weak against bigger warships and towers.' },
+  speedboat: { name: 'Speed Boat', cls: 'vehicle', armor: 'light', hp: 200, spd: 6.5, turn: 4, weapon: 'boatgun', cost: 250, oil: 60, t: 9, era: 1, sight: 8, producer: 'naval', turret: true, radius: 11, sea: true, detect: 4, desc: 'The fastest thing on the water. A machine gun that cuts down Work Boats, transports and troops on the beach, and depth charges that hunt Submarines (it spots them close by). Thin hull: bigger warships sink it.' },
+  ironclad: { name: 'Ironclad', cls: 'vehicle', armor: 'heavy', hp: 1200, spd: 1.8, turn: 1.2, weapon: 'navalcannon', cost: 1100, wood: 100, oil: 200, t: 30, era: 1, sight: 7, producer: 'naval', turret: true, radius: 20, sea: true, desc: 'Armored steam warship with a big gun turret. Wins fights between warships and shells buildings and troops near the coast. Slow; Submarines sink it.' },
+  submarine: { name: 'Submarine', cls: 'vehicle', armor: 'light', hp: 420, spd: 2.6, turn: 1.8, weapon: 'torpedo', cost: 700, oil: 200, t: 22, era: 1, sight: 7, producer: 'naval', turret: false, radius: 14, sea: true, cloak: true, submerged: true, desc: 'Runs hidden under water and torpedoes ships: a few sink an Ironclad. Can\'t hit anything on land or in the air, and only Speed Boats, Destroyers and other Submarines can hit it back.' },
+  landing: { name: 'Landing Craft', cls: 'vehicle', armor: 'heavy', hp: 650, spd: 3.2, turn: 2, weapon: null, cost: 400, oil: 100, t: 14, era: 1, sight: 6, producer: 'naval', turret: false, radius: 17, sea: true, hold: 12, desc: 'Armored transport with a drop ramp. Carries 12 places of troops (a tank takes 3) across the water. Right-click it with troops to board, then right-click the shore to land them. Unarmed.' },
+  destroyer: { name: 'Destroyer', cls: 'vehicle', armor: 'heavy', hp: 750, spd: 4.4, turn: 2.2, weapon: 'navalgun', cost: 900, oil: 250, t: 24, era: 2, sight: 9, producer: 'naval', turret: true, radius: 18, sea: true, detect: 5, desc: 'Fast escort. Its dual-purpose guns shoot down aircraft and its depth charges find and sink Submarines (it sees them 5 tiles off). Guards fleets and transports.' },
+  cruiser: { name: 'Missile Cruiser', cls: 'vehicle', armor: 'heavy', hp: 1500, spd: 2.4, turn: 1.4, weapon: 'cruisemissile', cost: 1800, oil: 500, t: 40, era: 2, sight: 9, producer: 'naval', turret: true, radius: 22, sea: true, desc: 'Fires heavy cruise missiles 10 tiles inland: wrecks buildings and defenses along the coast from out of their reach. Can\'t fire at anything close; needs escorts against Submarines and Speed Boats.' },
 };
 
 /** Medics heal this many hit points a second, from up to MEDIC_REACH px away, so they can stay behind the front. */

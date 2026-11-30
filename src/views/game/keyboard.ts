@@ -69,9 +69,6 @@ export const FORMATION_KEY = 'Shift+M';
 /** Escort: pick a friendly unit to follow and guard. E turns the camera, so only with Shift. */
 export const ESCORT_KEY = 'Shift+E';
 
-/** When attacked: Shift with the attack-mode letter it goes with (V don't attack, G stop & attack, X stop). */
-export const REACT_KEYS = { evade: 'Shift+V', pursue: 'Shift+G', hold: 'Shift+X' } as const;
-
 /** Letters no command or production hotkey may take: the camera keys and the global keys. */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set([
   ...Object.keys(SCROLL_KEYS), ...Object.keys(ROTATE_KEYS), ...Object.values(GLOBAL_KEYS).map((k) => k.toLowerCase()),
