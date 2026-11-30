@@ -28,7 +28,7 @@ import { canRefit, refitPrice, toggleRefit } from './refit.ts';
 import { CAPTURE_REACH } from '../data/creatures.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY } from '../data/aether.ts';
 import { AI_LEVEL, type AiLevel, type Difficulty } from '../data/setup.ts';
-import { aiNaval, aiNavalBuild } from './ai_naval.ts';
+import { aiNaval, aiNavalBuild, resetNaval } from './ai_naval.ts';
 
 interface AiState {
   on: boolean;
@@ -138,6 +138,7 @@ export function resetAi(teams = 2): void {
   scouted.length = 0;
   dropT.length = 0;
   dropLook.length = 0;
+  resetNaval();
   ais.forEach((a, team) => { a.level = 'normal'; a.thinkT = 0; a.attackAt = AI_LEVEL.normal.firstWave; a.attacking = false; a.guards.clear(); a.reserve = 0; a.hunters.clear(); a.prey = null; a.home = undefined; a.raidT = undefined; a.regroupT = undefined; a.raids = 0; a.raidAt = undefined; a.harassAt = undefined; a.outT = undefined; a.big = null; a.bigDone = false; a.foe = teams === 2 ? 1 - team : -1; });
 }
 
@@ -1281,7 +1282,7 @@ function harass(team: number, foe: number, free: Ent[], from: { x: number; y: nu
 function military(team: number): void {
   const A = ais[team], foe = foeOf(team);
   if (foe < 0) return;
-  const all = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e) && !isShip(e));
+  const all = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).weapon && !isHarvester(e) && !isShip(e) && e.order?.t !== 'board');
   holdAether(team, all, homeOf(team));
   huntBeasts(team, all.filter((e) => !A.guards.has(e.id)), homeOf(team));
   // islands: ground troops can't cross the sea, so they guard home and only aircraft go out in waves

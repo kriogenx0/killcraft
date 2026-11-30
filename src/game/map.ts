@@ -7,7 +7,7 @@ import { hash, mulberry32 } from '../util/math.ts';
 import type { MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, LAKE_IN, LAKE_OUT, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
@@ -111,6 +111,7 @@ function mapParams(kind: MapKind, desert: boolean): MapParams {
   else if (kind === 'highlands') Object.assign(p, { lake: 0.7, river: 0, coast: 0, plateau: 0.5, ramp: 0.55, hills: HILL_HEIGHT * 1.3 });
   else if (kind === 'plains') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 2, trees: 0.66, treeOdds: 0.6, hills: HILL_HEIGHT * 0.45 });
   else if (kind === 'coast') Object.assign(p, { lake: 0.72, river: 0, coast: 0, plateau: 0.68 });
+  else if (kind === 'islands') Object.assign(p, { lake: 2, river: 0, coast: 0, plateau: 0.7, trees: 0.58, treeOdds: 0.85 });
   // a desert: few lakes (oases instead), rivers rarer, more and taller mesas, sparse palms and cacti
   if (desert) Object.assign(p, { lake: p.lake + 0.05, river: p.river * 0.5, plateau: p.plateau - 0.04, plateauHeight: p.plateauHeight * 1.3, trees: p.trees + 0.03, treeOdds: p.treeOdds * 0.6 });
   return p;
@@ -182,11 +183,18 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     const bay = (along: number, off: number) => SEA_BAY - Math.hypot(along, CX + 4 - off) - wob;
     return { wet: Math.max(sea(bay(ax, ay)), sea(bay(ay, ax))), wall: false };
   }
+  if (kind === 'islands') {
+    // land only round each Town Hall and in the middle; sea everywhere else, with a beach of shallows
+    const r = (n - 0.5) * 8 + Math.sin(Math.atan2(y - CY, x - CX) * 5 + ph) * 2;
+    let d = ISLAND_MID + r - Math.hypot(x - CX, y - CY);
+    for (const [yx, yy] of mapLayout().yards) d = Math.max(d, ISLAND_R + r - Math.hypot(x - yx - 1, y - yy - 1));
+    return { wet: d > 1.4 ? 0 : d > 0 ? 0.7 : 1.2, wall: false };
+  }
   return { wet: 0, wall: false };
 }
 
 /** Kinds of map whose water is a sea: oil wells that fall out in it stay out there, for Work Boats. */
-const SEA_KINDS: readonly MapKind[] = ['coast'];
+const SEA_KINDS: readonly MapKind[] = ['coast', 'islands'];
 
 /** Fill the terrain for one seed. Returns false if any base can't reach the others. */
 function genMap(seed: number): boolean {
@@ -310,6 +318,14 @@ function genMap(seed: number): boolean {
   const clear = (cx: number, cy: number, r: number) => { flats.push([cx, cy, r]); eachInDisk(cx, cy, r, (i) => { terr[i] = GRASS; }); };
   for (const [x, y] of yards) clear(x + 1, y + 1, 9);
   for (const [x, y] of sources) {
+    // out at sea on a sea map: a sea shoal round a rock in the water, for Work Boats (game/sea_map.ts)
+    if (SEA_KINDS.includes(kind) && terr[y * MW + x] === WATER) {
+      eachInDisk(x, y, ORE_FIELD_RADIUS - 1, (i, tx, ty) => {
+        const d = Math.hypot(tx - x, ty - y);
+        if ((tx !== x || ty !== y) && terr[i] === WATER && rnd() < 0.95 - d * 0.08) ore[i] = Math.round(ORE_TILE_MAX * (0.5 + 0.4 * rnd()) * (1 - d / (ORE_FIELD_RADIUS + 2)));
+      });
+      continue;
+    }
     clear(x, y, ORE_FIELD_RADIUS + 1);
     eachInDisk(x, y, ORE_FIELD_RADIUS, (i, tx, ty) => {
       const d = Math.hypot(tx - x, ty - y);
@@ -334,6 +350,7 @@ function genMap(seed: number): boolean {
   // islands are meant to be cut off; elsewhere every base must reach the others on foot (and, on the
   // new shapes, the middle of the map, where the Gate of Hell and the middle ore field are)
   if (G.islands) return !connected(yards[0], yards[1]);
+  if (kind === 'islands') return true;
   const home = reachable(yardTile(yards[0]));
   if (!yards.every(([x, y]) => home[(y + 1) * MW + x + 1] === 1)) return false;
   if (kind === 'classic') return true;

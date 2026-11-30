@@ -1,7 +1,7 @@
 // The computer at sea (game/naval.ts): a Shipyard by the base once there's something out on the water
 // for it (sea shoals or oil slicks, or enemy ships), Work Boats to fish them, and a small fleet that
 // guards the home waters and sails against the enemy's ships and coast in waves.
-import { ais } from './ai.ts';
+import { aiNote, ais } from './ai.ts';
 import { G, hostile, isShip, tileOf, unitDef, type Ent, type Tile } from './state.ts';
 import { MH, MW, TS } from './const.ts';
 import { BUILDING, isWall } from '../data/building.ts';
@@ -10,7 +10,7 @@ import { countOf } from './entity.ts';
 import { canPlaceType } from './building.ts';
 import { available, canAfford, costOf, enqueue, priceOf, sitesOf, startSite } from './production.ts';
 import { orderMove } from './order.ts';
-import { seaCatchLeft, seaFree, shipyardsOf } from './naval.ts';
+import { berth, orderBoard, orderLand, roomOn, seaCatchLeft, seaFree, shipyardsOf } from './naval.ts';
 import { withGrid } from './state.ts';
 import { pathFor } from './path.ts';
 
@@ -29,7 +29,18 @@ const NAVY_KEEP = 300;
 /** At most one warship for every this many fighters on land (plus the base few), unless enemy ships are about. */
 const LAND_PER_SHIP = 3;
 
+/** Transports a side keeps on the Islands map (one more from the Industrial age, when Landing Craft come). */
+const TRANSPORTS = 2;
+/** A landing party sets off with at least this many troops at home to send, */
+const PARTY_MIN = 4;
+/** and leaves once it is full or has waited this long (seconds) for the rest to come aboard. */
+const LOAD_WAIT = 30;
+/** Troops within this many tiles of the Town Hall count as at home, to be ferried. */
+const HOME_R = 32;
+
 const lookT: number[] = [];
+/** When each transport (by id) started taking a party aboard. */
+const loadT = new Map<number, number>();
 
 const ownShips = (team: number): Ent[] => G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && isShip(e));
 const warships = (team: number): Ent[] => ownShips(team).filter((e) => !!unitDef(e).weapon);
@@ -38,8 +49,11 @@ const foeShips = (team: number): Ent[] => G.ents.filter((e) => !e.dead && e.kind
 /** Whether this side wants a Shipyard at all: something out on the water worth having, or ships to answer. */
 function wantsYard(team: number): boolean {
   if (G.banned.includes('shipyard')) return false;
-  return seaCatchLeft('ore') || seaCatchLeft('oil') || foeShips(team).length > 0;
+  return cutOff() || seaCatchLeft('ore') || seaCatchLeft('oil') || foeShips(team).length > 0;
 }
+
+/** On the Islands map nobody walks to anyone: the army crosses by transport. */
+const cutOff = (): boolean => G.map === 'islands' && !G.layout;
 
 /** Farthest a Shipyard goes from the base (tiles): the nearest shore, not one by the enemy. */
 const YARD_FAR = 30;
@@ -92,9 +106,15 @@ function yardTrain(team: number): void {
   if (prod.length) return;
   const boats = countOf(team, 'workboat');
   if (boats < BOATS && (seaCatchLeft('ore') || seaCatchLeft('oil')) && can.includes('workboat') && canAfford(team, 'workboat')) { enqueue(team, 'workboat'); return; }
+  // cut off on an island: transports to carry the army across (the newest kind on offer)
+  if (cutOff()) {
+    const kind: UnitType | null = can.includes('landing') ? 'landing' : can.includes('galley') ? 'galley' : null;
+    const have = ownShips(team).filter((e) => !!unitDef(e).hold).length;
+    if (kind && have < (G.era[team] >= 1 ? TRANSPORTS + 1 : TRANSPORTS) && canAfford(team, kind) && G.credits[team] - costOf(kind) >= NAVY_KEEP) { enqueue(team, kind); return; }
+  }
   const fleet = warships(team).length, foes = foeShips(team).length, cap = FLEET_BASE + FLEET_PER_AGE * G.era[team] + Math.min(4, foes);
   const land = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && !isShip(e) && !!unitDef(e).weapon && e.type !== 'worker').length;
-  if (fleet >= cap || (!foes && fleet > 1 && fleet * LAND_PER_SHIP > land)) return;
+  if (fleet >= cap || (!foes && !cutOff() && fleet > 1 && fleet * LAND_PER_SHIP > land)) return;
   const t = pickWarship(team, can);
   if (t && G.credits[team] - costOf(t) >= NAVY_KEEP + (ais[team].reserve ?? 0)) enqueue(team, t);
 }
@@ -146,11 +166,57 @@ function byWater(b: Ent): boolean {
   return false;
 }
 
+/**
+ * Ferry the army across (Islands): an empty transport by home takes idle troops aboard, sails once
+ * it's full or has waited long enough, and puts them ashore by the enemy's nearest building, where
+ * the army's usual attack orders take over. Then it comes home for more.
+ */
+function ferry(team: number): void {
+  if (!cutOff()) return;
+  const A = ais[team], home = G.ents.find((e) => !e.dead && e.team === team && e.type === 'yard');
+  const dock = shipyardsOf(team)[0];
+  if (!home || !dock) return;
+  const foeBlds = G.ents.filter((e) => !e.dead && e.kind === 'bld' && (A.foe >= 0 ? e.team === A.foe : hostile(e.team, team)) && !isWall(e.type));
+  const boarding = (t: Ent) => G.ents.filter((e) => !e.dead && e.order?.t === 'board' && e.order.tgt === t.id);
+  for (const t of ownShips(team).filter((e) => !!unitDef(e).hold)) {
+    if (t.order) continue;
+    const aboard = t.aboard?.length ?? 0, pending = boarding(t);
+    if (aboard) {
+      const waited = G.gameT - (loadT.get(t.id) ?? G.gameT);
+      if (roomOn(t) >= 2 && pending.length && waited < LOAD_WAIT) continue;
+      // put them ashore by the enemy's nearest building that a transport can reach
+      foeBlds.sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y));
+      const to = foeBlds.slice(0, 6).find((b) => orderLand(t, tileOf(b.x), tileOf(b.y)));
+      aiNote(team, to ? `landing party of ${aboard} sails for the enemy's ${BUILDING[to.type as keyof typeof BUILDING].name}` : 'nowhere to land the party');
+      loadT.delete(t.id);
+      continue;
+    }
+    if (pending.length) continue;
+    // empty: back to the Shipyard, then take the next party aboard
+    if (Math.hypot(t.x - dock.x, t.y - dock.y) > 10 * TS) { orderMove(t, tileOf(dock.x), tileOf(dock.y)); continue; }
+    if (!foeBlds.length) continue;
+    const idle = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && !isShip(e) && !!unitDef(e).weapon && berth(e) > 0 &&
+      e.type !== 'worker' && !A.guards.has(e.id) && !A.hunters.has(e.id) && (!e.order || e.order.t === 'move') && Math.hypot(e.x - home.x, e.y - home.y) < HOME_R * TS);
+    if (idle.length < Math.min(PARTY_MIN, roomOn(t))) continue;
+    idle.sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y));
+    if (orderBoard(idle, t)) { loadT.set(t.id, G.gameT); aiNote(team, `troops boarding the ${unitDef(t).name}`); }
+  }
+}
+
 /** The computer's naval building and training (from aiThink, before the land army spends the bank). */
 export function aiNavalBuild(team: number): void {
   yardBuild(team);
   yardTrain(team);
 }
 
-/** The computer's orders to its fleet (from aiThink). */
-export const aiNaval = fleetOrders;
+/** Forget the last game's timers (from resetAi). */
+export function resetNaval(): void {
+  lookT.length = 0;
+  loadT.clear();
+}
+
+/** The computer's orders to its fleet and transports (from aiThink). */
+export function aiNaval(team: number): void {
+  fleetOrders(team);
+  ferry(team);
+}

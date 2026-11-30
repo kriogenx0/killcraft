@@ -69,10 +69,15 @@ export function placeSeaCatch(seed: number): Tile[] {
   const rnd = mulberry32((seed * 2654435761 + 97) >>> 0);
   const taken: Tile[] = [];
   // a good spot: open deep water a little way out from the shore, not by a Town Hall, and clear of other catch
+  const clearOfCatch = (x: number, y: number): boolean => {
+    let ok = true;
+    eachInDisk(x, y, ORE_FIELD_RADIUS + 1, (i) => { if (G.ore[i] > 0 || G.oilField[i] > 0) ok = false; });
+    return ok;
+  };
   const fits = ([x, y]: Tile, gap: number): boolean => {
     if (x < 3 || y < 3 || x >= MW - 3 || y >= MH - 3) return false;
     const i = y * MW + x;
-    return G.terr[i] === WATER && big(i) && dl[i] >= 2 && dl[i] <= 7 && G.ore[i] === 0 && G.oilField[i] === 0 &&
+    return G.terr[i] === WATER && big(i) && dl[i] >= 2 && dl[i] <= 7 && clearOfCatch(x, y) &&
       yards.every(([a, b]) => Math.hypot(a + 1 - x, b + 1 - y) > 9) && taken.every(([a, b]) => Math.hypot(a - x, b - y) > gap);
   };
   const pick = (n: number, gap: number): Tile[] => {
