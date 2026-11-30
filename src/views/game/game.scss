@@ -1289,21 +1289,7 @@ $sidebar-width: 248px;
     }
 
     // phones: the sun or moon alone; tap it for the hour
-    // the season, while seasons pass (game/seasons.ts)
-  .topbar-season {
-    white-space: nowrap;
-
-    &[hidden] {
-      display: none;
-    }
-
-    &[data-season='Spring'] { color: #3f8a1e; font-weight: 600; }
-    &[data-season='Summer'] { color: #9a7400; font-weight: 600; }
-    &[data-season='Autumn'] { color: #b04a14; font-weight: 600; }
-    &[data-season='Winter'] { color: #3a6aa8; font-weight: 600; }
-  }
-
-  .topbar-clock-text {
+    .topbar-clock-text {
       display: none;
     }
 
