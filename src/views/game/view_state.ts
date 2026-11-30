@@ -41,6 +41,19 @@ export function toggleFormation(): void {
   try { localStorage.setItem(FORMATION_KEY, V.formation ? '1' : '0'); } catch { /* private mode: it just isn't remembered */ }
 }
 
+const BLOOD_KEY = 'killcraft.blood';
+
+/** Blood and gore are on unless this device turned them off (Alex 2026-11-30: lots of blood, with a way to disable it). */
+function loadBlood(): boolean {
+  try { return localStorage.getItem(BLOOD_KEY) !== '0'; } catch { return true; }
+}
+
+/** Turn blood on or off, and remember it on this device. */
+export function toggleBlood(): void {
+  V.blood = !V.blood;
+  try { localStorage.setItem(BLOOD_KEY, V.blood ? '1' : '0'); } catch { /* private mode: it just isn't remembered */ }
+}
+
 /** Whether the Formation button is offered: a group is picked, or it's on and any unit is picked (to turn it off). */
 export function canToggleFormation(): boolean {
   const n = selectedUnits().length;
@@ -84,6 +97,8 @@ export const V = {
   team: 0,
   /** move groups of units in formation: together at the slowest one's pace, keeping their shape (remembered on this device) */
   formation: loadFormation(),
+  /** blood spray, pools and stains (render3d/blood3d.ts); off shows none (remembered on this device) */
+  blood: loadBlood(),
   /** playing a person over the network */
   online: false,
 };
