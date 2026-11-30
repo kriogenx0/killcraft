@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import { offlineServiceWorker } from './src/pwa/sw_plugin.ts';
 import { buildCommit } from './src/build_version.ts';
+import { mapThumbs } from './src/build/thumbs_plugin.ts';
 
 export default defineConfig({
-  plugins: [offlineServiceWorker()],
+  plugins: [offlineServiceWorker(), mapThumbs()],
   // shown small in a corner of the main menu, so it's clear which deploy is running
   define: {
     __APP_COMMIT__: JSON.stringify(buildCommit()),

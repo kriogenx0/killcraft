@@ -4,6 +4,7 @@
 import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, LANDS, MAPS, MODES, RANDOM_MAP, SEASONS_MODES, WEATHER_MODES, isLandPick, isMapId, isSeasonsMode, mapOptions, mapPickOf, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { seatRows } from '../../components/seats/seats.ts';
+import { mapGridMarkup, mapPickerMarkup, mountMapPicker } from '../../components/map_picker/map_picker.ts';
 
 const SETUP_KEY = 'killcraft.setup';
 
@@ -38,10 +39,9 @@ const MARKUP = `
     ${group('daynight', 'Day and night', Object.entries(DAYNIGHT_MODES).map(([value, d]) => ({ value, label: d.name, title: d.desc })), 'Day/night')}
     <div class="setup-row setup-row--map">
       <span class="setup-label">Map</span>
-      <select class="setup-map-kind" name="setup-map" aria-label="Map">
-        ${mapOptions()}
-      </select>
+      ${mapPickerMarkup('class="setup-map-kind" name="setup-map" aria-label="Map"', mapOptions())}
     </div>
+    ${mapGridMarkup()}
     <p class="setup-hint setup-map-desc"></p>
     <div class="setup-row setup-row--land">
       <span class="setup-label">Land</span>
@@ -116,6 +116,7 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
   const seatsEl = $('.setup-seats'), seatsHint = $('.setup-seats-hint'), startBtn = $<HTMLButtonElement>('.setup-start');
   const mapSel = $<HTMLSelectElement>('.setup-map-kind'), mapDesc = $('.setup-map-desc');
   const landSel = $<HTMLSelectElement>('.setup-land'), seasonsDesc = $('.setup-seasons-desc');
+  const mapPicker = mountMapPicker($('.map-picker'), $('.map-grid'));
   const showMap = () => {
     const named = isMapId(mapSel.value);
     mapDesc.textContent = named ? MAPS[mapSel.value as keyof typeof MAPS].desc : RANDOM_MAP.desc;
@@ -201,6 +202,8 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       set('weather', s.weather);
       set('daynight', s.daynight);
       mapSel.value = s.map;
+      mapPicker.refresh();
+      mapPicker.close();
       landSel.value = s.land;
       set('seasons', s.seasons);
       showMap();

@@ -248,15 +248,18 @@ export function mapPickOf(v: unknown): MapPick | null {
   return null;
 }
 export const isMapPick = (v: unknown): v is MapPick => v === 'random' || isMapId(v);
+/** The named maps by land, the sea maps last (the map picker's groups). */
+export function mapGroups(): [string, MapId[]][] {
+  const sea = (id: MapId) => SEA_SHAPES.includes(MAPS[id].kind);
+  return [
+    ...(Object.keys(TERRAINS) as TerrainMode[]).map((t): [string, MapId[]] => [TERRAINS[t].name, MAP_IDS.filter((id) => MAPS[id].terrain === t && !sea(id))]),
+    ['Sea', MAP_IDS.filter(sea)],
+  ].filter(([, ids]) => ids.length) as [string, MapId[]][];
+}
 /** The Map list's options: Random, then the named maps by land, the sea maps last. */
 export function mapOptions(): string {
   const opt = (v: string, m: { name: string; desc: string }) => `<option value="${v}" title="${m.desc}">${m.name}</option>`;
-  const sea = (id: MapId) => SEA_SHAPES.includes(MAPS[id].kind);
-  const groups: [string, MapId[]][] = [
-    ...(Object.keys(TERRAINS) as TerrainMode[]).map((t): [string, MapId[]] => [TERRAINS[t].name, MAP_IDS.filter((id) => MAPS[id].terrain === t && !sea(id))]),
-    ['Sea', MAP_IDS.filter(sea)],
-  ];
-  return opt('random', RANDOM_MAP) + groups.filter(([, ids]) => ids.length).map(([label, ids]) => `<optgroup label="${label}">${ids.map((id) => opt(id, MAPS[id])).join('')}</optgroup>`).join('');
+  return opt('random', RANDOM_MAP) + mapGroups().map(([label, ids]) => `<optgroup label="${label}">${ids.map((id) => opt(id, MAPS[id])).join('')}</optgroup>`).join('');
 }
 /** What a map choice plays: its shape, land and map number (a typed number replaces a named map's own; a land other than the map's own replaces its land). */
 export function mapPlay(pick: MapPick | undefined, seed: number | null = null, land: LandPick = 'map', rnd: () => number = Math.random): { map: MapKind; terrain: TerrainMode; seed: number } {
