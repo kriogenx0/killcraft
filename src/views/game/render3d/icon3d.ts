@@ -7,6 +7,7 @@ import type { BldType } from '../../../data/building.ts';
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { mkCanvas, ctx2d } from '../../../util/canvas.ts';
 import { bldLook, buildingModel, unitModel, type Model } from './models.ts';
+import { withoutSnow } from './snowcover3d.ts';
 
 /** Picture size: twice the cell's size on screen, so it stays sharp on high-density displays. */
 const PIC_W = 256, PIC_H = 192;
@@ -156,7 +157,7 @@ function snap(gl: THREE.WebGLRenderer, m: Model, age: number, W = PIC_W, H = PIC
   sc.updateProjectionMatrix();
   sun.shadow.needsUpdate = true;
 
-  gl.render(scene, camera);
+  withoutSnow(() => gl.render(scene, camera)); // pictures never show the weather's snow
   scene.remove(m.root);
 
   // compose: age backdrop, a floor glow under the model, the render, then a vignette
