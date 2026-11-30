@@ -39,11 +39,11 @@ const views = new Map<number, StormView>();
 const texCache = new Map<string, THREE.CanvasTexture>();
 
 /** A soft round patch with a bright edge: icy for hail, ember red for meteors. */
-function patchTexture(kind: Storm['kind']): THREE.CanvasTexture {
+function patchTexture(kind: Storm['kind'] | 'sand'): THREE.CanvasTexture {
   const hit = texCache.get(kind);
   if (hit) return hit;
   const N = 256, c = mkCanvas(N, N), g = ctx2d(c), m = N / 2;
-  const [r, gr, b] = kind === 'hail' ? [190, 220, 255] : [255, 90, 30];
+  const [r, gr, b] = kind === 'hail' ? [190, 220, 255] : kind === 'sand' ? [235, 190, 120] : [255, 90, 30];
   // the storm's shadow, darkest in the middle, with its colour toward the edge
   const fill = g.createRadialGradient(m, m, 0, m, m, m);
   fill.addColorStop(0, 'rgba(10,14,24,0.38)');
@@ -64,12 +64,17 @@ function patchTexture(kind: Storm['kind']): THREE.CanvasTexture {
 }
 
 const hailMat = new THREE.PointsMaterial({ color: '#f4faff', size: 0.16, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
+/** A desert's hailstorm is a sandstorm: grit driven sideways through it. */
+const sandMat = new THREE.PointsMaterial({ color: '#e2c48e', size: 0.1, sizeAttenuation: true, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
+/** On a desert map the passing rain is blowing sand: slow to fall, fast sideways, low over the ground. */
+const SAND_FALL = 3.5, SAND_WIND = 5, SAND_LEN = 0.25, SAND_TOP = 5;
+const SAND = new THREE.Color('#d8b47a'), RAIN_COLOR = new THREE.Color('#b8cce0'), haze = new THREE.Color();
 
 function makeStorm(s: Storm): StormView {
   const r = s.r / TS, group = new THREE.Group();
   const patch = new THREE.Mesh(
     new THREE.PlaneGeometry(r * 2, r * 2, PATCH_SEG, PATCH_SEG).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: patchTexture(s.kind), transparent: true, depthWrite: false, fog: false }),
+    new THREE.MeshBasicMaterial({ map: patchTexture(G.desert && s.kind === 'hail' ? 'sand' : s.kind), transparent: true, depthWrite: false, fog: false }),
   );
   patch.renderOrder = 3;
   patch.frustumCulled = false;
@@ -79,7 +84,7 @@ function makeStorm(s: Storm): StormView {
   if (s.kind === 'hail') {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HAIL * 3), 3));
-    hail = new THREE.Points(geo, hailMat);
+    hail = new THREE.Points(geo, G.desert ? sandMat : hailMat);
     hail.frustumCulled = false;
     for (let i = 0; i < HAIL; i++) { const [x, z] = inDisk(r); hx[i] = x; hz[i] = z; hy[i] = Math.random() * HAIL_TOP; }
     group.add(hail);
@@ -118,15 +123,17 @@ export function updateWeather3d(dt: number): void {
   // ---- rain round the camera ----
   rain.visible = w.rain > 0.01 && !G.snow; // a winter map's snowfall stands in for it (snow3d.ts)
   if (rain.visible) {
-    rainMat.opacity = 0.42 * w.rain;
-    const fall = RAIN_SPEED * dt;
+    const sand = G.desert, wind = sand ? SAND_WIND : WIND, top = sand ? SAND_TOP : RAIN_TOP, len = sand ? SAND_LEN : RAIN_LEN;
+    rainMat.color.copy(sand ? SAND : RAIN_COLOR);
+    rainMat.opacity = (sand ? 0.5 : 0.42) * w.rain;
+    const fall = (sand ? SAND_FALL : RAIN_SPEED) * dt;
     for (let i = 0; i < DROPS; i++) {
       dropY[i] -= fall;
-      dropX[i] += fall * WIND;
-      if (dropY[i] < -2 || dropX[i] > RAIN_BOX) { dropY[i] = RAIN_TOP + Math.random() * 3; dropX[i] = (Math.random() * 2 - 1) * RAIN_BOX - RAIN_TOP * WIND; dropZ[i] = (Math.random() * 2 - 1) * RAIN_BOX; }
+      dropX[i] += fall * wind;
+      if (dropY[i] < -2 || dropX[i] > RAIN_BOX) { dropY[i] = top + Math.random() * 3; dropX[i] = (Math.random() * 2 - 1) * RAIN_BOX - top * wind * (sand ? 0.2 : 1); dropZ[i] = (Math.random() * 2 - 1) * RAIN_BOX; }
       const x = cx + dropX[i], z = cz + dropZ[i], y = base + dropY[i], o = i * 6;
       rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z;
-      rainPos[o + 3] = x - RAIN_LEN * WIND; rainPos[o + 4] = y + RAIN_LEN; rainPos[o + 5] = z;
+      rainPos[o + 3] = x - len * wind; rainPos[o + 4] = y + len; rainPos[o + 5] = z;
     }
     rainGeo.attributes.position.needsUpdate = true;
   }
@@ -151,7 +158,8 @@ export function updateWeather3d(dt: number): void {
       v.hail.visible = form >= 1;
       const hp = v.hail.geometry.attributes.position as THREE.BufferAttribute, fall = HAIL_SPEED * dt;
       for (let i = 0; i < v.hx.length; i++) {
-        v.hy[i] -= fall;
+        v.hy[i] -= G.desert ? fall * 0.25 : fall;
+        if (G.desert) { v.hx[i] += fall * 1.4; if (Math.hypot(v.hx[i], v.hz[i]) > v.r) v.hx[i] = -v.hx[i] * 0.95; }
         const gx = x + v.hx[i], gz = z + v.hz[i];
         if (v.hy[i] < 0) { const [nx, nz] = inDisk(v.r); v.hx[i] = nx; v.hz[i] = nz; v.hy[i] = HAIL_TOP; }
         hp.setXYZ(i, gx, ground(gx, gz) + v.hy[i], gz);
@@ -167,4 +175,6 @@ export function updateWeather3d(dt: number): void {
   const gloom = Math.max(w.rain * 0.6, (w.flakes ?? 0) * 0.35, near);
   S.sun.intensity = S.mood.sunI * (1 - 0.5 * gloom);
   S.hemi.intensity = S.mood.hemiI * (1 - 0.3 * gloom);
+  // blowing sand turns the haze thick and golden
+  if (G.desert && S.scene.fog) (S.scene.fog as THREE.Fog).color.copy(haze.set(S.mood.haze).lerp(SAND, Math.min(1, gloom) * 0.6));
 }

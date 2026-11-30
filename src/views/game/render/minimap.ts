@@ -92,9 +92,10 @@ export function drawMinimap(m: CanvasRenderingContext2D, footprint: [number, num
   for (const st of G.weather?.storms ?? []) {
     const x = (st.x / TS) * k, y = (st.y / TS) * k, r = (st.r / TS) * k, hail = st.kind === 'hail';
     const gathering = st.age < STORM_FORM, pulse = gathering ? 0.5 + 0.5 * Math.sin(G.gameT * 6) : 1;
-    m.fillStyle = hail ? `rgba(200,225,255,${0.16 + 0.12 * pulse})` : `rgba(255,90,30,${0.16 + 0.12 * pulse})`;
+    // a desert's hailstorm is a sandstorm
+    m.fillStyle = hail ? (G.desert ? `rgba(230,190,120,${0.18 + 0.12 * pulse})` : `rgba(200,225,255,${0.16 + 0.12 * pulse})`) : `rgba(255,90,30,${0.16 + 0.12 * pulse})`;
     m.beginPath(); m.arc(x, y, r, 0, TAU); m.fill();
-    m.strokeStyle = hail ? '#e6f2ff' : '#ff7a3a'; m.lineWidth = 1.5;
+    m.strokeStyle = hail ? (G.desert ? '#f4d8a0' : '#e6f2ff') : '#ff7a3a'; m.lineWidth = 1.5;
     m.setLineDash([3, 2]); m.stroke(); m.setLineDash([]);
     // which way it's heading
     const sp = Math.hypot(st.vx, st.vy) || 1, ux = st.vx / sp, uy = st.vy / sp, tip = r + 5;

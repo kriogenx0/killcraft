@@ -48,9 +48,20 @@ export const WINTER: Mood = {
   haze: '#c8d4e0', water: '#5a86a4', exposure: 0.88,
 };
 
+/** A desert map's light: a high, hot white sun, pale sky and a dusty golden haze. */
+export const DESERT: Mood = {
+  name: 'desert', sun: '#fff0d8', sunI: 2.6, bearing: -0.4, height: 0.9,
+  sky: '#e4e4dc', ground: '#8a6a44', hemiI: 0.55, zenith: '#4c86c8', horizon: '#efe2c8', glow: '#fff0d0', envI: 0.55,
+  haze: '#d4bc94', water: '#2a7a88', exposure: 0.92,
+};
+
+/** Which climate a map has, for its light: a winter map, a desert, or the usual green land. */
+export type Climate = 'snow' | 'desert' | null;
+
 /** The light for a map: `?mood=name` overrides the seed's choice. */
 export function moodFor(seed: number, name?: string | null): Mood {
   if (name === 'winter') return WINTER;
+  if (name === 'desert') return DESERT;
   return MOODS.find((m) => m.name === name) ?? MOODS[Math.floor(mulberry32(seed * 31 + 7)() * MOODS.length)];
 }
 

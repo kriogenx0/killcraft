@@ -6,6 +6,7 @@ import { DIRS } from '../../../game/path.ts';
 import { clamp, hash, lerp, mulberry32, TAU } from '../../../util/math.ts';
 import { fbm, seedNoise, vnoise } from '../../../util/noise.ts';
 import { ctx2d, mkCanvas } from '../../../util/canvas.ts';
+import { desertKind } from '../../../game/map.ts';
 
 export const MINI = 160;
 
@@ -47,6 +48,12 @@ function paintGround(g: CanvasRenderingContext2D): void {
         r = lerp(150, 22, dep) + rip * 12; gg = lerp(150, 62, dep) + rip * 16; b = lerp(108, 78, dep) + rip * 14;
         const pebble = vnoise(px * 0.4, py * 0.4);
         if (dep < 0.5 && pebble > 0.72) { r -= 22; gg -= 20; b -= 16; }
+      } else if (w > 0.36 && G.desert) {
+        // an oasis edge: dark wet sand and reeds
+        const t = (w - 0.36) / 0.14, n = vnoise(px * 0.2, py * 0.2);
+        r = lerp(150, 96, t) + (n - 0.5) * 18; gg = lerp(138, 104, t) + (n - 0.5) * 18; b = lerp(84, 60, t) + (n - 0.5) * 10;
+      } else if (G.desert) {
+        [r, gg, b] = sand(px, py, h, slope, w);
       } else if (w > 0.36) {
         const t = (w - 0.36) / 0.14; // sand and wet mud at the water's edge
         r = lerp(206, 132, t); gg = lerp(186, 118, t); b = lerp(136, 84, t);
@@ -68,11 +75,12 @@ function paintGround(g: CanvasRenderingContext2D): void {
       }
       const rock = clamp((rockAt(px, py) - 0.08) * 2.6 + (vnoise(px * 0.07 + 9, py * 0.07) - 0.5) * 0.6, 0, 1);
       if (rock > 0 && w <= 0.5) {
-        // cliffs: layered grey stone with dark cracks and lichen
+        // cliffs: layered grey stone with dark cracks and lichen (a desert's mesas: banded red sandstone)
         const strata = Math.sin(h * 26 + vnoise(px * 0.05, py * 0.05) * 6) * 0.5 + 0.5, crack = vnoise(px * 0.3, py * 0.3);
         let cr = 112 + strata * 34, cg = 106 + strata * 30, cb = 96 + strata * 26;
+        if (G.desert) { cr = 160 + strata * 48; cg = 92 + strata * 34; cb = 58 + strata * 22; }
         if (crack < 0.22) { cr *= 0.6; cg *= 0.6; cb *= 0.6; }
-        if (vnoise(px * 0.13 + 50, py * 0.13) > 0.72) { cr = lerp(cr, 120, 0.5); cg = lerp(cg, 130, 0.5); cb = lerp(cb, 70, 0.5); }
+        if (!G.desert && vnoise(px * 0.13 + 50, py * 0.13) > 0.72) { cr = lerp(cr, 120, 0.5); cg = lerp(cg, 130, 0.5); cb = lerp(cb, 70, 0.5); }
         r = lerp(r, cr, rock); gg = lerp(gg, cg, rock); b = lerp(b, cb, rock);
       }
       // oil-soaked earth around the wells
@@ -96,6 +104,24 @@ function paintGround(g: CanvasRenderingContext2D): void {
   paintDetails(g);
 }
 
+/**
+ * Desert ground at a pixel: pale dune sand with wind ripples, darker in the troughs and toward
+ * the oases (where a little green grows), and stony hardpan on steep ground.
+ */
+function sand(px: number, py: number, h: number, slope: number, w: number): [number, number, number] {
+  const n = fbm(px * 0.012, py * 0.012), n2 = vnoise(px * 0.06, py * 0.06), n3 = vnoise(px * 0.21, py * 0.21);
+  // ripples run across the wind, wavering
+  const rip = Math.sin(px * 0.16 + py * 0.11 + vnoise(px * 0.02, py * 0.02) * 9) * 0.5 + 0.5;
+  const lit = clamp(0.45 + h * 0.2 + (n - 0.5) * 0.5, 0, 1);
+  let r = lerp(188, 232, lit) + n2 * 10 + n3 * 6 - rip * 9, gg = lerp(150, 200, lit) + n2 * 9 + n3 * 5 - rip * 9, b = lerp(98, 146, lit) + n2 * 6 - rip * 7;
+  const m = fbm(px * 0.005 + 40, py * 0.005 + 40);
+  if (m > 0.6) { const t = Math.min(1, (m - 0.6) * 5) * 0.6; r = lerp(r, 176, t); gg = lerp(gg, 132, t); b = lerp(b, 92, t); } // hardpan
+  if (w > 0.12) { const t = clamp((w - 0.12) / 0.24, 0, 1) * 0.75; r = lerp(r, 112, t); gg = lerp(gg, 132, t); b = lerp(b, 62, t); } // the green round an oasis
+  const bare = clamp((slope - 0.3) * 1.8, 0, 0.9);
+  if (bare > 0) { const s = vnoise(px * 0.15, py * 0.15) * 20; r = lerp(r, 168 + s, bare); gg = lerp(gg, 118 + s, bare); b = lerp(b, 80 + s, bare); }
+  return [r, gg, b];
+}
+
 function paintDetails(g: CanvasRenderingContext2D): void {
   const rnd = mulberry32(4242);
   for (let ty = 0; ty < MH; ty++)
@@ -109,7 +135,12 @@ function paintDetails(g: CanvasRenderingContext2D): void {
       const n = 2 + Math.floor(rnd() * 4);
       for (let k = 0; k < n; k++) {
         const x = tx * TS + rnd() * TS, y = ty * TS + rnd() * TS, r = rnd();
-        if (G.snow) {
+        if (G.desert) {
+          // desert: pebbles, dry tufts, and reeds by the water
+          if (nearWater && r < 0.5) { g.strokeStyle = rnd() < 0.5 ? 'rgba(60,90,30,.6)' : 'rgba(140,170,70,.5)'; g.lineWidth = 1; for (let s = -1; s <= 1; s++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 2, y - 4 - rnd() * 3); g.stroke(); } }
+          else if (r < 0.08) { g.strokeStyle = 'rgba(130,100,60,.55)'; g.lineWidth = 1; for (let s = -1; s <= 1; s++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 2.5, y - 2.5 - rnd() * 1.5); g.stroke(); } }
+          else if (r < 0.14) { g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 1, y + 1, 2.4, 1.5, 0, 0, TAU); g.fill(); g.fillStyle = '#a8865e'; g.beginPath(); g.ellipse(x, y, 2.2, 1.4, 0, 0, TAU); g.fill(); }
+        } else if (G.snow) {
           // winter: a few dry stalks and stones poking through the snow
           if (r < 0.12) { g.strokeStyle = 'rgba(120,110,90,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2, y - 3 - rnd() * 2); g.stroke(); }
           else if (r < 0.16) { g.fillStyle = 'rgba(80,80,90,.35)'; g.beginPath(); g.ellipse(x, y, 2.5, 1.6, 0, 0, TAU); g.fill(); }
@@ -132,6 +163,13 @@ function paintDetails(g: CanvasRenderingContext2D): void {
 function drawTree(g: CanvasRenderingContext2D, tx: number, ty: number): void {
   const h = hash(tx, ty), h2 = hash(ty + 3.3, tx - 7.1), cx = tx * TS + 16 + (h - 0.5) * 7, cy = ty * TS + 24 + (h2 - 0.5) * 4;
   g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(cx + 7, cy + 2, 15, 6, 0, 0, TAU); g.fill();
+  if (G.desert) {
+    // a palm's star of fronds, or a cactus
+    if (desertKind(tx, ty) === 'cactus') { g.fillStyle = '#4f7a3a'; g.fillRect(cx - 4, cy - 22, 8, 24); g.fillRect(cx - 12, cy - 14, 8, 5); g.fillRect(cx + 4, cy - 18, 8, 5); return; }
+    g.fillStyle = '#6a8a34';
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + h * 3; g.beginPath(); g.ellipse(cx + Math.cos(a) * 9, cy - 16 + Math.sin(a) * 6, 10, 4, a, 0, TAU); g.fill(); }
+    return;
+  }
   if (h2 > 0.42) {
     // pine
     g.fillStyle = '#4a2e16'; g.fillRect(cx - 2, cy - 6, 4, 8);

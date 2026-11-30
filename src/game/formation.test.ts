@@ -135,6 +135,31 @@ describe('formation', () => {
     expect(x(knights)).toBeGreaterThan(x(swords));
   });
 
+  it('keeps everyone in the same place in the block for later orders, turned to face the new way', () => {
+    openField();
+    // (Alex, 2026-11-30: "once a formation with a group is determined, it doesn't need to change")
+    const us: Ent[] = [];
+    const mix = ['swordsman', 'knight', 'medic', 'rifleman', 'crossbowman', 'catapult'] as const;
+    for (let i = 0; i < 18; i++) us.push(addUnit(mix[i % mix.length], 0, (14 + (i % 5)) * TS, (28 + Math.floor(i / 5)) * TS));
+    const spots = () => new Map(us.map((u) => [u.id, u.order?.t === 'move' ? [u.order.gx, u.order.gy] : [NaN, NaN]]));
+    // where each one stands in the block: rows back from the front and tiles to the right, facing (fx, fy)
+    const inBlock = (s: Map<number, number[]>, gx: number, gy: number, fx: number, fy: number) =>
+      us.map((u) => { const [x, y] = s.get(u.id) as number[]; return [-((x - gx) * fx + (y - gy) * fy) + 0, (x - gx) * -fy + (y - gy) * fx + 0]; }); // (+ 0: no -0)
+    groupMove(us, 45, 31, false, true);
+    const east = inBlock(spots(), 45, 31, 1, 0);
+    run(20);
+    groupMove(us, 45, 5, false, true); // now north
+    expect(inBlock(spots(), 45, 5, 0, -1)).toEqual(east);
+    run(25);
+    groupMove(us, 10, 5, false, true); // and west
+    expect(inBlock(spots(), 10, 5, -1, 0)).toEqual(east);
+    // one of them gone: drawn up afresh, and still in rank order
+    us[0].dead = true;
+    const rest = us.slice(1);
+    groupMove(rest, 45, 31, false, true);
+    expect(rest.every((u) => u.order?.t === 'move')).toBe(true);
+  });
+
   it('faces the way it moved, on the way and once there', () => {
     openField();
     const us = ['swordsman', 'swordsman', 'medic', 'rifleman', 'rifleman', 'catapult'].map((t, i) => addUnit(t as Parameters<typeof addUnit>[0], 0, (40.5 + (i % 3)) * TS, (29.5 + Math.floor(i / 3)) * TS));

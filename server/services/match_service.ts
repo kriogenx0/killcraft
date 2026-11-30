@@ -7,7 +7,7 @@ import { deserialize, serialize } from 'node:v8';
 import type { SavedWorld } from '../../src/game/save.ts';
 import type { SideSummary } from '../../src/game/stats.ts';
 import { computerName, sidesTitle, type LiveGame, type MatchShape, type ServerMsg } from '../../src/net/protocol.ts';
-import { MODES, type Difficulty, type FogMode, type Mode, type WeatherMode } from '../../src/data/setup.ts';
+import { MODES, mapOf, type Difficulty, type FogMode, type MapKind, type Mode, type TerrainMode, type WeatherMode } from '../../src/data/setup.ts';
 import type { Player, RoomStart } from './lobby_service.ts';
 import type { MatchPerf, WorkerIn, WorkerOut } from '../workers/match_worker.ts';
 
@@ -29,8 +29,11 @@ const MAX_MATCHES = 40;
 export const ABANDON_AFTER = 2 * 60_000;
 
 /** How a match is set up: how many teams, each one's side, closed seats, and the computer's difficulty in each computer seat. */
-export interface MatchSetup { teams: number; ally: number[]; absent: boolean[]; levels: (Difficulty | null)[]; /** fog of war; Reveal if left out */ fog?: FogMode; /** weather; Storms if left out */ weather?: WeatherMode }
+export interface MatchSetup { teams: number; ally: number[]; absent: boolean[]; levels: (Difficulty | null)[]; /** fog of war; Reveal if left out */ fog?: FogMode; /** weather; Storms if left out */ weather?: WeatherMode; /** the map's shape; Classic if left out */ map?: MapKind; /** terrain; Grassland if left out */ terrain?: TerrainMode }
 
+/** A match's map and terrain, leaving out the defaults (Classic, Grassland). */
+const land = (s: { map?: MapKind; terrain?: TerrainMode }): { map?: MapKind; terrain?: TerrainMode } =>
+  ({ ...(s.map && s.map !== 'classic' ? { map: s.map } : {}), ...(s.terrain && s.terrain !== 'grass' ? { terrain: s.terrain } : {}) });
 const ONE_V_ONE: MatchSetup = { teams: 2, ally: [0, 1], absent: [false, false], levels: [null, null] };
 
 interface Match {
@@ -128,7 +131,9 @@ export class MatchService {
       absent: Array.from({ length: shape.teams }, (_, t) => room.seats[t] == null),
       levels: Array.from({ length: shape.teams }, (_, t) => (typeof room.seats[t] === 'string' ? room.seats[t] as Difficulty : null)),
     };
-    const extra = { ...(room.fog && room.fog !== 'reveal' ? { fog: room.fog } : {}), ...(room.weather && room.weather !== 'storms' ? { weather: room.weather } : {}) };
+    // every match, quick ones too, picks its map now (Random unless the host chose one)
+    const map = mapOf(room.map);
+    const extra = { ...(room.fog && room.fog !== 'reveal' ? { fog: room.fog } : {}), ...(room.weather && room.weather !== 'storms' ? { weather: room.weather } : {}), ...land({ map, terrain: room.terrain }) };
     const setup: MatchSetup = Object.keys(extra).length ? { ...base, ...extra } : base;
     const players = Array.from({ length: setup.teams }, (_, t) => { const s = room.seats[t]; return s && typeof s === 'object' ? s : null; });
     const names = players.map((p, t) => p?.name ?? (setup.levels[t] ? computerName(setup.levels[t] as Difficulty) : ''));
@@ -149,7 +154,7 @@ export class MatchService {
 
   /** What a client needs to set up anything but a plain one against one. */
   private shape(m: Match): MatchShape {
-    const fog = { ...(m.setup.fog && m.setup.fog !== 'reveal' ? { fog: m.setup.fog } : {}), ...(m.setup.weather && m.setup.weather !== 'storms' ? { weather: m.setup.weather } : {}) };
+    const fog = { ...(m.setup.fog && m.setup.fog !== 'reveal' ? { fog: m.setup.fog } : {}), ...(m.setup.weather && m.setup.weather !== 'storms' ? { weather: m.setup.weather } : {}), ...land(m.setup) };
     return m.setup === ONE_V_ONE || (m.setup.teams === 2 && m.setup.levels.every((l) => !l)) ? fog : { teams: m.setup.teams, ally: m.setup.ally, absent: m.setup.absent, names: m.names, ...fog };
   }
 

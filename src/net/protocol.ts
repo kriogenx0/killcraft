@@ -4,7 +4,7 @@ import type { EntRow, FxEvent } from './snapshot.ts';
 import type { Production } from '../game/state.ts';
 import type { UpgradeTrack } from '../data/era.ts';
 import type { SideSummary } from '../game/stats.ts';
-import type { Difficulty, FogMode, Mode, SeatPick, WeatherMode } from '../data/setup.ts';
+import type { Difficulty, FogMode, MapKind, MapPick, Mode, SeatPick, TerrainMode, WeatherMode } from '../data/setup.ts';
 import type { WeatherSnap } from '../game/weather.ts';
 
 export const MAX_NAME = 20;
@@ -30,6 +30,9 @@ export interface RoomView {
   fog?: FogMode;
   /** weather the host picked */
   weather?: WeatherMode;
+  /** the map and terrain the host picked (Random and Grassland if left out) */
+  map?: MapPick;
+  terrain?: TerrainMode;
   /** you're the host: you set the seats and start the game */
   host: boolean;
   hostName: string;
@@ -102,7 +105,7 @@ export type ClientMsg =
   | { k: 'create'; game?: string }
   | { k: 'join'; game: string }
   /** the host sets up their room: how the sides line up, or who sits in a seat (a computer, open for a person, or closed) */
-  | { k: 'room'; mode?: Mode; seat?: number; pick?: SeatPick | 'open'; fog?: FogMode; weather?: WeatherMode }
+  | { k: 'room'; mode?: Mode; seat?: number; pick?: SeatPick | 'open'; fog?: FogMode; weather?: WeatherMode; map?: MapPick; terrain?: TerrainMode }
   /** the host starts their room's game */
   | { k: 'begin' }
   | { k: 'leave' }
@@ -186,6 +189,9 @@ export interface MatchShape {
   fog?: FogMode;
   /** weather, when it isn't Storms (the default) */
   weather?: WeatherMode;
+  /** the map's shape, when it isn't Classic, and its terrain, when it isn't Grassland */
+  map?: MapKind;
+  terrain?: TerrainMode;
 }
 
 export type ServerMsg =

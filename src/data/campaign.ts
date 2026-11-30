@@ -128,8 +128,10 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'two-workers', name: 'Two Workers', maxEra: 0, small: 68, // half the full map's area (Alex: "Level 2 map half size")
-    guard: ['swordsman', 'swordsman', 'crossbowman'], calm: 900, // Alex: "Level 2 is too difficult"
-    brief: 'The usual start: a Town Hall and two Workers, plus two Footmen and a Crossbowman, against one Easy computer. It won\'t attack in earnest for the first 15 minutes, so build up.',
+    guard: ['swordsman', 'swordsman', 'crossbowman'], // Alex: "Level 2 is too difficult"
+    // Alex: "Mission 2 should not have an ally. Enemy should be a lot of sparse enemies without a base"
+    scatter: [...rep('swordsman', 10), ...rep('crossbowman', 8), ...rep('knight', 2)], patches: 10,
+    brief: 'The usual start: a Town Hall and two Workers, plus two Footmen and a Crossbowman. There is no enemy town: small groups of enemy soldiers are camped all over the map. They stay put, so build up an army, then hunt every one of them down.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 2202 }),
   },
   {
