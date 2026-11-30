@@ -3,7 +3,7 @@
 // hull below it; entities3d floats them on the water's surface and rocks them on the swell.
 // The Shipyard faces +z like the other structures and stands out on the water on piles.
 import * as THREE from 'three';
-import { along, across, group, mesh, rot, scl, type Model, type Parts } from './model_kit.ts';
+import { along, across, group, mesh, rod, rot, scl, type Model, type Parts } from './model_kit.ts';
 import { M, box, cyl, mat, prism, teamMat, teamPaint, torus } from './materials.ts';
 import { ball, loftX, slab } from './shapes.ts';
 import type { UnitType } from '../../../data/unit.ts';
@@ -374,36 +374,91 @@ export function shipyard(team: number, look: 0 | 1 | 2 | 3): Model {
 // ---------------------------------------------------------------- the Oil Rig
 
 /**
- * The Oil Rig: a platform on legs out at sea with a drilling tower, a storage tank and a flare stack.
- * Timber on piles in the Medieval age, steel from the Industrial age on. 2x2 tiles, centred.
+ * The Oil Rig: an offshore platform. Four thick legs stand in the sea and carry a two-level deck;
+ * a tall lattice derrick rises over the well at one corner, a slewing crane works the other, the
+ * crew's quarters carry a helipad (a lookout in the Medieval age) out over the water, and a flare
+ * boom juts out with its flame. Timber in the Medieval age, painted steel from the Industrial age on.
+ * 2x2 tiles, centred; +x is the derrick side.
  */
 export function oilRig(team: number, look: 0 | 1 | 2 | 3): Model {
   const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
-  const wood = look <= 1, frame = wood ? M.timber() : M.darkSteel(), deck = wood ? M.wood() : M.steel();
-  // legs standing in the water, braced
-  for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) root.add(mesh(cyl(0.07, 0.09, 0.7, 8), frame, x, -0.1, z));
-  for (const z of [-0.7, 0.7]) root.add(across(mesh(cyl(0.025, 0.025, 1.4, 5), frame, 0, 0.05, z)).rotateY(Math.PI / 2));
-  root.add(mesh(box(1.8, 0.1, 1.8), deck, 0, 0.28, 0));
-  root.add(mesh(box(1.84, 0.04, 1.84), wood ? M.darkWood() : M.hazard(), 0, 0.22, 0));
-  // the drilling tower: four legs leaning in to a crown block
-  const top = 1.6, tx = -0.35, tz = -0.3;
-  for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
-    const leg = mesh(cyl(0.022, 0.03, top, 5), frame, tx + x * 0.55, 0.33 + top / 2, tz + z * 0.55);
-    leg.rotation.set(z * 0.28, 0, -x * 0.28);
-    root.add(leg);
+  const wood = look <= 1, modern = look >= 3;
+  const legM = wood ? M.timber() : mat(modern ? '#d8dde2' : '#c9b48a', { rough: 0.5, metal: 0.3 });
+  const frame = wood ? M.darkWood() : mat(modern ? '#e06a1c' : '#b84a24', { rough: 0.6, metal: 0.3 }); // the derrick and braces: rig orange / rust red
+  const deckM = wood ? M.wood() : M.darkSteel(), rail = wood ? M.timber() : M.hazard();
+  // four legs from the sea bed, with braces between them below the deck
+  const L = 0.72;
+  for (const x of [-L, L]) for (const z of [-L, L]) {
+    root.add(mesh(cyl(0.11, 0.14, 0.9, 12), legM, x, -0.15, z));
+    if (!wood) root.add(mesh(cyl(0.125, 0.125, 0.05, 12), M.hazard(), x, 0.0, z)); // a painted band at the waterline
   }
-  for (let k = 1; k <= 3; k++) root.add(mesh(box(0.5 - k * 0.1, 0.025, 0.5 - k * 0.1), frame, tx, 0.33 + k * top / 4, tz));
-  root.add(mesh(box(0.16, 0.1, 0.16), M.dark(), tx, 0.35 + top, tz));
-  // storage tank in team colours
-  root.add(mesh(cyl(0.26, 0.26, 0.42, 16), wood ? M.wood() : M.steel(), 0.45, 0.54, 0.4));
-  root.add(mesh(cyl(0.27, 0.27, 0.06, 16), tm, 0.45, 0.62, 0.4));
-  // crew hut
-  root.add(mesh(box(0.5, 0.32, 0.4), wood ? M.plaster() : M.lightConcrete(), 0.45, 0.49, -0.45));
-  root.add(mesh(box(0.54, 0.04, 0.44), wood ? M.thatch() : M.metalRoof(), 0.45, 0.67, -0.45));
-  // flare stack (industrial) or a lantern pole (medieval), with the team flag
-  root.add(mesh(cyl(0.025, 0.03, 0.9, 6), frame, -0.75, 0.78, 0.75));
-  const flag = group(-0.75, 1.15, 0.75, mesh(box(0.26, 0.15, 0.01), tm, 0.13, 0, 0));
+  for (const [a, b] of [[[-L, -L], [L, -L]], [[-L, L], [L, L]], [[-L, -L], [-L, L]], [[L, -L], [L, L]]] as [number, number][][]) {
+    root.add(rod([a[0], 0.06, a[1]], [b[0], 0.3, b[1]], 0.025, frame));
+    root.add(rod([a[0], 0.3, a[1]], [b[0], 0.06, b[1]], 0.025, frame));
+  }
+  // the lower deck (pipes and tanks), the upper deck over it
+  root.add(mesh(box(1.9, 0.08, 1.9), deckM, 0, 0.36, 0));
+  root.add(mesh(box(1.94, 0.03, 1.94), wood ? M.timber() : tm, 0, 0.31, 0)); // team-coloured edge
+  for (const z of [-0.2, 0.05]) root.add(along(mesh(cyl(0.05, 0.05, 1.2, 10), wood ? M.wood() : M.steel(), -0.2, 0.48, z)));
+  root.add(mesh(box(1.7, 0.06, 1.1), deckM, 0.05, 0.62, -0.35));
+  for (const [x, z] of [[-0.75, -0.85], [0.85, -0.85], [-0.75, 0.15], [0.85, 0.15]]) root.add(mesh(box(0.05, 0.24, 0.05), legM, x, 0.5, z));
+  // railings round the upper deck
+  for (const z of [-0.9, 0.2]) root.add(mesh(box(1.7, 0.02, 0.02), rail, 0.05, 0.74, z));
+  // the derrick: a tall tapering lattice tower over the well
+  const dx = 0.45, dz = -0.45, base = 0.65, top = 2.25, wb = 0.26, wt = 0.07;
+  const at = (t: number, sx: number, sz: number): [number, number, number] => {
+    const w = wb + (wt - wb) * t;
+    return [dx + sx * w, base + (top - base) * t, dz + sz * w];
+  };
+  const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of corners) root.add(rod(at(0, sx, sz), at(1, sx, sz), 0.022, frame, 5));
+  const LV = 6;
+  for (let k = 0; k < LV; k++) {
+    const t0 = k / LV, t1 = (k + 1) / LV;
+    for (let c = 0; c < 4; c++) {
+      const [ax, az] = corners[c], [bx, bz] = corners[(c + 1) % 4];
+      root.add(rod(at(t1, ax, az), at(t1, bx, bz), 0.011, frame, 4)); // the ring
+      root.add(rod(at(t0, ax, az), at(t1, bx, bz), 0.008, frame, 4)); // the cross brace
+    }
+  }
+  root.add(mesh(box(0.2, 0.1, 0.2), wood ? M.timber() : M.darkSteel(), dx, top + 0.05, dz)); // crown block
+  root.add(mesh(cyl(0.008, 0.008, top - base - 0.2, 4), M.dark(), dx, (top + base) / 2, dz)); // the drill line
+  root.add(mesh(box(0.5, 0.05, 0.5), deckM, dx, base + 0.02, dz)); // drill floor
+  // the crew's quarters, with a helipad (a lookout platform before aircraft) out over the water
+  const qx = -0.45, qz = 0.6;
+  root.add(mesh(box(0.8, 0.42, 0.55), wood ? M.plaster() : mat(modern ? '#f2f2ee' : '#d8d0c0', { rough: 0.7 }), qx, 0.61, qz));
+  for (let i = 0; i < 4; i++) root.add(mesh(box(0.11, 0.07, 0.01), M.window(), qx - 0.28 + i * 0.19, 0.66, qz + 0.28));
+  if (wood) root.add(mesh(prism(0.85, 0.6, 0.22), M.thatch(), qx, 0.93, qz).rotateY(Math.PI / 2));
+  else {
+    const pad = group(qx - 0.25, 0.86, qz + 0.15);
+    pad.add(mesh(cyl(0.48, 0.48, 0.04, 20), M.darkSteel(), 0, 0, 0));
+    pad.add(mesh(torus(0.4, 0.018, 4, 24), M.hazard(), 0, 0.025, 0).rotateX(Math.PI / 2));
+    // the H
+    for (const x of [-0.1, 0.1]) pad.add(mesh(box(0.04, 0.01, 0.26), M.white(), x, 0.03, 0));
+    pad.add(mesh(box(0.2, 0.01, 0.04), M.white(), 0, 0.03, 0));
+    for (const [x, z] of [[0.3, -0.3], [-0.3, 0.3]]) pad.add(rod([x, -0.02, z], [x * 0.4 + 0.25, -0.3, z * 0.4 - 0.15], 0.015, frame, 4));
+    root.add(pad);
+  }
+  // a slewing crane on a pedestal at the derrick's side
+  root.add(mesh(cyl(0.07, 0.09, 0.4, 10), legM, 0.75, 0.6, 0.6));
+  const crane = group(0.75, 0.82, 0.6);
+  crane.add(mesh(box(0.18, 0.14, 0.16), wood ? M.timber() : M.hazard(), 0, 0.05, 0));
+  crane.add(rod([0, 0.08, 0], [-0.75, 0.6, 0.1], 0.02, wood ? M.timber() : M.hazard(), 5));
+  crane.add(mesh(cyl(0.004, 0.004, 0.45, 4), M.dark(), -0.75, 0.37, 0.1));
+  crane.add(mesh(box(0.06, 0.05, 0.06), M.darkSteel(), -0.75, 0.13, 0.1));
+  parts.crane = crane;
+  root.add(crane);
+  // flare boom jutting out over the sea, with its flame (a beacon fire in the Medieval age)
+  const fb: [number, number, number] = [-0.95, 0.66, -0.75], ft: [number, number, number] = [-1.45, 1.05, -1.2];
+  root.add(rod(fb, ft, 0.03, frame, 5));
+  root.add(rod([fb[0], 0.4, fb[2]], [(fb[0] + ft[0]) / 2, (fb[1] + ft[1]) / 2, (fb[2] + ft[2]) / 2], 0.015, frame, 4));
+  const flame = mat('#ff8a20', { rough: 1, emissive: '#ff6a10', emissiveIntensity: 1.6 });
+  root.add(mesh(new THREE.ConeGeometry(0.07, 0.24, 8), flame, ft[0], ft[1] + 0.12, ft[2]));
+  root.add(mesh(new THREE.ConeGeometry(0.035, 0.14, 6), mat('#ffe080', { rough: 1, emissive: '#ffd040', emissiveIntensity: 2 }), ft[0], ft[1] + 0.08, ft[2]));
+  // the team flag on the derrick's crown
+  root.add(mesh(cyl(0.01, 0.01, 0.3, 5), M.darkSteel(), dx, top + 0.25, dz));
+  const flag = group(dx, top + 0.33, dz, mesh(box(0.24, 0.13, 0.01), tm, 0.12, 0, 0));
   parts.flag = flag;
   root.add(flag);
-  return { root, parts, height: 2.0 };
+  return { root, parts, height: 2.6 };
 }
