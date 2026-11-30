@@ -139,12 +139,12 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   hellblade: { element: 'fire', dmg: 110, range: 1.4, cd: 2.4, proj: 'melee', speed: 0, splash: 34, vs: { none: 0.9, light: 1, heavy: 1, building: 1.4, air: 0 } },
   // ships (game/naval.ts): a longship's archers, a speed boat's machine gun and depth charges, an ironclad's big gun, torpedoes,
   // a destroyer's dual-purpose guns and depth charges, a cruiser's long-range missiles
-  shipbow: { dmg: 15, range: 5, cd: 1.1, proj: 'bolt', speed: 520, splash: 0, vs: { none: 1, light: 1.1, heavy: 0.35, building: 0.3, air: 1.1 } },
-  boatgun: { dmg: 9, range: 4.5, cd: 0.35, proj: 'bullet', speed: 0, splash: 0, deep: true, vs: { none: 1.2, light: 0.9, heavy: 0.2, building: 0.25, air: 0.6 } },
-  navalcannon: { dmg: 62, range: 6.5, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.55, light: 1, heavy: 1, building: 1.2, air: 0 } },
+  shipbow: { dmg: 15, range: 4.5, cd: 1.1, proj: 'bolt', speed: 520, splash: 0, vs: { none: 0.8, light: 1.1, heavy: 0.35, building: 0.3, air: 1.1 } },
+  boatgun: { dmg: 9, range: 4, cd: 0.45, proj: 'bullet', speed: 0, splash: 0, deep: true, vs: { none: 0.7, light: 0.9, heavy: 0.2, building: 0.25, air: 0.6 } },
+  navalcannon: { dmg: 62, range: 6, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.35, light: 1, heavy: 0.85, building: 1.2, air: 0 } },
   torpedo: { dmg: 120, range: 4.5, cd: 3.6, proj: 'rocket', speed: 170, splash: 0, deep: true, naval: true, vs: { none: 0, light: 1.2, heavy: 1.3, building: 0, air: 0 } },
-  navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, vs: { none: 0.6, light: 1.4, heavy: 0.8, building: 0.5, air: 1.4 } },
-  cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.6, light: 0.9, heavy: 1, building: 1.6, air: 0 } },
+  navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, vs: { none: 0.4, light: 1.4, heavy: 0.5, building: 0.5, air: 1.4 } },
+  cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.35, light: 0.7, heavy: 1, building: 1.6, air: 0 } },
 };
 
 /** Chain lightning leaps to foes within this many px of the last one struck... */
