@@ -130,10 +130,20 @@ function lustHalo(e: Ent, m: Model, base: number): THREE.Mesh {
   return o;
 }
 
+/**
+ * Effects are looks only: clicks and taps pass through them to the unit's own model (and to units
+ * behind it), so a Shield bubble or ice block never widens what selects the unit.
+ */
+const noPick = (): void => {};
+function unpickable<T extends THREE.Object3D>(o: T): T {
+  o.traverse((c) => { c.raycast = noPick; });
+  return o;
+}
+
 /** Add or remove an effect's extra meshes on a model. */
 function toggle(m: Model, key: string, on: boolean, make: () => THREE.Object3D): void {
   const cur = m.root.userData[key] as THREE.Object3D | undefined;
-  if (on && !cur) { const o = make(); m.root.add(o); m.root.userData[key] = o; }
+  if (on && !cur) { const o = unpickable(make()); m.root.add(o); m.root.userData[key] = o; }
   else if (!on && cur) { m.root.remove(cur); m.root.userData[key] = undefined; }
 }
 
@@ -156,7 +166,7 @@ function shieldBubble(m: Model, e: Ent): void {
     b.position.y = h * 0.45;
     b.renderOrder = 4;
     b.userData.net = net;
-    m.root.add(b);
+    m.root.add(unpickable(b));
     m.root.userData.shield = b;
   } else if (!on && b) {
     m.root.remove(b);
@@ -189,7 +199,7 @@ export function statusFx(m: Model, e: Ent, dt: number): void {
     ice.scale.set(r * 1.25 + 0.05, h * 0.6, r * 1.25 + 0.05);
     ice.position.y = h * 0.45;
     ice.renderOrder = 3;
-    m.root.add(ice);
+    m.root.add(unpickable(ice));
     m.root.userData.ice = ice;
   } else if (!fz && ice) {
     m.root.remove(ice);
