@@ -13,10 +13,14 @@ import { withoutSnow } from './snowcover3d.ts';
 const PIC_W = 256, PIC_H = 192;
 /** Where the model goes, as fractions of the picture: clear of the cost (top) and the name (bottom). */
 const PIC_FIT = { x0: 0.07, x1: 0.93, y0: 0.2, y1: 0.8 };
+/** Units in their train buttons: zoomed in further, the figure reaching up past the cost and down behind
+ *  the name, and wide machines running off the sides a little. */
+const UNIT_PIC_FIT = { x0: -0.1, x1: 1.1, y0: 0.1, y1: 0.92 };
 /** Selection chips: a small square picture with the model filling almost all of it, no text to clear. */
 const CHIP = 96;
-/** The model's feet sit on the bottom edge and wide models (tanks, rotors) may run off the sides a little. */
-const CHIP_FIT = { x0: -0.12, x1: 1.12, y0: 0.03, y1: 0.97 };
+/** A close-up: the top of the model touches the top edge and its legs run off the bottom (where the health
+ *  strip sits), and wide models (tanks, rotors) run off the sides. */
+const CHIP_FIT = { x0: -0.45, x1: 1.45, y0: 0.02, y1: 1.32 };
 type Fit = typeof PIC_FIT;
 
 /** Backdrop per age: Medieval torchlit earth, Industrial olive drab, Modern steel blue. */
@@ -86,7 +90,7 @@ export function unitIcon(type: UnitType, team: number): string | null {
   if (!gl) return null;
   const m = unitModel(type, team);
   m.root.rotation.y = -0.5; // facing the viewer's right, three-quarters on
-  const url = snap(gl, m, ageOf(UNIT[type].era));
+  const url = snap(gl, m, ageOf(UNIT[type].era), PIC_W, PIC_H, UNIT_PIC_FIT);
   cache.set(key, url);
   return url;
 }

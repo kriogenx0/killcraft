@@ -53,6 +53,7 @@ import { resetEntities3d, syncEntities } from './render3d/entities3d.ts';
 import { initFx3d, updateFx3d } from './render3d/fx3d.ts';
 import { initBlood3d, updateBlood3d } from './render3d/blood3d.ts';
 import { initBurning, updateBurning } from './render3d/burn3d.ts';
+import { initShells3d, updateShells3d } from './render3d/shells3d.ts';
 import { animatePortals3d, initPortals3d } from './render3d/portals3d.ts';
 import { animateHellGate3d, initHellGate3d } from './render3d/hellgate3d.ts';
 import { initWeather3d, updateWeather3d } from './render3d/weather3d.ts';
@@ -249,6 +250,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     initFx3d();
     initBlood3d();
     initBurning();
+    initShells3d();
     initSnow3d();
   };
 
@@ -760,6 +762,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       updateSnow3d(V.paused ? 0 : dt);
       updateSnowCover();
       updateSeasons();
+      updateShells3d(V.paused ? 0 : dt);
       updateBurning(V.paused ? 0 : dt);
       animatePortals3d(dt);
       animateHellGate3d(dt);

@@ -425,6 +425,12 @@ export const ORB_COL: Partial<Record<string, string>> = { fireball: '#ffa040', m
 /** How high each kind of projectile arcs (fraction of the distance, and a cap in px). */
 const ARC: Record<string, [number, number]> = { shell: [0, 0], rocket: [0.12, 30], bolt: [0.08, 18], boulder: [0.4, 150], orb: [0.15, 40], ground: [0.35, 320] };
 
+/** How steeply a shell lobbed at a spot is climbing (+) or diving (-) right now: rise over run, for drawing it nose first. */
+export function lobSlope(p: Projectile): number {
+  const k = clamp(p.tr / Math.max(p.d0, 1), 0, 1), h = p.sky ? 0 : Math.min(ARC.ground[1], p.d0 * ARC.ground[0]);
+  return (4 - p.z0 + Math.PI * Math.cos(k * Math.PI) * h) / Math.max(p.d0, 1);
+}
+
 /** A lobbed shell lands: everything near the spot takes damage, falling off toward the edge of the blast. */
 function shellLands(wt: WeaponType, x: number, y: number, src: Ent | null, team: number): void {
   const w = WEAPON[wt];
@@ -453,7 +459,8 @@ export function updProjs(dt: number): void {
       const k = clamp(p.tr / Math.max(p.d0, 1), 0, 1), [arc, cap] = ARC.ground;
       p.z = lerp(p.z0, 4, k) + (p.sky ? 0 : Math.sin(k * Math.PI) * Math.min(cap, p.d0 * arc));
       if (p.kind === 'orb') part('flash', p.x, p.y, { max: 0.3, size: 9, z: p.z, col: ORB_COL[p.weapon] ?? null });
-      if (Math.random() < 0.5) part('trail', p.x, p.y - p.z, { max: 0.5, size: p.kind === 'orb' ? 4 : 2, soft: true });
+      // shells leave their own smoke trail in the view (render3d/shells3d.ts)
+      if (p.kind !== 'shell' && Math.random() < 0.5) part('trail', p.x, p.y - p.z, { max: 0.5, size: p.kind === 'orb' ? 4 : 2, soft: true });
       if (dist <= st + 2) { p.dead = true; if (p.sky) stoneLands(p.gx, p.gy); else shellLands(p.weapon as WeaponType, p.gx, p.gy, valid(p.src), p.team); }
       else { p.x += (dx / dist) * st; p.y += (dy / dist) * st; }
       continue;

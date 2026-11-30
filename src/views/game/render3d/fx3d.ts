@@ -13,6 +13,7 @@ import { midHeight } from './entities3d.ts';
 import { groundY, heightAt, standLift, surfaceY } from './heights.ts';
 import { ORB_COL } from '../../../game/combat.ts';
 import { fiery } from './burn3d.ts';
+import { heavyShell } from './shells3d.ts';
 
 const CAP = 1600;
 const layer = new THREE.Group();
@@ -241,8 +242,8 @@ const STREAK: Record<string, [number, number, number, number, number]> = {
 function updateProjectiles(): void {
   const used: Record<string, number> = { shell: 0, rocket: 0, bolt: 0, boulder: 0, orb: 0 };
   for (const p of G.projs) {
-    // fireballs, meteors and fire breath are drawn as flames: burn3d.ts
-    if (p.kind === 'melee' || !seenAt(p.x, p.y) || fiery(p)) continue;
+    // fireballs, meteors and fire breath are drawn as flames (burn3d.ts), artillery shells as shells (shells3d.ts)
+    if (p.kind === 'melee' || !seenAt(p.x, p.y) || fiery(p) || heavyShell(p)) continue;
     const key = p.kind === 'orb' ? `orb|${p.weapon}` : p.kind;
     const pool = (projPools[key] ??= []);
     used[key] ??= 0;
