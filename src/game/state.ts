@@ -196,6 +196,10 @@ export interface Ent extends Target {
   burnT?: number;
   /** game time the unit's current (or last) burn began: a burn runs its course from here, then rests (BURN_REST) */
   burnAt?: number;
+  /** game time this fire first caught (re-lights soon after count as the same fire): it's out by fireAt + BURN_MAX */
+  fireAt?: number;
+  /** seconds of a Medic's care while burning, toward beating the flames out (MEDIC_DOUSE) */
+  tendT?: number;
   poisonT?: number;
   wetT?: number;
   sludgeT?: number;

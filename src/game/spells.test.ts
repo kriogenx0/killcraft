@@ -8,7 +8,7 @@ import { addUnit } from './entity.ts';
 import { dealDamage, fire, updProjs } from './combat.ts';
 import { applyElement, burning, cast, frozen, lusting, poisoned, shielded, sludged, updCaster, wet } from './spells.ts';
 import { setOrder } from './order.ts';
-import { BURN_REST, BURN_TIME, SHIELD_HP, SPELL, WET_SHOCK, WRECK_BURN_AT } from '../data/spells.ts';
+import { BURN_COOL, BURN_MAX, BURN_REST, BURN_TIME, MEDIC_DOUSE, SHIELD_HP, SPELL, WET_SHOCK, WRECK_BURN_AT } from '../data/spells.ts';
 import { UNIT } from '../data/unit.ts';
 import { mulberry32 } from '../util/math.ts';
 
@@ -241,13 +241,38 @@ describe('elements', () => {
     expect(burning(tank)).toBe(false);
   });
 
-  it('a Medic puts out the fire on whoever it tends', () => {
+  it('a Medic puts out the fire on whoever it tends after a few seconds of care', () => {
     const medic = addUnit('medic', 1, 23 * TS, y), man = addUnit('rifleman', 1, 24 * TS, y);
     man.stance = 'passive';
     applyElement(man, 'fire', null);
     setOrder(medic, { t: 'heal', tgt: man.id, ox: medic.x, oy: medic.y, sent: true });
-    run(1);
+    run(MEDIC_DOUSE - 1);
+    expect(burning(man)).toBe(true); // still being seen to
+    run(1.5);
     expect(burning(man)).toBe(false);
+    expect(man.burnT).toBe(0);
+  });
+
+  it('nothing burns for good: a unit kept under fire is out within BURN_MAX, then cools off', () => {
+    const a = addUnit('rifleman', 1, 24 * TS, y);
+    a.stance = 'passive';
+    a.hp = a.maxhp = 1e6;
+    const t0 = G.gameT;
+    let lastLit = t0;
+    // a flamer that never lets up
+    while (G.gameT < t0 + BURN_MAX + 5) {
+      applyElement(a, 'fire', null);
+      if (Math.random() < 0.15) applyElement(a, 'sludge', null); // sludge can't stretch it past the cap either
+      run(0.25);
+      if (burning(a)) lastLit = G.gameT;
+    }
+    expect(lastLit - t0).toBeLessThanOrEqual(BURN_MAX + 0.1);
+    expect(burning(a)).toBe(false);
+    // and it stays out for a good while before it can catch again
+    while (G.gameT < lastLit + BURN_COOL - 0.5) { applyElement(a, 'fire', null); run(0.25); expect(burning(a)).toBe(false); }
+    run(1);
+    applyElement(a, 'fire', null);
+    expect(burning(a)).toBe(true);
   });
 
   it('a damage tick of burning credits the unit that lit it', () => {
