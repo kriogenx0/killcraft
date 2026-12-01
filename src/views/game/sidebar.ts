@@ -149,7 +149,7 @@ function holdOrCancel(type: Buildable): void {
 export function refreshSidebar(): void {
   const gated = lockedResearch(V.team), structures = [...available(V.team, 'structure'), ...available(V.team, 'tech'), ...available(V.team, 'hospital'), ...available(V.team, 'armory'), ...gated], units: Buildable[] = unitSlots(V.team);
   // every unit of the age keeps its place (Worker first); ones it can't train yet are greyed out
-  const trainable = new Set<Buildable>([...available(V.team, 'infantry'), ...available(V.team, 'vehicle'), ...available(V.team, 'air')]);
+  const trainable = new Set<Buildable>([...available(V.team, 'infantry'), ...available(V.team, 'vehicle'), ...available(V.team, 'air'), ...available(V.team, 'naval')]);
   const key = `${V.team}|${eraOf(V.team)}|${Object.values(G.upg[V.team] ?? {}).join()}|${structures.join()}|${units.join()}`;
   if (key !== listKey) { listKey = key; rebuild(structures, units); }
   const live = new Set(liveProducers());
