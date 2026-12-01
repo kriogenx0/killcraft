@@ -521,6 +521,8 @@ export const G = {
   layout: null as MapLayout | null,
   /** each side on its own island, with sea between (campaign mission 5): only aircraft cross */
   islands: false,
+  /** no way across the water but ships: no wading between islands and no map portals (campaign sea missions) */
+  cutOff: false,
   /** the computers against the player make a few small raids early on (campaign missions 3 and 5, see ai.ts military) */
   raids: false,
   /** how those raids go, if not the usual three every 150s of up to 3 troops (Alex: mission 3 rushes) */

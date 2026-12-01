@@ -426,11 +426,18 @@ describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', ()
     expect(G.banned).not.toContain('ironclad');
     expect(G.banned).toContain('destroyer');
     // Alex: "The first mission should not have airfield"
-    for (const t of ['airfield', 'biplane', 'balloon']) expect(G.banned).toContain(t);
+    for (const t of ['airfield', 'biplane', 'balloon', 'flak', 'griffin', 'harpy', 'dragon']) expect(G.banned).toContain(t);
+    expect(available(0, 'air')).toEqual([]);
     expect(G.ents.filter((e) => e.type === 'yard').length).toBe(2);
     expect(landPath(), 'troops walk to the enemy').toBe(false);
-    // oil out at sea for the Work Boats' rigs
-    expect(G.oilField.some((v, k) => v > 0 && (G.terr[k] === WATER || G.terr[k] === SHALLOW))).toBe(true);
+    // oil out at sea for the Work Boats' rigs, one just off the player's shore that shows through the fog (Alex couldn't find it)
+    const [yx, yy] = mapLayout().yards[0];
+    const seaOil = Array.from(G.oilField.keys()).filter((k) => G.oilField[k] > 0 && (G.terr[k] === WATER || G.terr[k] === SHALLOW));
+    const home = seaOil.filter((k) => Math.hypot(k % MW - yx, Math.floor(k / MW) - yy) < 32);
+    expect(home.length).toBeGreaterThan(0);
+    expect(home.every((k) => G.sight[0][k] > 0)).toBe(true);
+    // Alex: "Mission Shipwrights should not have a portal"
+    expect(G.portals).toEqual([]);
     // missions before it have no ships, even on islands
     expect(bannedIn(MISSIONS[i - 1])).toContain('shipyard');
   });

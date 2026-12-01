@@ -143,7 +143,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const dry = !hasSea(start.map ?? 'classic') || !!start.layout || !!start.small;
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, cutOff: !!start.cutOff, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });
@@ -164,7 +164,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const { yards, ore } = mapLayout();
   for (const [x, y] of ore) if (!gate || !onGate(x, y)) addSource(x, y); // the Gate of Hell stands in for the middle field's rock
   // sea shoals and oil slicks for Work Boats, on skirmish maps with a big sea (game/sea_map.ts)
-  if (!start.layout && !start.small) for (const [x, y] of placeSeaCatch(G.seed)) addSource(x, y);
+  if (!start.layout && !start.small) for (const [x, y] of placeSeaCatch(G.seed, !!start.cutOff)) addSource(x, y);
   const scattered = (team: number) => !!start.scatter?.length && G.ally[team] !== G.ally[0];
   yards.forEach(([x, y], team) => {
     if (G.absent[team]) return;
@@ -220,7 +220,29 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   initCows();
   initWeather(start.weather ?? 'storms');
   initWildfire();
+  if (start.cutOff) chartHomeOil();
   updFog();
+}
+
+/**
+ * Each side knows where the oil off its own shore is (Alex couldn't find the sea oil on Shipwrights):
+ * the nearest offshore oil starts explored, so it shows through the fog and on the minimap.
+ */
+function chartHomeOil(): void {
+  mapLayout().yards.forEach(([yx, yy], team) => {
+    const sight = G.sight[team];
+    if (!sight) return;
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < MW * MH; i++) {
+      if (G.oilField[i] <= 0 || !floatable(G.terr[i])) continue;
+      const d = Math.hypot(i % MW - yx - 1, ((i / MW) | 0) - yy - 1);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    const bx = best % MW, by = (best / MW) | 0;
+    for (let y = by - 5; y <= by + 5; y++) for (let x = bx - 5; x <= bx + 5; x++)
+      if (x >= 0 && y >= 0 && x < MW && y < MH && Math.hypot(x - bx, y - by) <= 5 && !sight[y * MW + x]) sight[y * MW + x] = 1;
+  });
 }
 
 /** Put a side's units in small groups at these spots (round-robin), each on open ground by its spot. */
