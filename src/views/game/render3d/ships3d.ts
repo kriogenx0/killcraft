@@ -4,7 +4,7 @@
 // The Shipyard faces +z like the other structures and stands out on the water on piles.
 import * as THREE from 'three';
 import { along, across, group, mesh, rod, rot, scl, type Model, type Parts } from './model_kit.ts';
-import { M, box, cyl, mat, prism, teamMat, teamPaint, torus } from './materials.ts';
+import { M, box, cone, cyl, mat, prism, teamMat, teamPaint, torus } from './materials.ts';
 import { ball, loftX, slab } from './shapes.ts';
 import type { UnitType } from '../../../data/unit.ts';
 
@@ -442,7 +442,14 @@ export function oilRig(team: number, look: 0 | 1 | 2 | 3): Model {
   plat.add(mesh(box(0.8, 0.42, 0.55), wood ? M.plaster() : mat(modern ? '#f2f2ee' : '#d8d0c0', { rough: 0.7 }), qx, 0.61, qz));
   for (let i = 0; i < 4; i++) plat.add(mesh(box(0.11, 0.07, 0.01), M.window(), qx - 0.28 + i * 0.19, 0.66, qz + 0.28));
   if (wood) plat.add(mesh(prism(0.85, 0.6, 0.22), M.thatch(), qx, 0.93, qz).rotateY(Math.PI / 2));
-  else {
+  else if (!modern) {
+    // Industrial: a slate roof with a stovepipe, and a riveted water tank on stilts beside the quarters
+    plat.add(rot(mesh(prism(0.85, 0.6, 0.2), M.slate(), qx, 0.92, qz), 0, Math.PI / 2, 0));
+    plat.add(mesh(cyl(0.03, 0.03, 0.22, 6), M.iron(), qx + 0.22, 1.0, qz - 0.1));
+    for (const [x, z] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]]) plat.add(mesh(box(0.025, 0.3, 0.025), M.iron(), -0.4 + x, 0.8, -0.3 + z));
+    plat.add(mesh(cyl(0.16, 0.16, 0.24, 12), mat('#7a5a48', { rough: 0.6, metal: 0.4 }), -0.4, 1.06, -0.3));
+    plat.add(mesh(cone(0.17, 0.08, 12), M.iron(), -0.4, 1.22, -0.3));
+  } else {
     const pad = group(qx - 0.25, 0.86, qz + 0.15);
     pad.add(mesh(cyl(0.48, 0.48, 0.04, 20), M.darkSteel(), 0, 0, 0));
     pad.add(mesh(torus(0.4, 0.018, 4, 24), M.hazard(), 0, 0.025, 0).rotateX(Math.PI / 2));

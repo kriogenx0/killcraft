@@ -248,7 +248,7 @@ export function unitSlots(team: number): UnitType[] {
 
 /**
  * Buildings whose upgrades open a unit (Alex, 2026-11-28: upgrading a Barracks, War Factory,
- * Airfield or Arcane Circle unlocks its next round): a unit of a later age needs the building that
+ * Airfield or Arcane Temple unlocks its next round): a unit of a later age needs the building that
  * trains it, and any it requires, upgraded to that age. The Harvester, the Modern ore gatherer,
  * is exempt so the economy never waits on a War Factory.
  */
