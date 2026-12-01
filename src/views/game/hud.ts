@@ -69,6 +69,8 @@ let armyMarkup = '';
 type SelTab = 'details' | 'orders';
 const SEL_TABS: readonly SelTab[] = ['details', 'orders'];
 let selTab: SelTab = 'details';
+/** the building whose Scrap is waiting to be confirmed */
+let scrapAsk: number | null = null;
 let selTabs: HTMLElement | null = null;
 
 function setSelTab(t: SelTab): void {
@@ -109,6 +111,7 @@ export const formatTime = (t: number): string => `${Math.floor(t / 60)}:${String
 
 export function setSelection(list: Ent[]): void {
   V.sel = list;
+  scrapAsk = null;
   V.keyGroup = null;
   if (V.mode?.t !== 'place') V.mode = null;
   refreshCommands(true);
@@ -238,6 +241,7 @@ export function commandList(): Command[] {
     ];
   if (first.kind === 'bld' && s.length === 1 && !first.done)
     return [{ id: 'scrap', label: 'Cancel', hotkey: BUILDING_KEYS.scrap, icon: ICON.scrap, tip: first.unpaid ? 'Call off this waiting site (nothing has been paid for it yet)' : 'Stop building this and get its whole price back' }];
+  if (first.kind === 'bld' && s.length === 1 && scrapAsk === first.id) return scrapConfirmCommands(first);
   if (first.kind === 'bld' && s.length === 1) {
     const list: Command[] = [{ id: 'repair', label: first.repairing ? 'Stop repair' : 'Repair', hotkey: BUILDING_KEYS.repair, icon: ICON.repair, tip: `Repair this building. Costs ore while it works: a full repair costs ${Math.round(REPAIR_SHARE * 100)}% of its ore price.`, disabled: first.hp >= first.maxhp && !first.repairing }];
     const up = upgradeCommand(first);
@@ -291,7 +295,10 @@ export function runCommand(id: string): void {
   else if (id === 'recruit' && s[0]) dispatch({ c: 'recruit', id: s[0].id });
   else if (id === 'upgrade' && s[0]) dispatch({ c: 'upgrade', id: s[0].id });
   else if (id.startsWith('revive:')) dispatch({ c: 'revive', team: Number(id.slice(7)) });
-  else if (id === 'scrap' && s[0]) { dispatch({ c: 'scrap', id: s[0].id }); V.sel = []; }
+  // Scrap asks first, naming what comes back (Alex, 2026-12-01); a site's Cancel refunds it all, so it doesn't
+  else if (id === 'scrap' && s[0] && s[0].done) scrapAsk = s[0].id;
+  else if ((id === 'scrap' || id === 'scrap:yes') && s[0]) { dispatch({ c: 'scrap', id: s[0].id }); V.sel = []; }
+  if (id !== 'scrap' || !s[0]?.done) scrapAsk = null;
   refreshCommands(true);
 }
 
@@ -304,7 +311,8 @@ export function runHotkey(key: string): boolean {
 
 export function refreshCommands(force = false): void {
   commands = commandList();
-  const markup = commandsHtml(commands, folded);
+  const s = ownSelected(), asking = scrapAsk !== null && s.length === 1 && s[0].id === scrapAsk;
+  const markup = (asking ? `<p class="command-confirm">${scrapQuestion(s[0])}</p>` : '') + commandsHtml(commands, folded);
   if (markup !== commandMarkup || force) {
     commandMarkup = markup;
     els.commands.innerHTML = markup;
@@ -680,9 +688,23 @@ export function initHud(e: HudEls): void {
   });
 }
 
-/** The Scrap button's tip: what tearing this building down pays back right now. */
-function scrapTip(b: Ent): string {
+/** What tearing this building down pays back right now: "150 ore, 40 wood". */
+function scrapGain(b: Ent): string {
   const r = scrapRefund(b);
   const parts = ([[r.ore, 'ore'], [r.wood, 'wood'], [r.oil, 'oil'], [r.aether, 'Aether']] as const).filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`);
-  return `Tear this building down and get ${parts.length ? parts.join(', ') : 'nothing'} back (half its price, less if it is damaged)`;
+  return parts.length ? parts.join(', ') : 'nothing';
+}
+
+/** The Scrap button's tip. */
+const scrapTip = (b: Ent): string => `Tear this building down and get ${scrapGain(b)} back (half its price, less if it is damaged). Asks first`;
+
+/** The question over the Scrap / Keep buttons. */
+const scrapQuestion = (b: Ent): string => `Scrap this ${bldDef(b).name}? You get back <b>${scrapGain(b)}</b>.`;
+
+/** While asking: Scrap (Delete again) or Keep (Esc). */
+function scrapConfirmCommands(b: Ent): Command[] {
+  return [
+    { id: 'scrap:yes', label: 'Scrap', hotkey: BUILDING_KEYS.scrap, icon: ICON.scrap, tip: `Tear it down for ${scrapGain(b)}` },
+    { id: 'scrap:no', label: 'Keep', hotkey: 'Escape', icon: ICON.cancel, tip: 'Keep this building' },
+  ];
 }
