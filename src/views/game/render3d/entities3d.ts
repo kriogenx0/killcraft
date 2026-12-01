@@ -3,7 +3,7 @@
 import { inHail } from '../../../game/weather.ts';
 import { updateBuildZone } from './build_zone3d.ts';
 import * as THREE from 'three';
-import { G, allied, loadOf, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
+import { G, allied, isOrganic, loadOf, unitDef, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
 import { WOOD_LOAD } from '../../../data/economy.ts';
 import { MH, MW, TS, floatable } from '../../../game/const.ts';
 import { BUILDING, isWall, type BldType } from '../../../data/building.ts';
@@ -116,7 +116,7 @@ function foundation(e: Ent): THREE.Mesh | null {
 }
 
 /** The turn (about y) that points a Shipyard's open side (+z) at the side of its footprint with the most water. */
-function seaward(e: Ent): number {
+function seaward(e: { tx: number; ty: number; w: number; h: number }): number {
   const wet = (x: number, y: number) => (x >= 0 && y >= 0 && x < MW && y < MH && floatable(G.terr[y * MW + x]) ? 1 : 0);
   let best = 0, most = -1;
   // +z, +x, -z, -x: each side's strip of tiles just past the footprint, two deep
@@ -389,7 +389,7 @@ const ringMats = { own: basic('#5f5'), enemy: basic('#f55'), neutral: basic('#ff
 let rally: THREE.Group | null = null;
 /** the army rally point (game/rally.ts) */
 let armyFlag: THREE.Group | null = null;
-let ghost: { type: BldType; look: number; group: THREE.Group; tiles: THREE.Mesh[]; foot: THREE.Mesh } | null = null;
+let ghost: { type: BldType; look: number; group: THREE.Group; tiles: THREE.Mesh[]; foot: THREE.Mesh; model: THREE.Object3D } | null = null;
 
 function basic(color: string, opacity = 0.9): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -540,7 +540,7 @@ function ghostFor(type: BldType): NonNullable<typeof ghost> {
   // the foundation it would stand on, sized each frame to the slope under the cursor
   const foot = new THREE.Mesh(new THREE.BoxGeometry(s, 1, s).translate(0, -0.5, 0), see);
   group.add(foot);
-  ghost = { type, look, group, tiles, foot };
+  ghost = { type, look, group, tiles, foot, model: model.root };
   overlays.add(group);
   return ghost;
 }
@@ -572,10 +572,15 @@ function updateGhost(): void {
   g.group.position.set(m.tx + s / 2, base, m.ty + s / 2);
   g.foot.visible = drop >= FOOT_MIN;
   g.foot.scale.y = drop + FOOT_SINK;
+  // a Shipyard or Oil Rig out on the water: no foundation, judged as a whole (its tiles are mostly sea),
+  // and the Shipyard turned to open onto the water as it will be built
+  const wet = reachOf(m.type) === 'sea' || reachOf(m.type) === 'rig';
+  if (wet) g.foot.visible = false;
+  g.model.rotation.y = m.type === 'shipyard' ? seaward({ tx: m.tx, ty: m.ty, w: s, h: s }) : 0;
   g.tiles.forEach((t, i) => {
     const x = m.tx + (i % s), y = m.ty + Math.floor(i / s);
     t.position.y = surfaceY(x + 0.5, y + 0.5) - base + 0.1;
-    const ok = near && tileFree(x, y, V.team) && !nearPortal(x, y);
+    const ok = wet ? m.ok : near && tileFree(x, y, V.team) && !nearPortal(x, y);
     (t.material as THREE.MeshBasicMaterial).color.set(ok ? '#4f4' : '#f33');
   });
 }
@@ -676,7 +681,8 @@ export function syncEntities(dt: number): void {
 
 // ---- a subtle red flash on a unit when it's struck ----
 
-const HIT_RED = new THREE.Color('#ff2010'), HIT_GLOW = 0.3, HIT_FADE = 280; // peak share of red; fade in ms
+// machines (tanks, aircraft, ships, cyborgs) flash a hot metal glow, never blood red (Alex 2026-12-01)
+const HIT_RED = new THREE.Color('#ff2010'), HIT_METAL = new THREE.Color('#ffd9a0'), HIT_GLOW = 0.3, HIT_FADE = 280; // peak share of red; fade in ms
 type Lit = THREE.Material & { emissive: THREE.Color; emissiveIntensity: number };
 interface HitState { mats: { m: Lit; e: THREE.Color; i: number }[]; at: number; on: boolean; orig: [THREE.Mesh, THREE.Material | THREE.Material[]][] }
 
@@ -701,6 +707,9 @@ function hitState(m: Model): HitState {
   return h;
 }
 
+/** soldiers, creatures and demons, as opposed to machines */
+const living = (e: Ent): boolean => e.kind === 'unit' && !unitDef(e).cyborg && (isOrganic(e) || !!unitDef(e).beast || !!unitDef(e).demon);
+
 function hitFlash(m: Model, e: Ent): void {
   let h = m.root.userData.hit as HitState | undefined;
   const now = performance.now();
@@ -718,10 +727,11 @@ function hitFlash(m: Model, e: Ent): void {
     if (!m.root.userData.stone) dropHit(m);
     return;
   }
+  const hitCol = living(e) ? HIT_RED : HIT_METAL;
   for (const { m: mt, e: e0, i } of h.mats) {
     mt.emissive.copy(e0);
     if (tint) mt.emissive.lerp(tint[0], tint[1]);
-    mt.emissive.lerp(HIT_RED, HIT_GLOW * k);
+    mt.emissive.lerp(hitCol, HIT_GLOW * k);
     mt.emissiveIntensity = lerp(i, Math.max(i, 1), Math.max(k, tint ? tint[1] : 0));
   }
   h.on = k > 0 || !!tint;

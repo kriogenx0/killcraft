@@ -206,6 +206,20 @@ export function buildZone(type: BldType, team: number, out: Uint8Array): Uint8Ar
     for (const e of G.ents) if (!e.dead && e.team === team && e.kind === 'bld' && !isWall(e.type)) stamp(e.tx - R, e.ty - R, e.tx + e.w + R, e.ty + e.h + R);
   }
   const sea = reachOf(type) === 'sea';
+  if (sea) {
+    // a Shipyard fits only along the coast: light up exactly the tiles some spot that fits would cover
+    // (Alex, 2026-12-01: "Placing shipyard is too hard")
+    const s = BUILDING[type].size, reach = out.slice();
+    out.fill(0);
+    for (let ty = 0; ty + s <= MH; ty++)
+      for (let tx = 0; tx + s <= MW; tx++) {
+        let touch = false;
+        for (let y = ty; y < ty + s && !touch; y++) for (let x = tx; x < tx + s; x++) if (reach[y * MW + x]) { touch = true; break; }
+        if (!touch || !shipyardFits(tx, ty, s) || !canPlace(tx, ty, s, team, false, false, 'sea')) continue; // the cheap check first
+        for (let y = ty; y < ty + s; y++) for (let x = tx; x < tx + s; x++) out[y * MW + x] = 2;
+      }
+    return out;
+  }
   for (let i = 0; i < MW * MH; i++) {
     if (!out[i]) continue;
     if (!seen(i)) { out[i] = 0; continue; }

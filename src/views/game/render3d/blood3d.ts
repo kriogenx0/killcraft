@@ -1,7 +1,7 @@
 // Blood (Alex 2026-11-30: "Add lots of blood. Allow disable"). Living things (soldiers, creatures,
 // demons) spray blood when struck, harder the bigger the wound and the bigger the beast, and leave
 // splats and spreading pools on the ground that dry darker and fade away. Machines (tanks, aircraft,
-// ships) leak black oil instead, and the cyborgs, half flesh and half steel, bleed both.
+// ships, the cyborgs) never bleed (Alex 2026-12-01): they leak black oil instead.
 //
 // Purely for show: it watches the entities' health and the corpses and wrecks the game leaves, so it
 // works the same in solo and online games and changes nothing in the game itself. Pooled and capped:
@@ -28,11 +28,10 @@ const BLOOD = 0, OIL = 1;
 
 type Gore = 'blood' | 'oil' | 'both' | null;
 
-/** What a unit bleeds: blood for living things, oil for machines, both for the cyborgs. */
+/** What a unit bleeds: blood for living things, oil for everything mechanical (cyborgs included). */
 export function goreOf(e: Ent): Gore {
   if (e.kind !== 'unit') return null;
   const d = unitDef(e);
-  if (d.cyborg) return 'both';
   if (isOrganic(e) || d.beast || d.demon) return 'blood';
   return 'oil';
 }
@@ -46,7 +45,7 @@ let nDrops = 0;
 
 const dropMesh = new THREE.InstancedMesh(
   new THREE.IcosahedronGeometry(1, 0),
-  new THREE.MeshLambertMaterial({ color: '#fff', emissive: '#200000' }),
+  new THREE.MeshLambertMaterial({ color: '#fff' }),
   DROPS,
 );
 dropMesh.frustumCulled = false;

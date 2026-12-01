@@ -4,7 +4,8 @@ import { isWall } from '../data/building.ts';
 import { placeSeaCatch, waterBodies } from './sea_map.ts';
 import { G, allied, hooks, isShip, isSpy, say, setMapSize, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
-import { GRASS, MW, MH, TS, WATER } from './const.ts';
+import { GRASS, MW, MH, SHALLOW, TS, WATER, floatable } from './const.ts';
+import { WATER_LEVEL } from '../data/map.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS, hasSea, mapSizeFor } from '../data/map.ts';
 import { START_ERA } from '../data/era.ts';
 import { generateMap, mapLayout, rebuildBlk } from './map.ts';
@@ -101,10 +102,32 @@ export interface StartOptions {
   goals?: readonly Goal[];
   /** no Town Halls at all: the player starts with `units` only (campaign mission 6) */
   noTown?: boolean;
+  /** no wading between islands: only ships (and flyers) cross (campaign sea missions, Alex) */
+  cutOff?: boolean;
   /** the player's side starts with every weapon and armor upgrade researched (campaign: Fleet Command) */
   upgraded?: boolean;
   /** a campaign mission's saved map (game/map_lock.ts): used instead of what the generator makes */
   locked?: LockedMap | null;
+}
+
+/**
+ * Deepen the shallows away from the beaches, so troops can't wade from one island to the next
+ * (Alex: "Both ship missions should be a sea map that land units cant get to"). The strip of shallows
+ * along each shore stays, for landings.
+ */
+function cutOff(): void {
+  const deep: number[] = [];
+  for (let i = 0; i < MW * MH; i++) {
+    if (G.terr[i] !== SHALLOW) continue;
+    const x = i % MW, y = (i / MW) | 0;
+    let shore = false;
+    for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && !floatable(G.terr[ny * MW + nx])) { shore = true; break; }
+    }
+    if (!shore) deep.push(i);
+  }
+  for (const i of deep) { G.terr[i] = WATER; G.elev[i] = Math.min(G.elev[i], WATER_LEVEL - 0.35); }
 }
 
 /** Everything for the sea: banned on maps with no sea to sail. */
@@ -120,7 +143,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const dry = !hasSea(start.map ?? 'classic') || !!start.layout || !!start.small;
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, cutOff: !!start.cutOff, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });
@@ -132,6 +155,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   resetAi(n);
   hadTown.clear();
   generateMap(seed);
+  if (start.cutOff) cutOff();
   const locked = start.locked && applyGround(start.locked) ? start.locked : null;
   // no Gate of Hell on the Islands map: its demons could never reach anyone
   const wild = start.wild ?? true, gate = start.gate ?? (wild && G.map !== 'islands' && G.map !== 'inland');
@@ -140,7 +164,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const { yards, ore } = mapLayout();
   for (const [x, y] of ore) if (!gate || !onGate(x, y)) addSource(x, y); // the Gate of Hell stands in for the middle field's rock
   // sea shoals and oil slicks for Work Boats, on skirmish maps with a big sea (game/sea_map.ts)
-  if (!start.layout && !start.small) for (const [x, y] of placeSeaCatch(G.seed)) addSource(x, y);
+  if (!start.layout && !start.small) for (const [x, y] of placeSeaCatch(G.seed, !!start.cutOff)) addSource(x, y);
   const scattered = (team: number) => !!start.scatter?.length && G.ally[team] !== G.ally[0];
   yards.forEach(([x, y], team) => {
     if (G.absent[team]) return;
@@ -189,6 +213,8 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
     // the saved map as it was locked, whatever the placement code does today
     applyGround(locked);
     applyThings(locked, Array.from({ length: n }, (_, t) => t).filter((t) => !G.absent[t] && scattered(t)));
+    // the offshore oil is the saved map's, so its slicks (what the renderer draws) are found from it
+    G.slicks = lockedSlicks();
   }
   // a mission's guards can't be captured (Alex): they fight to the death
   if (start.guards?.length) for (const e of G.ents) if (e.wild && start.guards.includes(e.type as UnitType)) e.wild.guard = true;
@@ -196,7 +222,47 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   initCows();
   initWeather(start.weather ?? 'storms');
   initWildfire();
+  if (start.cutOff) chartHomeOil();
   updFog();
+}
+
+/** The heart of each patch of oil out on the water: its richest tile. */
+function lockedSlicks(): Tile[] {
+  const out: Tile[] = [], seen = new Uint8Array(MW * MH);
+  for (let s = 0; s < MW * MH; s++) {
+    if (seen[s] || G.oilField[s] <= 0 || !floatable(G.terr[s])) continue;
+    let best = s;
+    const stack = [s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop() as number;
+      if (G.oilField[i] > G.oilField[best]) best = i;
+      for (const j of [i + 1, i - 1, i + MW, i - MW]) if (j >= 0 && j < MW * MH && !seen[j] && G.oilField[j] > 0 && floatable(G.terr[j])) { seen[j] = 1; stack.push(j); }
+    }
+    out.push([best % MW, (best / MW) | 0]);
+  }
+  return out;
+}
+
+/**
+ * Each side knows where the oil off its own shore is (Alex couldn't find the sea oil on Shipwrights):
+ * the nearest offshore oil starts explored, so it shows through the fog and on the minimap.
+ */
+function chartHomeOil(): void {
+  mapLayout().yards.forEach(([yx, yy], team) => {
+    const sight = G.sight[team];
+    if (!sight) return;
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < MW * MH; i++) {
+      if (G.oilField[i] <= 0 || !floatable(G.terr[i])) continue;
+      const d = Math.hypot(i % MW - yx - 1, ((i / MW) | 0) - yy - 1);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    const bx = best % MW, by = (best / MW) | 0;
+    for (let y = by - 5; y <= by + 5; y++) for (let x = bx - 5; x <= bx + 5; x++)
+      if (x >= 0 && y >= 0 && x < MW && y < MH && Math.hypot(x - bx, y - by) <= 5 && !sight[y * MW + x]) sight[y * MW + x] = 1;
+  });
 }
 
 /** Put a side's units in small groups at these spots (round-robin), each on open ground by its spot. */
@@ -217,7 +283,7 @@ function patchSpots(n: number, yard: Tile, sea = false): Tile[] {
     let best: Tile | null = null, bd = -1;
     for (let y = 2; y < MH - 2; y += 2)
       for (let x = 2; x < MW - 2; x += 2) {
-        if (!(open ? open(y * MW + x) : G.terr[y * MW + x] === GRASS) || Math.hypot(x - px - 1, y - py - 1) < (sea ? SEA_PATCH_CLEAR : PATCH_CLEAR)) continue;
+        if (!(open ? open(y * MW + x) && Math.min(x, y, MW - x, MH - y) > 10 : G.terr[y * MW + x] === GRASS) || Math.hypot(x - px - 1, y - py - 1) < (sea ? SEA_PATCH_CLEAR : PATCH_CLEAR)) continue;
         const d = Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - y)));
         if (d > bd) { bd = d; best = [x, y]; }
       }
@@ -262,14 +328,17 @@ function scatterUnits(team: number, units: readonly UnitType[], spots: Tile[]): 
     const [sx, sy] = spots[k % spots.length];
     let best = -1, bd = Infinity;
     // the nearest open grass to the spot that nobody stands on, a little away from ore rocks
-    for (let y = Math.max(1, sy - 8); y < Math.min(MH - 1, sy + 9); y++)
-      for (let x = Math.max(1, sx - 8); x < Math.min(MW - 1, sx + 9); x++) {
+    const R = open ? 12 : 8; // ships need more room
+    for (let y = Math.max(1, sy - R); y < Math.min(MH - 1, sy + R + 1); y++)
+      for (let x = Math.max(1, sx - R); x < Math.min(MW - 1, sx + R + 1); x++) {
         const i = y * MW + x, d = Math.hypot(x - sx, y - sy);
-        if (d < 2 || taken.has(i) || !(open ? open(i) && (x + y) % 2 === 0 : G.terr[i] === GRASS)) continue;
+        if (d < 2 || taken.has(i) || !(open ? open(i) : G.terr[i] === GRASS)) continue;
         if (d < bd) { bd = d; best = i; }
       }
     if (best < 0) return;
     taken.add(best);
+    // a ship takes the tiles round it too
+    if (open) for (const d of [1, -1, MW, -MW, MW + 1, MW - 1, -MW + 1, -MW - 1]) taken.add(best + d);
     const u = addUnit(type, team, (best % MW + 0.5) * TS, (Math.floor(best / MW) + 0.5) * TS);
     u.face = u.tface = Math.random() * Math.PI * 2;
   });

@@ -58,7 +58,7 @@ function mirrors(t: Tile): Tile[] {
  * Put sea shoals and oil slicks on the water. Returns the shoals' rock tiles (the caller adds the
  * rocks, which regrow the ore round them). Nothing on maps with no big sea.
  */
-export function placeSeaCatch(seed: number): Tile[] {
+export function placeSeaCatch(seed: number, home = false): Tile[] {
   G.slicks = [];
   const { label, size } = waterBodies(), dl = toLand(), yards = mapLayout().yards;
   const big = (i: number) => size[label[i]] >= SEA_BODY_MIN;
@@ -94,10 +94,20 @@ export function placeSeaCatch(seed: number): Tile[] {
     }
     return out;
   };
+  // oil just off every base's own shore first (campaign sea missions: Alex couldn't find the oil out at sea)
+  const homeOil: Tile[] = [];
+  if (home) for (const [a, b] of yards) {
+    let best: Tile | null = null, bd = Infinity;
+    for (let y = 3; y < MH - 3; y++) for (let x = 3; x < MW - 3; x++) {
+      const d = Math.hypot(x - a - 1, y - b - 1);
+      if (d < bd && fits([x, y], OIL_WELL_RADIUS * 2 + 6)) { bd = d; best = [x, y]; }
+    }
+    if (best) { homeOil.push(best); taken.push(best); }
+  }
   const sides = G.teams > 2 ? 4 : 2;
   const nOil = Math.min(SEA_SPOT_MAX, Math.round(water / SEA_OIL_PER / sides));
   // no ore out at sea (Alex, 2026-11-30: it makes no sense): only offshore oil
-  for (const [x, y] of pick(nOil, OIL_WELL_RADIUS * 2 + 6)) {
+  for (const [x, y] of [...homeOil, ...pick(nOil, OIL_WELL_RADIUS * 2 + 6)]) {
     G.slicks.push([x, y]);
     eachInDisk(x, y, OIL_WELL_RADIUS + 0.5, (i, tx, ty) => {
       if (G.terr[i] !== WATER) return;
