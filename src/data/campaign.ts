@@ -1,10 +1,10 @@
-// The campaign (Alex, 2026-11-27): twelve solo missions against the computer, starting super simple.
+// The campaign (Alex, 2026-11-27): fourteen solo missions against the computer, starting super simple.
 // Missions 1-3 are against Easy computers in the Medieval age with no magic and no oil; the
-// Industrial age opens on mission 4, scarce wood on mission 7, magic on mission 8, the Modern age on mission 9, creatures against creatures on mission 10, and Aether, creatures and storms on mission 11.
+// Industrial age opens on mission 4, the sea and ships on mission 6, scarce wood on mission 8, magic on mission 9, the Modern age on mission 10, a fleet-only battle on 11, creatures against creatures on mission 12, and Aether, creatures and storms on mission 13.
 // Each mission unlocks more to build (UNLOCKS): everything a later mission unlocks is banned for
 // every side until then. Some missions are on a winter map (snow). Winning a mission unlocks the
 // next one; progress is kept in this browser.
-import { DEFAULT_SETUP, MODES, type GameSetup } from './setup.ts';
+import { DEFAULT_SETUP, MODES, type GameSetup, type MapKind } from './setup.ts';
 import { ERA, TECH, TECH_TYPES, type TechType } from './era.ts';
 import { UNIT, UNIT_TYPES, type UnitType } from './unit.ts';
 import { BUILDING, BLD_TYPES, type BldType } from './building.ts';
@@ -31,22 +31,26 @@ export const UNLOCKS: Thing[][] = [
   ['derrick', 'works', 'age1', 'rifleman', 'gunner', 'flamer', 'jeep', 'tank', 'turret', 'pillbox', 'concretewall', 'heal2', 'mech', 'infWeapon2', 'infArmor2', 'vehWeapon1', 'vehArmor1', 'vehWeapon2', 'vehArmor2'],
   // 5: air power (Alex: islands, airplanes)
   ['airfield', 'balloon', 'biplane', 'flak'],
-  // 6: big guns
+  // 6: the sea (Alex, 2026-12-01: "one introducing shipyards after playing the airfield map"): the
+  // Shipyard, Oil Rigs and the ships of the first two ages
+  ['shipyard', 'oilrig', 'workboat', 'galley', 'longship', 'speedboat', 'ironclad', 'submarine', 'landing'],
+  // 7: big guns
   ['artillery'],
-  // 7: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
+  // 8: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
   ['bertha'],
-  // 8: magic (Alex: "Discover magic": the Arcane Circle and the spellcasters of the first two ages)
+  // 9: magic (Alex: "Discover magic": the Arcane Circle and the spellcasters of the first two ages)
   ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch'],
-  // 9: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
+  // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
   ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3',
     'fighter', 'striker', 'carrier', 'juggernaut'],
-  // 10: creatures only, on both sides (Alex): the Mystery Egg, which hatches them
+  // 11: a fleet with nothing else (Alex: "only ships but fully upgraded"): the Modern warships
+  ['destroyer', 'cruiser'],
+  // 12: creatures only, on both sides (Alex): the Mystery Egg, which hatches them
   ['mystery'],
-  // 11: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it; and the Shipyard and its ships
-  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy',
-    'shipyard', 'oilrig', 'workboat', 'galley', 'longship', 'speedboat', 'ironclad', 'submarine', 'landing', 'destroyer', 'cruiser'],
-  // 12: everything is open (Alex: "2v2 hard")
+  // 13: Aether, creatures, storms and all the rest (Alex: "introduction to aether, creatures, weather, all the other things"); the Spy, with the Ward Stone that finds it
+  ['shrine', 'wardstone', 'ward', 'waygate', 'wraith', 'hexblade', 'phantom', 'starfall', 'giant', 'titan', 'spy'],
+  // 14: everything is open (Alex: "2v2 hard")
   [],
 ];
 
@@ -100,6 +104,13 @@ export interface Mission {
   camps?: number;
   /** no towns: the player starts with just this army (no Workers, no buildings) */
   army?: UnitType[];
+  /**
+   * a sea map of this shape (Coastline, Inland Sea...) at its full water-map size, with the usual bases
+   * for it instead of a mission layout: the only missions with a Shipyard and ships
+   */
+  sea?: MapKind;
+  /** the player starts with every weapon and armor upgrade (Alex: Fleet Command is "fully upgraded") */
+  upgraded?: boolean;
   /** the game it plays (fixed map, so a mission is the same each time) */
   setup: GameSetup;
 }
@@ -152,6 +163,13 @@ export const MISSIONS: Mission[] = [
     setup: game({ mode: '1v1', seats: vs('normal'), resources: 'standard', army: 'workers', seed: 5505 }),
   },
   {
+    // Alex (2026-12-01): "Add two sea levels to campaign. One introducing shipyards after playing the
+    // airfield map": a coast, oil out at sea, and one Easy computer far down the shore
+    id: 'shipwrights', name: 'Shipwrights', maxEra: 1, sea: 'coast', goals: ['shipyard', 'oilrig'], calm: 900,
+    brief: 'Your town stands on a long coast with open sea beyond it and oil out on the water. Build a Shipyard on the shore, send a Work Boat to put an Oil Rig on the offshore oil, and launch warships: Longships, Speed Boats, Ironclads and Submarines. One Easy computer holds the far end of the coast.',
+    setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 6161 }),
+  },
+  {
     // Alex: "Start with 20 army units. No workers. No buildings and enemy has no buildings. Enemy just
     // has random units around. Still more difficult"
     id: 'iron-and-steam', name: 'Iron and Steam', maxEra: 1, small: 68,
@@ -179,6 +197,15 @@ export const MISSIONS: Mission[] = [
     id: 'frozen-front', name: 'Frozen Front', maxEra: 2, snow: true,
     brief: 'The Modern age opens, with jets, helicopters, cyborgs and more. One Normal computer on a frozen map.',
     setup: game({ mode: '1v1', seats: vs('normal'), resources: 'standard', army: 'workers', seed: 8808 }),
+  },
+  {
+    // Alex (2026-12-01): "The other with only ships but fully upgraded": no town and no troops, just a
+    // fleet with every weapon and armor upgrade, against enemy ships spread over a wide inland sea
+    id: 'fleet-command', name: 'Fleet Command', maxEra: 2, sea: 'inland', upgraded: true,
+    army: [...rep('cruiser', 2), ...rep('destroyer', 3), ...rep('ironclad', 3), ...rep('submarine', 2), ...rep('speedboat', 2)],
+    scatter: [...rep('speedboat', 6), ...rep('longship', 4), ...rep('ironclad', 6), ...rep('submarine', 3), ...rep('destroyer', 4)], camps: 10, patches: 7,
+    brief: 'No town and no soldiers: you command a fleet of 12 warships with every weapon and armor upgrade already researched, Destroyers and Missile Cruisers among them. Enemy squadrons lie at anchor all over a wide inland sea, nearly twice as many ships as yours but none of them upgraded, and a squadron close by comes to help when it hears a fight. Sink them all.',
+    setup: game({ mode: '1v1', seats: vs('normal'), resources: 'standard', army: 'workers', seed: 1212 }),
   },
   {
     // Alex: "Between mission 9 and 10 add a mission where player only has creatures and goes against random creatures"
@@ -275,7 +302,7 @@ export function missionLayout(m: Mission): MapLayout {
 }
 
 export const missionWorld = (m: Mission) => ({
-  maxEra: m.maxEra, ban: bannedIn(m), snow: !!m.snow, small: m.small ?? 0, scatter: m.scatter, layout: missionLayout(m), islands: !!m.islands, goals: m.goals ?? [], raiders: m.raids, rush: m.rush, guard: m.guard, calm: m.calm, patches: m.patches, camps: m.camps, oneWood: !!m.oneWood, guards: m.guards,
+  maxEra: m.maxEra, ban: bannedIn(m), snow: !!m.snow, small: m.small ?? 0, scatter: m.scatter, layout: m.sea ? null : missionLayout(m), map: m.sea ?? 'classic', upgraded: !!m.upgraded, islands: !!m.islands, goals: m.goals ?? [], raiders: m.raids, rush: m.rush, guard: m.guard, calm: m.calm, patches: m.patches, camps: m.camps, oneWood: !!m.oneWood, guards: m.guards,
   ...(m.army ? { units: m.army, noTown: true } : {}),
   wild: !!m.wild, aether: !!m.wild, gate: false,
 });
