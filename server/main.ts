@@ -30,12 +30,14 @@ export function startServer(config: Config): Promise<RunningServer> {
     send: (id, msg) => sockets?.send(id, msg),
     sendRaw: (id, json) => sockets?.sendRaw(id, json),
     finished: (id) => lobby.finished(id),
+    nameOf: (id): string => lobby.players.get(id)?.name ?? 'Someone',
   }, config.abandonAfter, config.matchDir);
   void matches.pruneSaved();
   const casts = new CastService({
     send: (id, msg) => sockets?.send(id, msg),
     sendRaw: (id, json) => sockets?.sendRaw(id, json),
     finished: (id) => lobby.finished(id),
+    nameOf: (id): string => lobby.players.get(id)?.name ?? 'Someone',
   }, config.castGrace);
   const lobby = new LobbyService({
     paired: (a, b, game) => matches.start(a, b, game),

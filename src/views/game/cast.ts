@@ -27,7 +27,6 @@ let game: string | null = null, key = '', watchers = 0, snaps = 0, tries = 0, re
 let sentT = -1, fresh = false;
 /** shots, deaths and falling stones since the last snapshot, for the people watching */
 const watched: FxEvent[] = [];
-let show: (msg: string) => void = () => {};
 
 function keyFor(id: string): string {
   try {
@@ -117,16 +116,14 @@ function install(): void {
     if (more) { fresh = true; snaps = 0; } // with the ore map
     watchers = Math.max(0, m.n);
     if (!watchers) watched.length = 0;
-    if (more && !G.demo) show(watchers === 1 ? 'Someone is watching your game' : `${watchers} people are watching your game`);
   });
   net.onClose(() => { watchers = 0; later(); });
   window.addEventListener('online', () => { if (game && !net.connected) connect(); });
 }
 
 /** List the game this browser just started (or picked back up) for others to watch. */
-export function shareGame(id: string, say: (msg: string) => void): void {
+export function shareGame(id: string): void {
   install();
-  show = say;
   stop();
   game = id;
   key = keyFor(id);

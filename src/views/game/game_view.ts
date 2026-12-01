@@ -351,6 +351,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       if (bonus !== 1) { G.credits[t] = Math.round(G.credits[t] * bonus); G.wood[t] = Math.round(G.wood[t] * bonus); }
     });
     updFog();
+    resetWatchers();
     setGameId(newGameId());
     enterGameUrl(root.dataset.gameId ?? '');
     // a campaign mission keeps the player's own choice from the New game screen
@@ -368,7 +369,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   };
 
   /** List the game this screen runs so anyone can watch it (not the test options' games). */
-  const share = () => { if (boot !== 'test' && root.dataset.gameId) shareGame(root.dataset.gameId, show); };
+  const share = () => { if (boot !== 'test' && root.dataset.gameId) shareGame(root.dataset.gameId); };
 
   /** Save the solo game in progress, so a refresh comes back to it. */
   const saveNow = () => {
@@ -405,6 +406,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     }
     rebuildBlk();
     updFog();
+    resetWatchers();
     setGameId(g.id);
     setupWorldView();
     makeIcons(g.view.team);
@@ -452,7 +454,33 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     });
   };
 
+  // ---- who is watching (their names, shown in the top bar) ----
+  const watchersBtn = must<HTMLButtonElement>(root, '.topbar-watchers'), watchersCount = must<HTMLElement>(root, '.topbar-watchers-count');
+  /** who's watching now, and whether we've heard the first list since this game started (a spectator's first list includes themselves) */
+  let watcherList: string[] = [], watcherHeard = false;
+  const watchersText = () => (watcherList.length ? `Watching: ${watcherList.join(', ')}` : 'Nobody is watching');
+  const showWatchers = () => {
+    watchersBtn.hidden = !watcherList.length;
+    watchersCount.textContent = String(watcherList.length);
+    watchersBtn.title = watchersText();
+  };
+  watchersBtn.addEventListener('click', () => show(watchersText()));
+  const resetWatchers = () => { watcherList = []; watcherHeard = false; showWatchers(); };
+  const onWatchers = (names: string[]) => {
+    const left = [...watcherList], came: string[] = [];
+    for (const n of names) { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); else came.push(n); }
+    const first = !watcherHeard;
+    watcherList = names.slice();
+    watcherHeard = true;
+    showWatchers();
+    if (first && watchingNames) return; // our own arrival
+    const who = (a: string[]) => (a.length > 2 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a.join(' and '));
+    if (came.length) show(`${who(came)} ${came.length === 1 ? 'is' : 'are'} watching${watchingNames ? '' : ' your game'}`);
+    else if (left.length) show(`${who(left)} stopped watching`);
+  };
+
   const onGameMessage = (m: ServerMsg) => {
+    if (m.k === 'watchers') { onWatchers(m.names ?? []); return; } // a game run here (shared) or online
     setOffline(false); // hearing from the server: we're connected
     if (m.k === 'restarting') { serverRestarting = true; lostAt = Date.now(); if (V.online && V.started && !G.over) show('The server is restarting for an update. Reconnecting…'); return; }
     if (m.k === 'nogame') { rejoinFailed('That game has ended.'); return; }
@@ -544,6 +572,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     if (!(V.started && V.online && m.game && root.dataset.gameId === m.game)) hold();
     closeModal(startModal);
     serverRestarting = droppedMidGame = restartEnd = false; // in (or back in) a running match
+    if (root.dataset.gameId !== m.game) resetWatchers();
     watchingNames = null;
     setWatchedGame(null);
     V.online = true;
@@ -584,6 +613,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     watchingNames = m.players;
     setWatchedGame(m.game);
     if (again) { show('Back to watching'); return; } // reconnected: snapshots carry on
+    resetWatchers();
     hold();
     closeModal(startModal);
     // a campaign mission someone plays in their browser: its map comes from the mission's saved map
@@ -698,7 +728,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     closeModal(startModal);
     root.dataset.gameId = resumeId;
     if (onlineKey(resumeId)) rejoin(resumeId, 1);
-    else if (watchedGame() === resumeId) lobby.open({ watch: resumeId });
+    else if (watchedGame() === resumeId) lobby.open({ watch: resumeId, named: true });
     else {
       loadGame(resumeId).then(
         (g) => { if (!g) openGameLink(resumeId); else if (!resumeSolo(g)) rejoinFailed('That game has ended.'); },

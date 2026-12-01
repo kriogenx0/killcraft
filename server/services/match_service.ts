@@ -17,6 +17,8 @@ export interface MatchEvents {
   sendRaw: (playerId: string, json: string) => void;
   /** a player's match ended (they return to the lobby) */
   finished: (playerId: string) => void;
+  /** the name someone connected under */
+  nameOf?: (playerId: string) => string;
 }
 
 /** Each match runs a thread; this keeps a small server from being overloaded. */
@@ -289,6 +291,7 @@ export class MatchService {
     const opponent = this.opponentOf(m, team);
     this.events.send(player.id, { k: 'start', team, seed: m.seed, game: m.id, key, opponent, resumed: true, ...this.shape(m) });
     if (wasAway) this.events.send(player.id, { k: 'notice', msg: 'Welcome back. The computer played your side while you were away.' });
+    if (m.watchers.size) this.tellWatchers(m);
     for (const p of this.present(m)) if (p !== player) this.events.send(p.id, { k: 'notice', msg: `${player.name} is back.` });
     return opponent;
   }
@@ -322,6 +325,7 @@ export class MatchService {
     m.worker.postMessage({ k: 'watchers', n: m.watchers.size });
     const players = m.names;
     this.events.send(playerId, { k: 'spectate', game: m.id, seed: m.seed, players, ...this.shape(m) });
+    this.tellWatchers(m);
     return players;
   }
 
@@ -331,8 +335,16 @@ export class MatchService {
     if (!m) return false;
     this.byWatcher.delete(playerId);
     m.watchers.delete(playerId);
-    if (!m.over) m.worker.postMessage({ k: 'watchers', n: m.watchers.size });
+    if (!m.over) { m.worker.postMessage({ k: 'watchers', n: m.watchers.size }); this.tellWatchers(m); }
     return true;
+  }
+
+  /** Tell the players and everyone watching who is watching. */
+  private tellWatchers(m: Match): void {
+    const names = [...m.watchers].map((w) => this.events.nameOf?.(w) ?? 'Someone');
+    const msg: ServerMsg = { k: 'watchers', n: names.length, names };
+    for (const p of this.present(m)) this.events.send(p.id, msg);
+    for (const w of m.watchers) this.events.send(w, msg);
   }
 
   command(playerId: string, cmd: unknown): void {

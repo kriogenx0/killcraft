@@ -13,6 +13,8 @@ type StartMsg = Extract<ServerMsg, { k: 'start' }>;
 type SpectateMsg = Extract<ServerMsg, { k: 'spectate' }>;
 
 const NAME_KEY = 'killcraft.name';
+/** the name everyone has until they type one (protocol cleanName) */
+const DEFAULT_NAME = 'Commander';
 /** the game this tab is hosting, so a refresh lists it again under the same id and its invite link keeps working */
 const HOSTING_KEY = 'killcraft.hosting';
 
@@ -211,7 +213,23 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
 
   const empty = (text: string) => row('lobby-empty', text);
 
-  const watchButton = (game: string) => button('Watch', 'lobby-watch', () => { setStatus('Opening the game…', true); net.send({ k: 'watch', game }); }, true);
+  /** a game to watch once you've typed your name */
+  let pendingWatch: string | null = null;
+  /** Watch a game under way, under your name (the players see who is watching): ask for one first if there isn't one. */
+  const watchGame = (game: string, named = false) => {
+    const n = name.value.trim();
+    if (!named && (!n || n === DEFAULT_NAME)) {
+      pendingWatch = game;
+      setStatus('Type your name, so the players can see who is watching. Then press Watch.');
+      status.append(' ', button('Watch', 'lobby-watch', () => watchGame(game, true), true));
+      name.focus();
+      name.select();
+      return;
+    }
+    pendingWatch = null;
+    void ensure(() => { setStatus('Opening the game…', true); net.send({ k: 'watch', game }); });
+  };
+  const watchButton = (game: string): HTMLButtonElement => button('Watch', 'lobby-watch', () => watchGame(game), true);
 
   /** The game room you're in: how the sides line up and who sits where; the host changes seats and starts it. */
   const renderRoom = (r: RoomView | null | undefined) => {
@@ -415,7 +433,8 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   share.addEventListener('click', () => {
     navigator.share({ title: 'Killcraft', text: 'Join my Killcraft game', url: linkUrl.value }).catch(() => { /* closed the share sheet */ });
   });
-  name.addEventListener('change', () => ensure());
+  // typing a name (Enter) when it was asked for to watch a game goes on to watch it
+  name.addEventListener('change', () => { const game = pendingWatch; if (game) watchGame(game, true); else void ensure(); });
   $('.lobby-back').addEventListener('click', () => {
     if (retry) { clearTimeout(retry); retry = null; }
     net.send({ k: 'leave' });
@@ -431,12 +450,14 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
      * Show the lobby. `quick` starts looking for a match right away; `join` joins that game (an invite link);
      * `watch` watches that match (a refresh while watching); `host` lists the game this tab was hosting before a refresh again, under the same id.
      */
-    open(o: { quick?: boolean; join?: string; host?: string; watch?: string } = {}): void {
+    open(o: { quick?: boolean; join?: string; host?: string; watch?: string; named?: boolean } = {}): void {
       name.value = storedName();
       setWaiting(null);
       openModal(root);
       joiningLink = !!(o.join || o.watch);
-      if (o.watch) { const game = o.watch; void ensure(() => { setStatus('Opening the game…', true); net.send({ k: 'watch', game }); }); }
+      pendingWatch = null;
+      // watching from the menu: by name, or a refresh while watching (already named)
+      if (o.watch) watchGame(o.watch, !!o.named);
       else if (o.join) { const game = o.join; void ensure(() => { setStatus("Joining your friend's game…", true); net.send({ k: 'join', game }); }); }
       else if (o.host) { const game = o.host; void ensure(() => net.send({ k: 'create', game })); }
       else void ensure(o.quick ? () => net.send({ k: 'quick' }) : undefined);

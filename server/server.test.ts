@@ -212,6 +212,10 @@ describe('game server', () => {
 
     w.ws.send(JSON.stringify({ k: 'watch', game }));
     expect(await w.next('spectate')).toMatchObject({ k: 'spectate', game, players: ['Eve', 'Fay'] });
+    // the players (and the people watching) learn who is watching, by name
+    expect(await a.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Gus'] });
+    expect(await b.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Gus'] });
+    expect(await w.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Gus'] });
     const snap = (await w.next('snap')) as SnapMsg;
     // everything on the map, both bases, and both sides' stock
     expect(snap.ents.some((r) => r[2] === 0)).toBe(true);

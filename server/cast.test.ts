@@ -58,7 +58,8 @@ describe('shared games', () => {
     fan.send({ k: 'watch', game: GAME });
     const spec = await fan.next('spectate') as Extract<ServerMsg, { k: 'spectate' }>;
     expect(spec).toMatchObject({ game: GAME, seed: 1234, players: ['Ana', 'Computer (Hard)'], solo: true, snow: true, teams: 2 });
-    expect(await host.next('watchers')).toEqual({ k: 'watchers', n: 1 });
+    expect(await host.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Ben'] });
+    expect(await fan.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Ben'] });
     host.send({ k: 'cast', snap: snap(2) });
     expect((await fan.next('snap') as SnapMsg).t).toBe(2);
 
@@ -68,7 +69,7 @@ describe('shared games', () => {
     await back.next('welcome');
     back.send({ k: 'share', ...share({ key: 'x'.repeat(32) }) }); // wrong key: refused
     back.send({ k: 'share', ...share() });
-    expect(await back.next('watchers')).toEqual({ k: 'watchers', n: 1 });
+    expect(await back.next('watchers')).toEqual({ k: 'watchers', n: 1, names: ['Ben'] });
     back.send({ k: 'cast', snap: snap(3) });
     expect((await fan.next('snap', (m) => m.k === 'snap' && m.t === 3) as SnapMsg).t).toBe(3);
 

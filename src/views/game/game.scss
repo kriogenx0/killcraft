@@ -125,6 +125,30 @@ $sidebar-width: 248px;
     &[data-season='Winter'] { color: #3a6aa8; font-weight: 600; }
   }
 
+  // who is watching: an eye and how many (tap for their names)
+  .topbar-watchers {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .topbar-watchers-icon {
+    width: 17px;
+    height: 17px;
+    flex: none;
+  }
+
   .topbar-season-icon {
     width: 15px;
     height: 15px;

@@ -11,6 +11,8 @@ export interface CastEvents {
   sendRaw: (playerId: string, json: string) => void;
   /** a watcher's game ended (they return to the lobby) */
   finished: (playerId: string) => void;
+  /** the name someone connected under */
+  nameOf?: (playerId: string) => string;
 }
 
 /** How many shared games the server lists at once. */
@@ -119,7 +121,7 @@ export class CastService {
     c.host = playerId;
     c.started = Date.now() - secs * 1000;
     this.byHost.set(playerId, c);
-    if (c.watchers.size) this.events.send(playerId, { k: 'watchers', n: c.watchers.size });
+    if (c.watchers.size) this.tellWatchers(c);
     const you = Math.floor(Number(msg.you));
     c.you = you >= 0 && you < teams ? you : -1;
     if (you >= 0 && you < teams) return { playing: true, with: names.filter((n, t) => n && t !== you).join(' & ') || 'the computer' };
@@ -184,9 +186,9 @@ export class CastService {
     this.unwatch(playerId);
     c.watchers.add(playerId);
     this.byWatcher.set(playerId, c);
-    if (c.host) this.events.send(c.host, { k: 'watchers', n: c.watchers.size });
     this.events.send(playerId, { k: 'spectate', game: c.id, seed: c.seed, players: c.names, ...c.shape });
     if (c.last) this.events.sendRaw(playerId, c.last);
+    this.tellWatchers(c);
     return c.names;
   }
 
@@ -195,8 +197,16 @@ export class CastService {
     if (!c) return false;
     this.byWatcher.delete(playerId);
     c.watchers.delete(playerId);
-    if (c.host) this.events.send(c.host, { k: 'watchers', n: c.watchers.size });
+    this.tellWatchers(c);
     return true;
+  }
+
+  /** Tell the player and everyone watching who is watching. */
+  private tellWatchers(c: Cast): void {
+    const names = [...c.watchers].map((w) => this.events.nameOf?.(w) ?? 'Someone');
+    const msg: ServerMsg = { k: 'watchers', n: names.length, names };
+    if (c.host) this.events.send(c.host, msg);
+    for (const w of c.watchers) this.events.send(w, msg);
   }
 
   /** Shared games, newest first, for the lobby's list of games to watch. */

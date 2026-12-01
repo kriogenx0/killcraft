@@ -240,8 +240,8 @@ export type ServerMsg =
   | SnapMsg
   /** you're now watching this match (sent again on a reconnect) */
   | ({ k: 'spectate'; game: string; seed: number; players: string[] } & MatchShape & SoloWorld)
-  /** how many people are watching the game you shared */
-  | { k: 'watchers'; n: number }
+  /** who is watching the game you're in (or watching): their names */
+  | { k: 'watchers'; n: number; names: string[] }
   | { k: 'end'; winner: number; reason: 'destroyed' | 'left' | 'resigned'; /** how each side was knocked out */ detail?: string[]; /** each side's record of the match, for the end screen */ stats?: SideSummary[] }
   /** `live`: the game asked for is a match under way, which can be watched instead */
   | { k: 'error'; msg: string; live?: LiveGame }
