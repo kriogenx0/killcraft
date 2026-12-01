@@ -9,7 +9,7 @@ import { dropAt, walkFrom } from './haul.ts';
 import { pathTo } from './path.ts';
 import { part } from './fx.ts';
 import { threatenedSpot } from './evade.ts';
-import { CHOP_RATE, CHOP_WORTH, MILL_RADIUS, WOOD_LOAD } from '../data/economy.ts';
+import { CHOP_KEEP, CHOP_RATE, CHOP_WORTH, MILL_RADIUS, WOOD_LOAD } from '../data/economy.ts';
 
 /** Where a Worker drops off wood. */
 export const WOOD_BANKS = ['mill', 'refinery', 'yard', 'camp'] as const;
@@ -95,7 +95,7 @@ export function nearestTree(u: Ent, cx: number, cy: number, r: number, home?: En
       const crowd = choppersAt(i, u);
       if (alone && crowd) continue;
       // one the Workers already at it will have stripped before this one gets there isn't worth the walk
-      if (crowd && G.treeWood[i] - crowd * WOOD_LOAD < CHOP_WORTH) continue;
+      if (crowd && G.treeWood[i] - (crowd * WOOD_LOAD) / CHOP_KEEP < CHOP_WORTH) continue;
       // from a drop-off, measured by the walk to the tree (round woods, rock and buildings): one
       // with no way to it is skipped outright
       const reach = home ? walkTo(walk, x, y) : Math.hypot(x - cx, y - cy);
@@ -196,9 +196,10 @@ export function updChop(u: Ent, o: HarvestOrder, dt: number): void {
   }
   // chopping
   cantReach.delete(u);
-  const take = Math.min(CHOP_RATE * dt, woodLoad(u) - u.carry, G.treeWood[i]);
-  G.treeWood[i] -= take;
-  u.carry += take;
+  // more comes off the tree than the Worker keeps: the rest is chips and waste
+  const cut = Math.min(CHOP_RATE * dt, (woodLoad(u) - u.carry) / CHOP_KEEP, G.treeWood[i]);
+  G.treeWood[i] -= cut;
+  u.carry += cut * CHOP_KEEP;
   u.cargo = 'wood';
   u.atkT = 0.2; // swing the axe
   u.face = turnToward(u.face, Math.atan2(tree.y - u.y, tree.x - u.x), 8 * dt);
