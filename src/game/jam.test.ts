@@ -35,7 +35,9 @@ describe('crowds', () => {
     // seed 29 since 2026-12-01: with troops picking armed enemies first, seed 17's computer raided the
     // rally spot and the 50 stood fighting there (not jammed)
     const [r] = runAll(29, 'base');
-    expect(r.done).toBe(r.units);
+    // since Workers chop faster (2026-12-01) the computer's Wraith raids seed 29's base at the end: a
+    // Cyclops goes after it and two Medics heal the Worker it hit. Those broke off to fight, not jammed
+    expect(r.done + r.fighting).toBe(r.units);
     // the count swings with the base the computer happens to build: 14-25 across seeds 17/21/29/33 on
     // 2463992, 26 for seed 17 once dug-out ore fields grew back faster and it built more
     expect(r.slow).toBeLessThan(30);

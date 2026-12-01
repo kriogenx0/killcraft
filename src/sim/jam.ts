@@ -67,7 +67,7 @@ export function asciiMap(x0: number, y0: number, x1: number, y1: number): string
   return rows.map((r) => r.join('')).join('\n');
 }
 
-export interface JamResult { name: string; units: number; still: number; walking: number; slow: number; done: number; t: number; far: number; idleStuck: number; late: number; mixed: number }
+export interface JamResult { name: string; units: number; still: number; walking: number; slow: number; done: number; t: number; far: number; idleStuck: number; late: number; mixed: number; /** units that broke off their move to fight or heal (an enemy raid, not a jam) */ fighting: number }
 
 /** Run until every unit has finished its order or `limit` seconds pass. */
 function play(name: string, us: Ent[], limit: number, spawn?: ((t: number) => Ent | null) | null, fight = false): JamResult {
@@ -148,7 +148,7 @@ function play(name: string, us: Ent[], limit: number, spawn?: ((t: number) => En
   let lost = 0;
   for (const u of live) lost += Math.max(0, (arrived.get(u) ?? G.gameT) - (ideal.get(u) ?? G.gameT));
   const late = Math.round((lost / Math.max(1, live.length)) * 10) / 10;
-  return { name, units: live.length, far, late, mixed: Math.round((wrong / Math.max(1, pairs)) * 1000) / 10, idleStuck: stalled.size, still: busy.filter((u) => !u.moving).length, walking: busy.filter((u) => u.moving).length, slow, done, t: Math.round(G.gameT) };
+  return { name, units: live.length, far, late, mixed: Math.round((wrong / Math.max(1, pairs)) * 1000) / 10, idleStuck: stalled.size, still: busy.filter((u) => !u.moving).length, walking: busy.filter((u) => u.moving).length, slow, done, fighting: busy.filter((u) => u.order?.t !== 'move').length, t: Math.round(G.gameT) };
 }
 
 /** 50 troops told to hold fire march from one corner base to the other on a real map, through its chokes. */
