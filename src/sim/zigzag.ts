@@ -102,7 +102,14 @@ function walkField(gx: number, gy: number): Float32Array {
   return d;
 }
 
+/** (with the game's dice seeded too, so a run comes out the same whatever ran before it) */
 export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open', inChoke = false): ZigzagResult {
+  const prev = Math.random;
+  Math.random = mulberry32(seed * 7919 + 11);
+  try { return zigzagRun(seed, foes, group, map, inChoke); } finally { Math.random = prev; }
+}
+
+function zigzagRun(seed: number, foes = false, group = 'mixed', map = 'open', inChoke = false): ZigzagResult {
   openField();
   MAPS[map]();
   rebuildBlk();
@@ -185,6 +192,7 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
       }
     };
     const goals = new Map(us.map((u) => [u, u.order?.t === 'move' ? [u.order.gx, u.order.gy] : null]));
+    let foughtAt = -Infinity;
     // how far each walks away from where it's going (tiles): turning round to its place behind it
     const prev = new Map(live.map((u) => [u, left(u)])), backed = new Map<Ent, number>(), best = new Map<Ent, number>();
     for (let i = 0; G.gameT - start < Math.min(next, 90); i++) {
@@ -214,7 +222,10 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
       }
       if (!us.some((u) => !u.dead && u.order)) break;
       if (process.env.ZZ_LATE && l + 1 === Number(process.env.ZZ_LATE) && i % 300 === 0) console.log(`   t+${(G.gameT - start).toFixed(0)} busy: ${us.filter((u) => u.order).map((u) => `${u.type}#${u.id}@${(u.x / TS).toFixed(1)},${(u.y / TS).toFixed(1)}${u.moving ? '' : '.'} p${u.path?.length}`).join(' ')}`);
-      if (G.gameT - start < SETTLE || i % 15) continue;
+      // (not while some of the block is off fighting, nor for a few seconds after while it falls back in:
+      // the front line chasing a squad that came at it from the side or behind isn't a march)
+      if (live.some((u) => !u.dead && u.order?.t === 'move' && u.order.sub && u.type !== 'medic')) foughtAt = G.gameT;
+      if (G.gameT - start < SETTLE || i % 15 || G.gameT - foughtAt < SETTLE) continue;
       rep.samples++; samples++;
       judge(rep.ahead, rep.worst);
     }

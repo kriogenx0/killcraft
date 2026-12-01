@@ -11,6 +11,7 @@ import { clamp } from '../util/math.ts';
 import { HARVEST_RATE, ORE_WORTH, UNLOAD_RATE } from '../data/ore.ts';
 import { DIRS, adjTile, edgeDist, los, nearestFree, pathFor, pathTo } from './path.ts';
 import { approach, canStep, cruise, followPath, holdingFormation, narrow, turnToward } from './move.ts';
+import { blockFighting } from './formation.ts';
 import { canBreach, enemyWallAt, wallInWay } from './breach.ts';
 import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, isFoe, lookRange, nearestThreat } from './combat.ts';
 import { groupMove, orderFlee, orderMove, setOrder, arrive } from './order.ts';
@@ -1023,7 +1024,13 @@ function act(u: Ent, dt: number): void {
         break;
       }
       if (u.stance === 'passive' || u.stance === 'tend' || !d.weapon || o.flee) {
-        if (u.type === 'medic' && o.pat && medicOnPatrol(u, o, dt)) break;
+        // (and in a formation block while some of it fights: it goes to the wounded, and falls back in
+        // once the fight is over)
+        if (u.type === 'medic' && !o.pat && o.fid != null) {
+          const fight = blockFighting(u);
+          if (o.sub && !fight) { o.sub = null; u.path = null; }
+          if (fight && medicOnPatrol(u, o, dt)) break;
+        } else if (u.type === 'medic' && o.pat && medicOnPatrol(u, o, dt)) break;
         // keep going (a Medic heals whoever it passes on the way)
         if (followPath(u, dt)) arrive(u);
         if (u.type === 'medic' && u.order === o) healOnTheMove(u, dt);

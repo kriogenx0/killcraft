@@ -9,7 +9,7 @@
 // and drop back behind it, so the block files through and spreads out again beyond. A unit far from
 // its place, or with no straight way to it, finds its own path there. Once the centre reaches the
 // goal, everyone walks to their spot in the final block (order.ts formationSlots).
-import { G, blkAt, isAir, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
+import { G, blkAt, hostile, isAir, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
 import { canAttack } from './combat.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { findPath, los, nearestFree, pathFor } from './path.ts';
@@ -70,6 +70,8 @@ const FORMED = 0.15, FORM_CREEP = 0.15, FORM_MAX = 4;
 const SHIFT_MAX = 4;
 /** How near (tiles) an enemy the block is fighting must be for the rest of it on Attack & Pursue to join in. */
 const JOIN = 10;
+/** Enemies this near (tiles) one the block is fighting count as part of that fight; each already taken on puts the next joiner off it by SPREAD tiles. */
+const NEAR_FIGHT = 4, SPREAD = 1.5;
 /** The furthest (tiles) the block moves on to form up again after a fight. */
 const REFORM_MAX = 6;
 
@@ -246,36 +248,58 @@ function settled(f: Form, u: Ent, p: Spot): boolean {
 const marching = (fid: number) => G.ents.filter((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !e.order.sub);
 
 /** Move the centre on: at the pace, unless too much of the block is out of place. */
+/** Members stopped to fight something on the way (Attack & Pursue): not a Medic seeing to someone. */
+const fightingIn = (fid: number, f: Form): boolean => G.ents.some((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !!e.order.sub && f.at.has(e.id) && !!unitDef(e).weapon);
+
+/** Is this unit's formation block halted while some of it fights? (its Medics go to the wounded meanwhile) */
+export function blockFighting(u: Ent): boolean {
+  const o = u.order;
+  if (o?.t !== 'move' || o.fid == null) return false;
+  const f = forms.get(o.fid);
+  return !!f && f.at.has(u.id) && released.get(u) !== o.fid && fightingIn(o.fid, f);
+}
+
 function advance(fid: number, f: Form): void {
   const dt = G.gameT - f.t;
   f.t = G.gameT;
   if (dt <= 0) return;
   const us = marching(fid).filter((u) => f.at.has(u.id));
   // members stopped to fight something on the way (Attack & Pursue)
-  const fighting = G.ents.some((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !!e.order.sub && f.at.has(e.id));
+  const fighting = fightingIn(fid, f);
   if (!us.length && !fighting) { forms.delete(fid); return; }
-  // the block halts while any of it is fighting (Alex, 2026-12-01: "formations are still behaving oddly,
-  // especially when attacked"): the rest don't march off and leave them, the enemy comes within reach
-  // of more of them, and once it's dealt with they fall back in and the march goes on
+  // some of it stopped to fight (Alex, 2026-12-01: "formations are still behaving oddly, especially when attacked")
   if (fighting) {
     f.lay = undefined;
-    // and the rest of it on Attack & Pursue joins in: each takes on the nearest enemy that one of the
-    // block is fighting, if it's near (so the whole block fights it, not one or two while the rest wait)
-    const foes: Ent[] = [];
+    f.fought = true;
+    // the rest of it on Attack & Pursue joins in: each takes on the nearest enemy that one of the block
+    // is fighting, if it's near (so the whole block fights it, not one or two while the rest wait)
+    // (any enemy near one it's fighting, the nearest first but spread out: not all on one that's being healed)
+    const fought: Ent[] = [], on = new Map<number, number>();
+    let team = us[0]?.team ?? -1;
     for (const e of G.ents) {
       const t = !e.dead && e.order?.t === 'move' && e.order.fid === fid && e.order.sub ? valid(e.order.sub) : null;
-      if (t && !foes.includes(t)) foes.push(t);
+      if (!t) continue;
+      team = e.team;
+      on.set(t.id, (on.get(t.id) ?? 0) + 1);
+      if (!fought.includes(t)) fought.push(t);
     }
+    const foes = G.ents.filter((e) => !e.dead && e.kind === 'unit' && hostile(e.team, team) && fought.some((t) => Math.hypot(t.x - e.x, t.y - e.y) < NEAR_FIGHT * TS));
     for (const u of us) {
       if (u.stance !== 'engage' || !unitDef(u).weapon) continue;
-      let best: Ent | null = null, bd = JOIN * TS;
-      for (const t of foes) { const d = Math.hypot(t.x - u.x, t.y - u.y); if (d < bd && canAttack(u, t)) { best = t; bd = d; } }
-      if (best && u.order?.t === 'move') { u.order.sub = best.id; u.path = null; }
+      let best: Ent | null = null, bd = Infinity;
+      for (const t of foes) {
+        const d = Math.hypot(t.x - u.x, t.y - u.y);
+        if (d > JOIN * TS || !canAttack(u, t)) continue;
+        const score = d + (on.get(t.id) ?? 0) * SPREAD * TS;
+        if (score < bd) { best = t; bd = score; }
+      }
+      if (best && u.order?.t === 'move') { u.order.sub = best.id; u.path = null; on.set(best.id, (on.get(best.id) ?? 0) + 1); }
     }
-    f.fought = true;
-    return;
+    // and the block marches on rather than halting: standing back, it left whoever was fighting up
+    // ahead to fight alone, and it lost head-on battles it won with formation off (A/B test, 2026-12-01);
+    // marching on, the ranks behind come within reach of the fight too
   }
-  if (f.fought) {
+  if (f.fought && !fighting) {
     // the fight's over: the block forms up again where nobody has to turn back for their place, the
     // same way it does setting off (whoever ended up furthest on along the way is level with theirs)
     f.fought = false; f.formed = false; f.t0 = G.gameT;
