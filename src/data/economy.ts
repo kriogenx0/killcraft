@@ -17,8 +17,9 @@ export const TREE_REGROW = 0.025;
  * Workers chop wood at trees themselves and carry it to a Lumber Mill (or a Refinery or the
  * Town Hall); nothing is banked until it's dropped off. A Worker chops this much wood per
  * second, carries at most WOOD_LOAD, and skips trees with less than CHOP_WORTH left.
+ * Alex, 2026-12-01: "wood should get chopped faster": 5 -> 7.5 a second (+50%), so a load takes ~7s, not 10.
  */
-export const CHOP_RATE = 5;
+export const CHOP_RATE = 7.5;
 export const WOOD_LOAD = 50;
 export const CHOP_WORTH = 10;
 /** Alex, 2026-11-28: wood unloaded at a Lumber Mill banks this much extra (+15%); at a Refinery or Town Hall it doesn't. */
