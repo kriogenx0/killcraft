@@ -32,7 +32,7 @@ import { ctx2d } from '../../util/canvas.ts';
 import { copyText, setupCopyButton } from '../../components/copy_button/copy_button.ts';
 import { hostedGame, storedName, type Lobby } from '../lobby/lobby_view.ts';
 import { captureWorld, restoreWorld } from '../../game/save.ts';
-import { enterGameUrl, forgetGame, gameIdFromUrl, leaveGameUrl, loadGame, onlineKey, openSaves, pruneGames, rememberOnline, saveGame, type SavedGame } from './resume.ts';
+import { enterGameUrl, forgetGame, gameIdFromUrl, leaveGameUrl, loadGame, onlineKey, openSaves, pruneGames, rememberCurrent, rememberOnline, saveGame, type SavedGame } from './resume.ts';
 import { savedDayNight, type Setup } from '../setup/setup_view.ts';
 import { mountFullscreenButton } from './fullscreen.ts';
 import { shareGame } from './cast.ts';
@@ -360,6 +360,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     resetWatchers();
     setGameId(newGameId());
     enterGameUrl(root.dataset.gameId ?? '');
+    if (boot !== 'test') rememberCurrent(root.dataset.gameId ?? '');
     // a campaign mission keeps the player's own choice from the New game screen
     setupWorldView(mission ? savedDayNight() : s.daynight);
     makeIcons(me);
@@ -414,6 +415,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     updFog();
     resetWatchers();
     setGameId(g.id);
+    rememberCurrent(g.id);
     setupWorldView();
     makeIcons(g.view.team);
     Object.assign(V, { team: g.view.team, online: false, sel: [], mode: null, markers: [], pings: [], paused: g.view.paused, speed: g.view.speed, started: true });
@@ -589,7 +591,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     onlineNames = m.names ?? null;
     setGameId(m.game ?? newGameId());
     if (m.game) {
-      if (m.key) rememberOnline(m.game, m.key);
+      if (m.key) { rememberOnline(m.game, m.key); rememberCurrent(m.game); }
       enterGameUrl(m.game);
     }
     // the server owns every unit and building: start empty and fill in from snapshots
