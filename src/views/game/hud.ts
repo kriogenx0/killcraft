@@ -701,10 +701,10 @@ const scrapTip = (b: Ent): string => `Tear this building down and get ${scrapGai
 /** The question over the Scrap / Keep buttons. */
 const scrapQuestion = (b: Ent): string => `Scrap this ${bldDef(b).name}? You get back <b>${scrapGain(b)}</b>.`;
 
-/** While asking: Scrap (Delete again) or Keep (Esc). */
+/** While asking: Keep (Esc) on the left, Scrap (Delete again) on the right (confirm goes right). */
 function scrapConfirmCommands(b: Ent): Command[] {
   return [
-    { id: 'scrap:yes', label: 'Scrap', hotkey: BUILDING_KEYS.scrap, icon: ICON.scrap, tip: `Tear it down for ${scrapGain(b)}` },
     { id: 'scrap:no', label: 'Keep', hotkey: 'Escape', icon: ICON.cancel, tip: 'Keep this building' },
+    { id: 'scrap:yes', label: 'Scrap', hotkey: BUILDING_KEYS.scrap, icon: ICON.scrap, tip: `Tear it down for ${scrapGain(b)}` },
   ];
 }
