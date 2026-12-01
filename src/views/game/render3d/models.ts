@@ -2215,7 +2215,8 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
     return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team))) : modernHospital(team)));
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
-  if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => laterWatchtower(team, lk === 3));
+  // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is concrete and steel
+  if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? laterWatchtower(team, true) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {
     const make = { mill: [steamSawmill, modernSawmill], camp: [brickDepot, modernDepot], barracks: [(t: number) => industrial(barracks(t)), modernBarracks] }[type][lk - 2];
     return cached(`b:${type}:${team}:${lk}`, () => make(team));
