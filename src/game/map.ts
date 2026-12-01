@@ -617,7 +617,8 @@ function placePortals(seed: number): void {
   G.portals = [];
   G.warp.fill(-1);
   const rnd = mulberry32((seed * 7919 + 104729) >>> 0), { yards, portals } = mapLayout();
-  if (rnd() >= PORTAL_CHANCE || !portals.length) return;
+  // a campaign sea mission: only ships cross (Alex: "Shipwrights should not have a portal")
+  if (G.cutOff || rnd() >= PORTAL_CHANCE || !portals.length) return;
   const order = portals.map((p) => ({ p, k: rnd() })).sort((a, b) => a.k - b.k).map((o) => o.p);
   const want = rnd() < PORTAL_DOUBLE_CHANCE ? 2 : 1;
   for (const [a, b] of order) {

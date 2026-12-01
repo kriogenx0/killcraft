@@ -170,7 +170,7 @@ export const MISSIONS: Mission[] = [
     // (Alex: "Both ship missions should be a sea map that land units cant get to. The first mission
     // should not have airfield"), oil out at sea, and one Easy computer far across the water
     id: 'shipwrights', name: 'Shipwrights', maxEra: 1, sea: 'islands', noAir: true, goals: ['shipyard', 'oilrig'], calm: 900,
-    brief: 'Your town stands on an island, with open sea all round and oil out on the water. No troops can walk to the enemy and there is no Airfield here: everything goes by sea. Build a Shipyard on the shore, send a Work Boat to put an Oil Rig on the offshore oil, then sink the enemy fleet with Longships, Speed Boats, Ironclads and Submarines and carry your troops over in Galleys and Landing Craft. One Easy computer holds an island far across the water.',
+    brief: 'Your town stands on an island, with open sea all round. The oil off your shore is marked on your map. No troops can walk to the enemy and there is no Airfield here: everything goes by sea. Build a Shipyard on the shore, send a Work Boat to put an Oil Rig on the offshore oil, then sink the enemy fleet with Longships, Speed Boats, Ironclads and Submarines and carry your troops over in Galleys and Landing Craft. One Easy computer holds an island far across the water.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 6161 }),
   },
   {
@@ -312,7 +312,7 @@ export const missionWorld = (m: Mission) => ({
 });
 
 /** What a mission with no air power leaves out. */
-const NO_AIR = ['airfield', 'balloon', 'biplane', 'flak'];
+const NO_AIR: string[] = ['airfield', 'flak', ...UNIT_TYPES.filter((t) => UNIT[t].cls === 'air')]; // Alex: "Shipwrights should hide air units"
 
 /** What nobody may build, train or research in a mission: everything a later mission unlocks. */
 export const bannedIn = (m: Mission): string[] => [...UNLOCKS.slice(MISSIONS.indexOf(m) + 1).flat(), ...(m.noAir ? NO_AIR : [])];
