@@ -7,7 +7,7 @@ import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { liveText, mountLobby } from '../lobby/lobby_view.ts';
 import { mountSetup } from '../setup/setup_view.ts';
 import { mountCampaign } from '../campaign/campaign_view.ts';
-import { gameIdFromUrl, rememberOnline } from '../game/resume.ts';
+import { gameIdFromUrl, installedApp, rememberOnline, resumableGame } from '../game/resume.ts';
 import { takeUpdate } from '../../pwa/register.ts';
 import type { GameBoot, GameView } from '../game/game_view.ts';
 
@@ -212,11 +212,45 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   showConnection();
 
   // ---- where the address points ----
-  if (gameIdFromUrl()) {
+  const resume = () => {
     // a refresh of a game's address: the game view rejoins or reloads it
     closeModal(startModal);
     return mountGame('resume').then(() => {}, (err) => { console.error(err); openMenu(); });
+  };
+  if (gameIdFromUrl()) return resume();
+
+  // ---- a game this device was playing ----
+  // the address doesn't always say: a home-screen app reopens at "/" after the phone closed it in the
+  // background, and Back leaves a solo game saved. Continue picks it up; the installed app goes straight back in.
+  const continueBtn = must<HTMLButtonElement>(root, '.game-start-continue');
+  const goTo = (id: string) => { try { history.replaceState(null, '', `/game/${id}`); } catch { location.href = `/game/${id}`; } };
+  continueBtn.addEventListener('click', () => {
+    const id = continueBtn.dataset.game;
+    if (!id) return;
+    if (takeUpdate(`/game/${id}`)) return;
+    goTo(id);
+    void resume();
+  });
+  const offerContinue = () => resumableGame().then((id) => {
+    continueBtn.hidden = !id;
+    if (id) continueBtn.dataset.game = id; else delete continueBtn.dataset.game;
+    return id;
+  });
+  const plain = !location.search && location.pathname === '/';
+  // only when the app has just been opened: a reload later on (Back out of the game) stays on the menu
+  let opened = false;
+  try { opened = !sessionStorage.getItem('killcraft.session'); sessionStorage.setItem('killcraft.session', '1'); } catch { /* ignore */ }
+  if (plain && opened && installedApp()) {
+    return offerContinue().then((id) => {
+      if (!id || gameIdFromUrl()) return;
+      goTo(id);
+      return resume();
+    });
   }
+  // the menu opens again after leaving a game (Back): check again then
+  new MutationObserver(() => { if (startModal.classList.contains('ui-modal--open')) void offerContinue(); }).observe(startModal, { attributes: true, attributeFilter: ['class'] });
+  void offerContinue();
+
   if (TEST_STARTS.some((k) => q.has(k))) return mountGame('test').then(() => {}, (err) => { console.error(err); });
   if (q.has('campaign')) { history.replaceState(null, '', '/'); openCampaign(); return Promise.resolve(); }
   if (q.has('setup')) { history.replaceState(null, '', '/'); openSetup(q.get('setup') === 'watch'); return Promise.resolve(); }

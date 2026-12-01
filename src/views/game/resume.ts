@@ -8,6 +8,8 @@ const DB = 'killcraft', STORE = 'games', DB_VERSION = 1;
 /** saved solo games kept (older ones are dropped) */
 const KEEP = 3;
 const ONLINE_KEY = 'killcraft.rejoin.';
+/** the game this device was last playing and hasn't finished (see rememberCurrent) */
+const CURRENT_KEY = 'killcraft.current';
 
 export interface SavedView {
   team: number;
@@ -41,6 +43,39 @@ export function enterGameUrl(id: string): void {
 /** Back to the plain address: the start screen. */
 export function leaveGameUrl(): void {
   try { history.replaceState(null, '', '/'); } catch { /* ignore */ }
+}
+
+// ---- the game in progress on this device ----
+// A home-screen app (iOS above all) is killed in the background and then always opens at its start
+// address, "/", not at /game/<id>. So the menu needs to know which game was going on to bring it back.
+
+/** Remember the game being played here, so the start screen can carry it on. */
+export function rememberCurrent(id: string): void {
+  try { localStorage.setItem(CURRENT_KEY, id); } catch { /* ignore */ }
+}
+
+/** The game last played here and not finished or ended, if any. */
+export function currentGame(): string | null {
+  try { return localStorage.getItem(CURRENT_KEY); } catch { return null; }
+}
+
+function forgetCurrent(id: string): void {
+  try { if (localStorage.getItem(CURRENT_KEY) === id) localStorage.removeItem(CURRENT_KEY); } catch { /* ignore */ }
+}
+
+/** The remembered game can still be picked up: an online match's key, or a solo save. */
+export async function resumableGame(): Promise<string | null> {
+  const id = currentGame();
+  if (!id || !/^[\w-]{1,64}$/.test(id)) return null;
+  if (onlineKey(id)) return id;
+  try { if (await loadGame(id)) return id; } catch { /* no saves here */ }
+  forgetCurrent(id);
+  return null;
+}
+
+/** Running as an installed app (home screen), not in a browser tab. */
+export function installedApp(): boolean {
+  return matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
 // ---- online: the key for rejoining a match ----
@@ -80,6 +115,8 @@ function done(req: IDBRequest | IDBTransaction): Promise<void> {
 /** Open the save database ahead of time, so the first save (and one made as the page closes) doesn't wait for it. */
 export function openSaves(): void {
   db().catch(() => {});
+  // ask the browser not to clear saved games when the device runs low on space (Safari does after a while)
+  try { void navigator.storage?.persist?.().catch(() => {}); } catch { /* ignore */ }
 }
 
 /** Save a game. The copy is taken right away (IndexedDB clones it as put is called), so the game can carry on. */
@@ -98,6 +135,7 @@ export async function loadGame(id: string): Promise<SavedGame | null> {
 /** The game is over: forget its save and its online key. */
 export async function forgetGame(id: string): Promise<void> {
   try { localStorage.removeItem(ONLINE_KEY + id); } catch { /* ignore */ }
+  forgetCurrent(id);
   const tx = (await db()).transaction(STORE, 'readwrite');
   tx.objectStore(STORE).delete(id);
   await done(tx);
