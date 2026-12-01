@@ -149,6 +149,8 @@ function useMode(wx: number, wy: number, hit: Ent | null, more = false): void {
   const m = V.mode;
   if (!m) return;
   if (m.t === 'place') {
+    // a tap (touch) places where it lands, not where the ghost last was
+    if (m.ax == null) aimAt(wx, wy);
     if (m.ok) {
       dispatch({ c: 'place', type: m.type, tx: m.tx, ty: m.ty });
       // keep the ghost for another only while the bank still covers one more
@@ -602,12 +604,42 @@ export function scrollCamera(dt: number): void {
 
 /** Snap the building ghost to the tile under the pointer. */
 export function updatePlacement(canPlaceAt: (tx: number, ty: number) => boolean, size: (t: string) => number): void {
-  const m = V.mode;
-  if (m?.t !== 'place') return;
+  aim = { canPlaceAt, size };
   const w = screenToWorld(V.mouse.x, V.mouse.y);
-  if (!w) return;
-  const s = size(m.type);
-  m.tx = Math.max(0, Math.min(MW - s, Math.round(w.x / TS - s / 2)));
-  m.ty = Math.max(0, Math.min(MH - s, Math.round(w.y / TS - s / 2)));
-  m.ok = canPlaceAt(m.tx, m.ty);
+  if (w) aimAt(w.x, w.y);
 }
+
+/** The placement checks game_view hands in, kept so a tap can aim the ghost where it lands. */
+let aim: { canPlaceAt: (tx: number, ty: number) => boolean; size: (t: string) => number } | null = null;
+
+/** Put the ghost over a world point (px), snapping a Shipyard or Oil Rig to the nearest spot that fits. */
+function aimAt(wx: number, wy: number): void {
+  const m = V.mode;
+  if (m?.t !== 'place' || !aim) return;
+  const { canPlaceAt, size } = aim, w = { x: wx, y: wy };
+  const s = size(m.type);
+  const tx = Math.max(0, Math.min(MW - s, Math.round(w.x / TS - s / 2)));
+  const ty = Math.max(0, Math.min(MH - s, Math.round(w.y / TS - s / 2)));
+  m.tx = tx; m.ty = ty;
+  m.ok = canPlaceAt(tx, ty);
+  // a Shipyard or Oil Rig fits only a few spots on the coast or the oil (Alex, 2026-12-01: "Placing
+  // shipyard is too hard"): near the pointer, the ghost jumps to the nearest spot that fits
+  if (!m.ok && (m.type === 'shipyard' || m.type === 'oilrig')) {
+    const key = `${m.type}|${tx}|${ty}|${Math.floor(G.gameT * 2)}`;
+    if (key !== snap.key) {
+      snap.key = key;
+      snap.at = null;
+      let bd = Infinity;
+      for (let y = Math.max(0, ty - SNAP); y <= Math.min(MH - s, ty + SNAP); y++)
+        for (let x = Math.max(0, tx - SNAP); x <= Math.min(MW - s, tx + SNAP); x++) {
+          const d = Math.hypot(x - tx, y - ty);
+          if (d <= SNAP && d < bd && canPlaceAt(x, y)) { bd = d; snap.at = [x, y]; }
+        }
+    }
+    if (snap.at) { [m.tx, m.ty] = snap.at; m.ok = true; }
+  }
+}
+
+/** How far (tiles) a Shipyard or Oil Rig ghost reaches from the pointer for a spot that fits. */
+const SNAP = 6;
+const snap: { key: string; at: [number, number] | null } = { key: '', at: null };
