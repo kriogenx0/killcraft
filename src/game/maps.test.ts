@@ -132,13 +132,13 @@ describe('maps (Alex, 2026-11-30: "More maps. Add desert terrain option")', () =
     }
   });
 
-  it('the computer builds up and fights on the walled and watery maps', () => {
-    for (const map of ['canyons', 'lake', 'rivers', 'coast', 'islands', 'strait', 'inland', 'swamp'] as MapKind[]) {
-      const r = playMatch({ seed: 3, teams: 2, maxSeconds: 420, level: 'hard', map, desert: map === 'lake' });
-      expect(r.errors).toBe(0);
-      expect(r.firstBlood).not.toBeNull();
-    }
-  }, 240_000);
+  // one match per map, each with its own time limit: the eight together took over three minutes
+  // (the water maps are 144 tiles) and ran out of time when the whole suite was busy
+  it.each(['canyons', 'lake', 'rivers', 'coast', 'islands', 'strait', 'inland', 'swamp'] as MapKind[])('the computer builds up and fights on the walled and watery maps: %s', (map) => {
+    const r = playMatch({ seed: 3, teams: 2, maxSeconds: 420, level: 'hard', map, desert: map === 'lake' });
+    expect(r.errors).toBe(0);
+    expect(r.firstBlood).not.toBeNull();
+  }, 150_000);
 
   it('groups the map picker by play style, not land (Alex, 2026-11-30): every map in exactly one group', () => {
     const groups = mapGroups(), all = groups.flatMap(([, ids]) => ids);
