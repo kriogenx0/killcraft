@@ -1534,6 +1534,25 @@ function modernDerrick(team: number): Model {
     root.add(mesh(cone(0.2, 0.06, 18), M.lightConcrete(), x, 0.61, z));
     root.add(mesh(box(0.03, 0.5, 0.012), M.darkSteel(), x - 0.2, 0.32, z));
   }
+  // pipework: a manifold from the wellhead to both tanks, a line between the tanks, a standpipe up
+  // the derrick and the mud line to it, each run on little supports
+  const P = M.steel(), Y = M.hazard();
+  const run = (a: [number, number, number], b: [number, number, number], r = 0.02, m: Mat = P) => root.add(rod(a, b, r, m, 8));
+  run([0.25, 0.14, 0.12], [0.25, 0.14, -0.7], 0.022); // header along the tank fronts
+  for (const z of [-0.25, -0.7]) run([0.25, 0.14, z], [0.42, 0.14, z], 0.02);
+  run([0.25, 0.14, 0.12], [-0.2, 0.14, 0.12], 0.022); // from the wellhead side
+  run([-0.2, 0.14, 0.12], [-0.2, 0.14, 0.42], 0.022);
+  for (const [x, z] of [[0.25, -0.05], [0.25, -0.45], [0.05, 0.12]] as const) root.add(mesh(box(0.05, 0.08, 0.05), M.darkSteel(), x, 0.1, z));
+  for (const z of [-0.25, -0.7]) root.add(mesh(cyl(0.035, 0.035, 0.05, 8).clone().rotateZ(Math.PI / 2), Y, 0.36, 0.14, z)); // valves
+  run([0.55, 0.62, -0.25], [0.55, 0.62, -0.7], 0.015); // walkway line over the tanks
+  run([dx + 0.26, floor + 0.02, dz + 0.26], [dx + 0.08, top - 0.4, dz + 0.08], 0.018); // standpipe
+  run([dx + 0.26, floor + 0.02, dz + 0.26], [dx + 0.32, 0.1, dz + 0.55], 0.02);
+  run([dx + 0.32, 0.1, dz + 0.55], [0.25, 0.1, 0.3], 0.025, M.rubber()); // mud hose
+  // a flare stack in the corner
+  root.add(mesh(cyl(0.025, 0.03, 0.9, 8), M.darkSteel(), -0.82, 0.5, 0.82));
+  root.add(mesh(cyl(0.04, 0.03, 0.05, 8), M.darkSteel(), -0.82, 0.97, 0.82));
+  root.add(mesh(cone(0.035, 0.12, 8), mat('#ff8a20', { rough: 1, emissive: '#ff6a10', emissiveIntensity: 1.6 }), -0.82, 1.05, 0.82));
+  run([-0.82, 0.1, 0.82], [-0.2, 0.1, 0.55], 0.018);
   // a rack of drill pipe
   for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.12, 0.3), M.darkSteel(), 0.25 + s * 0.3, 0.12, 0.62));
   for (let i = 0; i < 4; i++) root.add(along(mesh(cyl(0.025, 0.025, 0.8, 8), M.steel(), 0.25, 0.2, 0.52 + i * 0.065)));

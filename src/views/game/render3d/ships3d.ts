@@ -407,6 +407,21 @@ export function oilRig(team: number, look: 0 | 1 | 2 | 3): Model {
   for (const y of [0.15, 0.55]) root.add(mesh(box(0.42, 0.03, 0.05), pipe, 0.52, y, -0.66));
   root.add(mesh(cyl(0.06, 0.06, 1.1, 10), wood ? M.timber() : M.hazard(), -0.55, 0.35, -0.75));
   for (let k = 0; k < 6; k++) root.add(mesh(box(0.1, 0.012, 0.012), M.darkSteel(), -0.55, 0.0 + k * 0.15, -0.68));
+  if (modern) {
+    // more risers and a manifold: pipes up every side, a bundle along the deck edge, and a pipeline to the sea bed
+    for (const [x, z] of [[-0.62, 0.35], [-0.62, 0.5], [0.69, 0.3], [0.69, 0.45], [0.1, -0.72], [-0.1, -0.72]]) root.add(mesh(cyl(0.028, 0.028, 1.2, 8), pipe, x, 0.35, z));
+    for (const y of [0.25, 0.6]) {
+      root.add(mesh(box(0.05, 0.03, 0.25), pipe, -0.65, y, 0.42));
+      root.add(mesh(box(0.05, 0.03, 0.25), pipe, 0.72, y, 0.37));
+    }
+    for (const [x, z] of [[0.52, -0.62], [0.35, -0.62]]) root.add(mesh(cyl(0.045, 0.045, 0.05, 8), M.hazard(), x, 0.75, z));
+    plat.add(rod([-0.85, 0.42, -0.6], [0.85, 0.42, -0.6], 0.03, M.hazard(), 8));
+    plat.add(rod([-0.85, 0.5, -0.65], [0.85, 0.5, -0.65], 0.025, pipe, 8));
+    plat.add(rod([0.85, 0.42, -0.6], [0.85, 0.42, 0.6], 0.03, M.hazard(), 8));
+    plat.add(rod([0.52, 0.66, -0.66], [0.45, 0.9, -0.45], 0.025, pipe, 8)); // up to the drill floor
+    for (const z of [-0.2, 0.05]) plat.add(rod([-0.8, 0.48, z], [-0.8, 0.48, z + 0.6], 0.02, pipe, 6));
+    root.add(rod([0.1, -0.1, -0.72], [0.1, -0.1, -1.0], 0.035, pipe, 8)); // export pipeline into the sea
+  }
   // the lower deck (pipes and tanks), the upper deck over it
   for (const z of [0.55, 0.65]) plat.add(along(mesh(cyl(0.03, 0.03, 1.6, 8), pipe, 0.05, 0.43, z)));
   plat.add(mesh(cyl(0.03, 0.03, 0.62, 8), pipe, 0.52, 0.12, -0.66)); // risers up into the deck
