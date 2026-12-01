@@ -116,7 +116,7 @@ function foundation(e: Ent): THREE.Mesh | null {
 }
 
 /** The turn (about y) that points a Shipyard's open side (+z) at the side of its footprint with the most water. */
-function seaward(e: Ent): number {
+function seaward(e: { tx: number; ty: number; w: number; h: number }): number {
   const wet = (x: number, y: number) => (x >= 0 && y >= 0 && x < MW && y < MH && floatable(G.terr[y * MW + x]) ? 1 : 0);
   let best = 0, most = -1;
   // +z, +x, -z, -x: each side's strip of tiles just past the footprint, two deep
@@ -389,7 +389,7 @@ const ringMats = { own: basic('#5f5'), enemy: basic('#f55'), neutral: basic('#ff
 let rally: THREE.Group | null = null;
 /** the army rally point (game/rally.ts) */
 let armyFlag: THREE.Group | null = null;
-let ghost: { type: BldType; look: number; group: THREE.Group; tiles: THREE.Mesh[]; foot: THREE.Mesh } | null = null;
+let ghost: { type: BldType; look: number; group: THREE.Group; tiles: THREE.Mesh[]; foot: THREE.Mesh; model: THREE.Object3D } | null = null;
 
 function basic(color: string, opacity = 0.9): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -540,7 +540,7 @@ function ghostFor(type: BldType): NonNullable<typeof ghost> {
   // the foundation it would stand on, sized each frame to the slope under the cursor
   const foot = new THREE.Mesh(new THREE.BoxGeometry(s, 1, s).translate(0, -0.5, 0), see);
   group.add(foot);
-  ghost = { type, look, group, tiles, foot };
+  ghost = { type, look, group, tiles, foot, model: model.root };
   overlays.add(group);
   return ghost;
 }
@@ -572,10 +572,15 @@ function updateGhost(): void {
   g.group.position.set(m.tx + s / 2, base, m.ty + s / 2);
   g.foot.visible = drop >= FOOT_MIN;
   g.foot.scale.y = drop + FOOT_SINK;
+  // a Shipyard or Oil Rig out on the water: no foundation, judged as a whole (its tiles are mostly sea),
+  // and the Shipyard turned to open onto the water as it will be built
+  const wet = reachOf(m.type) === 'sea' || reachOf(m.type) === 'rig';
+  if (wet) g.foot.visible = false;
+  g.model.rotation.y = m.type === 'shipyard' ? seaward({ tx: m.tx, ty: m.ty, w: s, h: s }) : 0;
   g.tiles.forEach((t, i) => {
     const x = m.tx + (i % s), y = m.ty + Math.floor(i / s);
     t.position.y = surfaceY(x + 0.5, y + 0.5) - base + 0.1;
-    const ok = near && tileFree(x, y, V.team) && !nearPortal(x, y);
+    const ok = wet ? m.ok : near && tileFree(x, y, V.team) && !nearPortal(x, y);
     (t.material as THREE.MeshBasicMaterial).color.set(ok ? '#4f4' : '#f33');
   });
 }
