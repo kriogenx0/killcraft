@@ -1569,36 +1569,114 @@ function hallFlag(root: THREE.Object3D, parts: Parts, team: number, x: number, y
   root.add(flag);
 }
 
+/** A tall Victorian window on a wall facing +z: glazing, a glazing bar, a stone sill and an arched lintel. */
+function hallWindow(root: THREE.Object3D, x: number, y: number, z: number, w = 0.12, h = 0.24): void {
+  root.add(mesh(box(w, h, 0.02), M.window(), x, y, z));
+  root.add(mesh(box(0.012, h, 0.026), M.darkWood(), x, y, z));
+  root.add(mesh(box(w, 0.012, 0.026), M.darkWood(), x, y + h * 0.15, z));
+  root.add(mesh(box(w + 0.05, 0.025, 0.05), M.dressedStone(), x, y - h / 2 - 0.012, z + 0.01));
+  root.add(mesh(new THREE.CircleGeometry(w / 2 + 0.025, 8, 0, Math.PI), M.dressedStone(), x, y + h / 2, z + 0.004));
+}
+
+/** A row of tall windows on a wall facing +z. */
+function hallWindows(root: THREE.Object3D, x0: number, x1: number, n: number, y: number, z: number, w?: number, h?: number): void {
+  for (let i = 0; i < n; i++) hallWindow(root, n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1), y, z, w, h);
+}
+
+/** The same window turned to face +x (sign 1) or -x (sign -1). */
+function sideWindow(root: THREE.Object3D, s: number, x: number, y: number, z: number): void {
+  const g = new THREE.Group();
+  hallWindow(g, 0, 0, 0, 0.1, 0.2);
+  g.position.set(x, y, z);
+  g.rotation.y = (s * Math.PI) / 2;
+  root.add(g);
+}
+
+/** A cast-iron gas lamp with a lantern head (two heads when `pair`). */
+function gasLamp(root: THREE.Object3D, x: number, z: number, pair = false): void {
+  root.add(mesh(cyl(0.035, 0.045, 0.08, 8), M.iron(), x, 0.1, z));
+  root.add(mesh(cyl(0.012, 0.016, 0.52, 6), M.iron(), x, 0.36, z));
+  for (const dx of pair ? [-0.07, 0.07] : [0]) {
+    if (pair) root.add(mesh(box(0.15, 0.012, 0.012), M.iron(), x, 0.6, z));
+    root.add(mesh(cyl(0.03, 0.02, 0.07, 6), M.lamp(), x + dx, 0.63, z));
+    root.add(mesh(cone(0.042, 0.04, 6), M.iron(), x + dx, 0.685, z));
+  }
+}
+
 /**
- * The Town Hall in the Industrial age: a brick civic hall with a columned stone porch and a clock
- * tower. (The Medieval hall is a timber longhouse inside a palisade: see medieval.ts.)
+ * The Town Hall in the Industrial age: a brick civic hall with mansard-roofed end pavilions, a columned
+ * stone porch under a team frieze, dormers, and a clock tower with a belfry and spire. Out front:
+ * iron railings, gas lamps, flower beds and a bronze statue. (The Medieval hall is a castle: see medieval.ts.)
  */
 function townHallBrick(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
   const p = pad(3);
   p.material = M.darkStone();
   root.add(p);
-  const hz = -0.35, front = hz + 0.55;
+  const hz = -0.4, front = hz + 0.55;
+  // main range
   root.add(mesh(box(2.3, 0.12, 1.2), M.dressedStone(), 0, 0.12, hz)); // plinth
-  root.add(mesh(box(2.2, 0.8, 1.1), M.brick(), 0, 0.56, hz));
-  root.add(mesh(box(2.28, 0.06, 1.18), M.dressedStone(), 0, 0.98, hz)); // cornice
-  root.add(mesh(prism(2.24, 1.14, 0.38), M.slate(), 0, 1.01, hz));
-  for (const x of [-1.1, 1.1]) root.add(mesh(box(0.06, 0.9, 1.12), M.dressedStone(), x, 0.56, hz)); // quoins
-  // tall windows either side of the porch, and a row upstairs
-  windows(root, -0.95, -0.6, 2, 0.5, front + 0.005, 0.12, 0.26);
-  windows(root, 0.6, 0.95, 2, 0.5, front + 0.005, 0.12, 0.26);
-  // columned porch with a pediment, and steps up to the doors
-  for (const x of [-0.42, -0.14, 0.14, 0.42]) root.add(mesh(cyl(0.045, 0.05, 0.66, 10), M.dressedStone(), x, 0.51, front + 0.3));
-  root.add(mesh(box(1.12, 0.08, 0.4), M.dressedStone(), 0, 0.88, front + 0.17));
-  root.add(rot(mesh(prism(0.36, 1.12, 0.24), M.dressedStone(), 0, 0.92, front + 0.17), 0, Math.PI / 2, 0));
-  root.add(mesh(box(0.5, 0.06, 0.02), tm, 0, 0.88, front + 0.375));
+  root.add(mesh(box(1.5, 0.8, 1.1), M.brick(), 0, 0.56, hz));
+  root.add(mesh(box(1.56, 0.06, 1.16), M.dressedStone(), 0, 0.98, hz)); // cornice
+  root.add(mesh(box(1.52, 0.035, 1.12), M.dressedStone(), 0, 0.7, hz)); // string course
+  root.add(mesh(prism(1.56, 1.14, 0.38), M.slate(), 0, 1.01, hz));
+  root.add(mesh(box(1.6, 0.03, 0.03), M.iron(), 0, 1.4, hz)); // ridge cresting
+  for (let i = 0; i < 9; i++) root.add(mesh(cone(0.015, 0.06, 4), M.iron(), -0.75 + i * 0.1875, 1.44, hz));
+  hallWindows(root, -0.6, -0.42, 2, 0.45, front + 0.005);
+  hallWindows(root, 0.42, 0.6, 2, 0.45, front + 0.005);
+  hallWindows(root, -0.6, 0.6, 5, 0.84, front + 0.005, 0.1, 0.18);
+  // dormers on the front slope
+  for (const x of [-0.45, 0.45]) {
+    root.add(mesh(box(0.2, 0.2, 0.24), M.brick(), x, 1.12, front - 0.2));
+    root.add(rot(mesh(prism(0.24, 0.26, 0.12), M.slate(), x, 1.22, front - 0.2), 0, Math.PI / 2, 0));
+    hallWindow(root, x, 1.12, front - 0.075, 0.08, 0.12);
+  }
+  // the back: two rows of windows
+  const back = new THREE.Group();
+  hallWindows(back, -0.6, 0.6, 5, 0.45, 0);
+  hallWindows(back, -0.6, 0.6, 5, 0.84, 0, 0.1, 0.18);
+  back.position.z = hz - 0.555;
+  back.rotation.y = Math.PI;
+  root.add(back);
+  // end pavilions, a step forward and a storey taller, under mansard roofs
+  for (const s of [-1, 1]) {
+    const px = s * 0.93, pz = hz + 0.06, pw = 0.46, pd = 1.22, ph = 1.05;
+    root.add(mesh(box(pw, ph, pd), M.brick(), px, 0.12 + ph / 2, pz));
+    for (const sx of [-1, 1]) root.add(mesh(box(0.06, ph, pd + 0.02), M.dressedStone(), px + sx * pw / 2, 0.12 + ph / 2, pz)); // quoins
+    root.add(mesh(box(pw + 0.08, 0.06, pd + 0.08), M.dressedStone(), px, 0.12 + ph, pz));
+    root.add(scl(mesh(turned([[0.36, 0], [0.24, 0.32], [0.001, 0.33]], 4), M.slate(), px, 0.15 + ph, pz).rotateY(Math.PI / 4), (pw + 0.04) / 0.5, 1, (pd + 0.04) / 0.5));
+    root.add(mesh(box(0.2, 0.04, 0.6), M.iron(), px, 0.49 + ph, pz)); // flat top with cresting
+    for (let i = 0; i < 4; i++) root.add(mesh(cone(0.014, 0.06, 4), M.iron(), px, 0.53 + ph, pz - 0.24 + i * 0.16));
+    const pf = pz + pd / 2 + 0.005;
+    hallWindows(root, px - 0.1, px + 0.1, 2, 0.45, pf);
+    hallWindow(root, px, 0.88, pf, 0.12, 0.2);
+    root.add(rot(mesh(cyl(0.07, 0.07, 0.02, 12), M.dressedStone(), px, 1.08, pf + 0.03), Math.PI / 2, 0, 0)); // oculus
+    root.add(rot(mesh(cyl(0.05, 0.05, 0.022, 12), tm, px, 1.08, pf + 0.035), Math.PI / 2, 0, 0));
+    for (const z of [-0.3, 0.05, 0.4]) { sideWindow(root, s, px + s * (pw / 2 + 0.005), 0.45, pz + z); sideWindow(root, s, px + s * (pw / 2 + 0.005), 0.86, pz + z); }
+    root.add(mesh(box(0.12, 0.36, 0.14), M.brick(), px, 1.62, pz - 0.35)); // chimney with pots
+    for (const dz of [-0.03, 0.03]) root.add(mesh(cyl(0.022, 0.026, 0.08, 6), M.clay(), px, 1.84, pz - 0.35 + dz));
+  }
+  // columned porch with a team frieze under the pediment, and steps up to the doors
+  for (const x of [-0.42, -0.14, 0.14, 0.42]) {
+    root.add(mesh(box(0.11, 0.06, 0.11), M.dressedStone(), x, 0.2, front + 0.3));
+    root.add(mesh(cyl(0.042, 0.05, 0.6, 10), M.dressedStone(), x, 0.52, front + 0.3));
+    root.add(mesh(box(0.11, 0.05, 0.11), M.dressedStone(), x, 0.84, front + 0.3));
+  }
+  root.add(mesh(box(1.12, 0.08, 0.4), M.dressedStone(), 0, 0.9, front + 0.17));
+  root.add(rot(mesh(prism(0.36, 1.12, 0.24), M.dressedStone(), 0, 0.94, front + 0.17), 0, Math.PI / 2, 0));
+  root.add(mesh(box(1.0, 0.05, 0.02), tm, 0, 0.9, front + 0.375));
+  root.add(rot(mesh(cyl(0.06, 0.06, 0.02, 12), M.gold(), 0, 1.03, front + 0.34), Math.PI / 2, 0, 0));
   for (let i = 0; i < 3; i++) root.add(mesh(box(1.1 - i * 0.08, 0.05, 0.14), M.dressedStone(), 0, 0.03 + i * 0.05, front + 0.55 - i * 0.1));
-  root.add(mesh(box(0.3, 0.44, 0.02), M.darkWood(), 0, 0.4, front + 0.005));
-  for (const x of [-0.27, 0.27]) root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.55, front + 0.012)); // banners
+  root.add(mesh(box(0.3, 0.46, 0.02), M.darkWood(), 0, 0.4, front + 0.005));
+  root.add(mesh(box(0.008, 0.44, 0.024), M.dark(), 0, 0.4, front + 0.006));
+  root.add(mesh(new THREE.CircleGeometry(0.15, 8, 0, Math.PI), M.window(), 0, 0.63, front + 0.006)); // fanlight
+  for (const x of [-0.27, 0.27]) root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.5, front + 0.012)); // banners
   // clock tower rising from the ridge
   const tz = hz - 0.1;
   root.add(mesh(box(0.44, 1.25, 0.44), M.brick(), 0, 1.45, tz));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.05, 1.25, 0.05), M.dressedStone(), sx * 0.21, 1.45, tz + sz * 0.21));
   root.add(mesh(box(0.5, 0.06, 0.5), M.dressedStone(), 0, 2.1, tz));
+  root.add(mesh(box(0.48, 0.04, 0.48), M.dressedStone(), 0, 1.62, tz));
   for (const [dx, dz, ry] of [[0, 0.225, 0], [0, -0.225, Math.PI], [0.225, 0, Math.PI / 2], [-0.225, 0, -Math.PI / 2]] as const) {
     const face = group(dx, 1.85, tz + dz,
       rot(mesh(cyl(0.14, 0.14, 0.02, 16), M.dressedStone(), 0, 0, 0), Math.PI / 2, 0, 0),
@@ -1606,61 +1684,136 @@ function townHallBrick(team: number): Model {
       mesh(box(0.01, 0.09, 0.008), M.dark(), 0, 0.04, 0.016),
       rot(mesh(box(0.008, 0.07, 0.008), M.dark(), 0.025, 0.01, 0.016), 0, 0, -1.2));
     face.rotation.y = ry;
+    face.add(mesh(box(0.05, 0.1, 0.02), M.window(), 0, -0.35, 0)); // a slit window under each face
     root.add(face);
   }
-  // open belfry and a slate spire
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.06, 0.3, 0.06), M.dressedStone(), sx * 0.19, 2.28, tz + sz * 0.19));
+  // open belfry with corner pinnacles, a slate spire and a team pennant
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    root.add(mesh(box(0.06, 0.3, 0.06), M.dressedStone(), sx * 0.19, 2.28, tz + sz * 0.19));
+    root.add(mesh(cone(0.04, 0.2, 4), M.slate(), sx * 0.22, 2.57, tz + sz * 0.22));
+  }
   root.add(mesh(cyl(0.07, 0.09, 0.12, 10), M.bronze(), 0, 2.25, tz)); // bell
   root.add(mesh(box(0.48, 0.05, 0.48), M.dressedStone(), 0, 2.45, tz));
-  root.add(rot(mesh(cone(0.34, 0.55, 4), M.slate(), 0, 2.74, tz), 0, Math.PI / 4, 0));
-  root.add(mesh(sph(0.03, 8, 6), M.gold(), 0, 3.03, tz));
-  // chimneys, lamp posts and a flag out front
-  for (const x of [-0.75, 0.75]) root.add(mesh(box(0.14, 0.4, 0.14), M.brick(), x, 1.25, hz - 0.2));
-  for (const x of [-0.75, 0.75]) {
-    root.add(mesh(cyl(0.012, 0.016, 0.5, 6), M.iron(), x, 0.25, 0.95));
-    root.add(mesh(sph(0.04, 8, 6), M.lamp(), x, 0.52, 0.95));
+  root.add(rot(mesh(cone(0.3, 0.6, 4), M.slate(), 0, 2.77, tz), 0, Math.PI / 4, 0));
+  root.add(mesh(sph(0.03, 8, 6), M.gold(), 0, 3.08, tz));
+  root.add(mesh(cyl(0.006, 0.006, 0.25, 4), M.iron(), 0, 3.2, tz));
+  root.add(mesh(prism(0.008, 0.06, 0.16), tm, 0.08, 3.27, tz).rotateZ(-Math.PI / 2));
+  // forecourt: iron railings with a gate, flower beds, double gas lamps, a bronze statue, the flag
+  const rz = 1.36;
+  for (const s of [-1, 1]) {
+    root.add(mesh(box(0.9, 0.02, 0.02), M.iron(), s * 0.85, 0.3, rz));
+    root.add(mesh(box(0.9, 0.02, 0.02), M.iron(), s * 0.85, 0.12, rz));
+    for (let i = 0; i <= 10; i++) root.add(mesh(cyl(0.006, 0.006, 0.28, 4), M.iron(), s * (0.4 + i * 0.09), 0.2, rz));
+    root.add(mesh(box(0.07, 0.36, 0.07), M.dressedStone(), s * 0.37, 0.21, rz));
+    root.add(mesh(sph(0.035, 8, 6), M.dressedStone(), s * 0.37, 0.42, rz));
+    // flower bed along the front, edged in stone
+    root.add(mesh(box(0.6, 0.06, 0.18), M.dressedStone(), s * 0.75, 0.08, front + 0.2));
+    root.add(mesh(box(0.56, 0.05, 0.14), M.dirt(), s * 0.75, 0.1, front + 0.2));
+    for (let i = 0; i < 6; i++) root.add(mesh(sph(0.035, 6, 4), i % 2 ? tm : mat('#4f7a32', { rough: 0.9 }), s * (0.52 + i * 0.09), 0.14, front + 0.2 + (i % 2 ? 0.02 : -0.02)));
+    gasLamp(root, s * 0.37, 1.1, true);
   }
-  hallFlag(root, parts, team, 1.15, 0, 1.1, 1.0);
-  return { root, parts, height: 3.0 };
+  // statue of the founder on a plinth
+  root.add(mesh(box(0.2, 0.22, 0.2), M.dressedStone(), 0.85, 0.17, 0.95));
+  root.add(mesh(box(0.24, 0.04, 0.24), M.dressedStone(), 0.85, 0.3, 0.95));
+  root.add(mesh(cyl(0.04, 0.06, 0.18, 8), M.bronze(), 0.85, 0.41, 0.95));
+  root.add(mesh(sph(0.035, 8, 6), M.bronze(), 0.85, 0.54, 0.95));
+  root.add(rot(mesh(box(0.025, 0.14, 0.025), M.bronze(), 0.9, 0.52, 0.95), 0, 0, -0.6));
+  hallFlag(root, parts, team, -0.95, 0, 0.95, 1.0);
+  return { root, parts, height: 3.2 };
 }
 
-/** The Town Hall in the Modern age: a glass and concrete civic tower on a podium, with a helipad. */
+/** A small parked car facing +z. */
+function parkedCar(root: THREE.Object3D, x: number, z: number, paint: Mat): void {
+  root.add(mesh(box(0.2, 0.08, 0.4), paint, x, 0.1, z));
+  root.add(mesh(box(0.18, 0.07, 0.2), M.glass(), x, 0.175, z - 0.03));
+  root.add(mesh(box(0.17, 0.015, 0.19), paint, x, 0.215, z - 0.03));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(rot(mesh(cyl(0.04, 0.04, 0.03, 8), M.rubber(), x + sx * 0.1, 0.07, z + sz * 0.13), 0, 0, Math.PI / 2));
+  for (const sx of [-1, 1]) root.add(mesh(box(0.04, 0.02, 0.01), M.lamp(), x + sx * 0.06, 0.11, z + 0.2));
+}
+
+/** A round concrete planter with a low-poly tree. */
+function planterTree(root: THREE.Object3D, x: number, z: number, leaf: Mat): void {
+  root.add(mesh(cyl(0.12, 0.11, 0.12, 8), M.lightConcrete(), x, 0.12, z));
+  root.add(mesh(cyl(0.1, 0.1, 0.01, 8), M.dirt(), x, 0.18, z));
+  root.add(mesh(cyl(0.015, 0.02, 0.25, 5), M.darkWood(), x, 0.3, z));
+  root.add(mesh(gem(0.13, 1, 1.2, 1), leaf, x, 0.5, z));
+}
+
+/**
+ * The Town Hall in the Modern age: a glass and concrete civic tower on a podium, with a crown, helipad
+ * and masts, a council wing roofed in solar panels, and a plaza of trees, a fountain and parked cars.
+ */
 function townHallModern(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  const leaf = mat('#4f8a3a', { rough: 0.9, flat: true });
   root.add(pad(3));
   kerb(root, 3);
-  // podium with a glass lobby
+  // podium with a glass lobby, a revolving door and the team emblem
   root.add(mesh(box(2.4, 0.45, 1.5), M.lightConcrete(), 0, 0.28, -0.3));
   root.add(mesh(box(1.4, 0.32, 0.02), M.glass(), 0.2, 0.24, 0.46));
+  for (let i = 0; i <= 7; i++) root.add(mesh(box(0.02, 0.32, 0.03), M.darkSteel(), -0.5 + i * 0.2, 0.24, 0.465));
+  root.add(mesh(cyl(0.09, 0.09, 0.3, 12), M.glass(), 0.2, 0.23, 0.5));
+  root.add(mesh(cyl(0.1, 0.1, 0.03, 12), M.darkSteel(), 0.2, 0.39, 0.5));
   root.add(mesh(box(2.44, 0.05, 1.54), tm, 0, 0.52, -0.3));
-  // the tower: glass between concrete fins, a floor band every storey
-  const tx = -0.5, tz = -0.5, th = 2.0;
-  root.add(mesh(box(0.95, th, 0.8), M.glass(), tx, 0.5 + th / 2, tz));
-  for (let i = 0; i <= 5; i++) root.add(mesh(box(0.06, th, 0.06), M.lightConcrete(), tx - 0.475 + i * 0.19, 0.5 + th / 2, tz + 0.41));
-  for (let i = 1; i <= 6; i++) root.add(mesh(box(0.99, 0.04, 0.84), M.concrete(), tx, 0.5 + (i * th) / 6, tz));
-  root.add(mesh(box(1.0, 0.1, 0.86), tm, tx, 0.5 + th + 0.05, tz));
-  // helipad and mast on the roof
-  const ry = 0.5 + th + 0.1;
-  root.add(mesh(cyl(0.36, 0.36, 0.04, 20), M.darkSteel(), tx, ry + 0.02, tz));
-  root.add(mesh(box(0.04, 0.005, 0.24), M.white(), tx - 0.08, ry + 0.045, tz));
-  root.add(mesh(box(0.04, 0.005, 0.24), M.white(), tx + 0.08, ry + 0.045, tz));
-  root.add(mesh(box(0.16, 0.005, 0.04), M.white(), tx, ry + 0.045, tz));
-  root.add(mesh(cyl(0.01, 0.01, 0.5, 4), M.gun(), tx + 0.42, ry + 0.25, tz - 0.35));
-  root.add(mesh(sph(0.025, 6, 4), M.redLamp(), tx + 0.42, ry + 0.5, tz - 0.35));
-  // low council wing with a row of windows
+  root.add(rot(mesh(cyl(0.12, 0.12, 0.02, 16), tm, -0.85, 0.28, 0.46), Math.PI / 2, 0, 0));
+  root.add(rot(mesh(cyl(0.08, 0.08, 0.022, 3), M.white(), -0.85, 0.28, 0.462), Math.PI / 2, 0, 0));
+  // the tower: glass between concrete fins on every face, a floor band every storey
+  const tx = -0.5, tz = -0.5, th = 2.0, tw = 0.95, td = 0.8;
+  root.add(mesh(box(tw, th, td), M.glass(), tx, 0.5 + th / 2, tz));
+  for (let i = 0; i <= 5; i++) for (const s of [-1, 1]) root.add(mesh(box(0.05, th, 0.05), M.lightConcrete(), tx - tw / 2 + (i * tw) / 5, 0.5 + th / 2, tz + s * (td / 2 + 0.01)));
+  for (let i = 0; i <= 4; i++) for (const s of [-1, 1]) root.add(mesh(box(0.05, th, 0.05), M.lightConcrete(), tx + s * (tw / 2 + 0.01), 0.5 + th / 2, tz - td / 2 + (i * td) / 4));
+  for (let i = 1; i <= 6; i++) root.add(mesh(box(tw + 0.04, 0.04, td + 0.04), M.concrete(), tx, 0.5 + (i * th) / 6, tz));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) if ((i * 3 + j) % 4 === 1) root.add(mesh(box(0.15, 0.2, 0.01), M.lamp(), tx - 0.38 + j * 0.19 * 2, 0.67 + (i * th) / 6, tz + td / 2 + 0.002)); // lit offices
+  // crown: a lit team band, a setback plant room, the helipad and masts
+  const ry = 0.5 + th;
+  root.add(mesh(box(tw + 0.05, 0.1, td + 0.05), tm, tx, ry + 0.05, tz));
+  for (const s of [-1, 1]) root.add(mesh(box(tw + 0.07, 0.025, 0.02), M.lamp(), tx, ry + 0.05, tz + s * (td / 2 + 0.035)));
+  root.add(mesh(box(0.4, 0.18, 0.3), M.concrete(), tx + 0.2, ry + 0.21, tz - 0.2));
+  for (let i = 0; i < 3; i++) root.add(mesh(cyl(0.04, 0.04, 0.03, 8), M.darkSteel(), tx + 0.08 + i * 0.12, ry + 0.315, tz - 0.2));
+  root.add(mesh(cyl(0.26, 0.26, 0.04, 20), M.darkSteel(), tx - 0.18, ry + 0.14, tz + 0.12));
+  root.add(mesh(torus(0.2, 0.01, Math.PI * 2, 3, 20), M.hazard(), tx - 0.18, ry + 0.165, tz + 0.12).rotateX(Math.PI / 2));
+  root.add(mesh(box(0.03, 0.005, 0.18), M.white(), tx - 0.24, ry + 0.165, tz + 0.12));
+  root.add(mesh(box(0.03, 0.005, 0.18), M.white(), tx - 0.12, ry + 0.165, tz + 0.12));
+  root.add(mesh(box(0.12, 0.005, 0.03), M.white(), tx - 0.18, ry + 0.165, tz + 0.12));
+  for (const [dx, h] of [[0.38, 0.6], [0.3, 0.4]]) {
+    root.add(mesh(cyl(0.01, 0.014, h, 4), M.gun(), tx + dx, ry + 0.12 + h / 2, tz - 0.32));
+    root.add(mesh(sph(0.025, 6, 4), M.redLamp(), tx + dx, ry + 0.12 + h, tz - 0.32));
+  }
+  root.add(rot(mesh(cap(0.08, 8), M.white(), tx + 0.36, ry + 0.33, tz + 0.02), 1.1, 0, 0.4)); // satellite dish
+  // low council wing: windows all round, a roof of solar panels and a skylight
   root.add(mesh(box(1.0, 0.5, 1.0), M.concrete(), 0.65, 0.75, -0.4));
   root.add(mesh(box(1.04, 0.05, 1.04), M.metalRoof(), 0.65, 1.02, -0.4));
   windows(root, 0.3, 1.0, 4, 0.78, 0.105);
-  roofKit(root, 0.55, 1.04, -0.55);
-  // entrance canopy and a row of flags
-  root.add(mesh(box(1.3, 0.04, 0.45), M.white(), 0.2, 0.62, 0.72));
-  for (const x of [-0.35, 0.75]) root.add(mesh(cyl(0.015, 0.015, 0.6, 6), M.steel(), x, 0.3, 0.9));
-  for (const x of [-0.5, 0.75]) {
-    root.add(mesh(cyl(0.01, 0.012, 0.9, 6), M.steel(), x - 0.6, 0.45, 1.15));
-    root.add(mesh(box(0.22, 0.12, 0.008), tm, x - 0.49, 0.82, 1.15));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+    root.add(rot(mesh(box(0.26, 0.02, 0.18), M.darkSteel(), 0.38 + i * 0.28, 1.09, -0.7 + j * 0.24), -0.3, 0, 0));
+    root.add(rot(mesh(box(0.24, 0.022, 0.16), mat('#24375e', { rough: 0.25, metal: 0.5 }), 0.38 + i * 0.28, 1.09, -0.7 + j * 0.24), -0.3, 0, 0));
   }
-  hallFlag(root, parts, team, 1.15, 0, 1.15, 1.0);
-  return { root, parts, height: th + 0.9 };
+  root.add(mesh(prism(0.7, 0.2, 0.1), M.glass(), 0.65, 1.045, -0.12));
+  // entrance canopy on posts
+  root.add(mesh(box(1.3, 0.04, 0.45), M.white(), 0.2, 0.62, 0.72));
+  root.add(mesh(box(1.32, 0.02, 0.47), tm, 0.2, 0.6, 0.72));
+  for (const x of [-0.35, 0.75]) root.add(mesh(cyl(0.015, 0.015, 0.6, 6), M.steel(), x, 0.3, 0.9));
+  // plaza: a round fountain, planted trees, benches, bollards, parked cars and a row of flags
+  const fx = -0.85, fz = 0.92;
+  root.add(mesh(cyl(0.26, 0.27, 0.08, 16), M.lightConcrete(), fx, 0.1, fz));
+  root.add(mesh(cyl(0.23, 0.23, 0.01, 16), M.glass(), fx, 0.14, fz));
+  root.add(mesh(cyl(0.03, 0.04, 0.18, 8), M.lightConcrete(), fx, 0.2, fz));
+  root.add(mesh(cone(0.07, 0.14, 8), M.glass(), fx, 0.34, fz));
+  for (const [x, z] of [[-0.25, 1.25], [0.35, 1.25], [-1.2, 0.45]] as const) planterTree(root, x, z, leaf);
+  for (const x of [0.05, -0.55]) {
+    root.add(mesh(box(0.26, 0.025, 0.08), M.wood(), x, 0.15, 1.25));
+    for (const s of [-1, 1]) root.add(mesh(box(0.02, 0.08, 0.07), M.darkSteel(), x + s * 0.11, 0.1, 1.25));
+  }
+  for (let i = 0; i < 5; i++) root.add(mesh(cyl(0.02, 0.02, 0.12, 6), M.darkSteel(), -0.45 + i * 0.3, 0.12, 1.05));
+  for (let i = 0; i < 3; i++) root.add(mesh(box(0.01, 0.005, 0.42), M.white(), 0.82 + i * 0.27, 0.062, 0.85));
+  parkedCar(root, 0.95, 0.85, tm);
+  parkedCar(root, 1.22, 0.85, M.white());
+  for (let i = 0; i < 3; i++) {
+    root.add(mesh(cyl(0.01, 0.012, 0.9, 6), M.steel(), -1.3, 0.45, 0.6 + i * 0.25));
+    root.add(mesh(box(0.008, 0.12, 0.22), i === 1 ? M.white() : tm, -1.3, 0.82, 0.71 + i * 0.25));
+  }
+  hallFlag(root, parts, team, 1.25, 0, 1.3, 1.0);
+  return { root, parts, height: th + 1.0 };
 }
 
 /** Industrial-age surfaces: the modern layouts in brick, cast iron and slate, before concrete. */

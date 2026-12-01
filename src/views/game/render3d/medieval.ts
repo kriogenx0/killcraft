@@ -476,118 +476,56 @@ function campfire(root: THREE.Object3D, x: number, z: number): void {
 }
 const dodecaRock = () => box(0.05, 0.04, 0.05);
 
-/** A stretch of curtain wall from a0 to a1 along x (or z), its outer face toward `out`, with a battered
- *  foot, a coping course and merlons along the outer edge over a wall walk. */
+/** A stretch of curtain wall from a0 to a1 along x (or z), with chunky merlons along its outer edge. */
 function curtain(root: THREE.Object3D, a0: number, a1: number, c: number, alongX: boolean, out: number, h: number, t: number): void {
   const L = a1 - a0, m = (a0 + a1) / 2;
-  const put = (g: THREE.BufferGeometry, mt: Mat, along: number, y: number, across: number) =>
-    root.add(alongX ? mesh(g, mt, along, y, across) : mesh(g, mt, across, y, along));
-  const dims = (l: number, hh: number, tt: number) => (alongX ? box(l, hh, tt) : box(tt, hh, l));
-  put(dims(L, 0.14, t + 0.08), M.darkStone(), m, 0.12, c);
-  put(dims(L, h, t), M.stone(), m, 0.05 + h / 2, c);
-  put(dims(L + 0.02, 0.04, t + 0.05), M.darkStone(), m, 0.05 + h, c);
-  const n = Math.max(2, Math.round(L / 0.15));
-  for (let i = 0; i < n; i++) put(dims(0.08, 0.11, 0.06), M.stone(), a0 + ((i + 0.5) * L) / n, 0.12 + h, c + out * (t / 2 - 0.01));
-  // arrow slits on the outer face
-  for (let i = 1; i < n; i += 3) put(dims(0.03, 0.13, 0.02), M.dark(), a0 + (i * L) / n, 0.05 + h * 0.55, c + out * (t / 2 + 0.004));
+  const put = (l: number, hh: number, tt: number, mt: Mat, along: number, y: number, across: number) =>
+    root.add(alongX ? mesh(box(l, hh, tt), mt, along, y, across) : mesh(box(tt, hh, l), mt, across, y, along));
+  put(L, 0.12, t + 0.06, M.darkStone(), m, 0.11, c);
+  put(L, h, t, M.stone(), m, 0.05 + h / 2, c);
+  const n = Math.max(2, Math.round(L / 0.22));
+  for (let i = 0; i < n; i++) put(0.11, 0.12, 0.07, M.stone(), a0 + ((i + 0.5) * L) / n, 0.11 + h, c + out * (t / 2 - 0.03));
 }
 
-/** A round wall tower with a corbelled parapet and a team-coloured cone roof. */
-function roundTower(root: THREE.Object3D, team: number, x: number, z: number, r: number, h: number, seed: number): void {
-  root.add(mesh(turned([[r + 0.06, 0], [r + 0.03, 0.18], [r, 0.3], [r, h]], 12), M.stone(), x, 0.05, z));
-  root.add(mesh(turned([[r, 0], [r + 0.05, 0.07], [r + 0.05, 0.13]], 12), M.darkStone(), x, 0.05 + h, z));
-  ringMerlons(root, x, z, r + 0.02, 0.18 + h, 10, M.stone());
-  root.add(mesh(turned([[r + 0.1, 0], [0.02, r * 2.4], [0, r * 2.45]], 10), teamMat(team), x, 0.28 + h, z));
-  root.add(mesh(sph(0.025, 6, 4), M.gold(), x, 0.32 + h + r * 2.4, z));
-  // slits facing outward
-  const r2 = rng(seed);
-  for (const y of [0.45, 0.85]) {
-    const a = Math.atan2(z, x) + (r2() - 0.5) * 0.6;
-    root.add(rot(mesh(box(0.03, 0.14, 0.03), M.dark(), x + Math.cos(a) * (r + 0.005), 0.05 + y * h, z + Math.sin(a) * (r + 0.005)), 0, -a, 0));
-  }
-}
-
-/** A conical turret (bartizan) on a corbel, jutting from a keep's corner. */
-function bartizan(root: THREE.Object3D, team: number, x: number, y: number, z: number): void {
-  root.add(mesh(turned([[0.02, 0], [0.11, 0.14]], 8), M.darkStone(), x, y - 0.14, z));
-  root.add(mesh(cyl(0.11, 0.11, 0.34, 8), M.stone(), x, y + 0.17, z));
-  root.add(mesh(turned([[0.15, 0], [0.01, 0.38], [0, 0.4]], 8), teamMat(team), x, y + 0.34, z));
-  root.add(mesh(sph(0.02, 6, 4), M.gold(), x, y + 0.76, z));
+/** A round wall tower under a team-coloured cone roof. */
+function roundTower(root: THREE.Object3D, team: number, x: number, z: number, r: number, h: number): void {
+  root.add(mesh(turned([[r + 0.05, 0], [r, 0.22], [r, h]], 10), M.stone(), x, 0.05, z));
+  root.add(mesh(cyl(r + 0.05, r + 0.05, 0.1, 10), M.darkStone(), x, 0.05 + h, z));
+  root.add(mesh(cone(r + 0.1, r * 2.3, 10), teamMat(team), x, 0.1 + h + r * 1.15, z));
 }
 
 /**
- * Town Hall: a stone castle. A crenellated curtain wall runs between four round towers under team
- * roofs; a gatehouse with a half-raised portcullis faces +z; the tall square keep at the back carries
- * corner turrets, slit windows, a great banner over its door and the flag on top. A well and stores
- * fill the courtyard.
+ * Town Hall: a simple stone castle. A crenellated curtain wall between four round towers under team
+ * roofs, a gatehouse facing +z hung with banners, and a square keep at the back flying the flag.
  */
 function castle(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 3, 61);
-  const e = 1.13, wh = 0.58, wt = 0.16, gx = 0.3; // wall line, height, thickness, half width of the gate
-  // curtain walls: back, sides, and the front either side of the gatehouse
+  const e = 1.13, wh = 0.58, wt = 0.16, gw = 0.95; // wall line, height, thickness, gatehouse width
   curtain(root, -e, e, -e, true, -1, wh, wt);
   for (const s of [-1, 1]) curtain(root, -e, e, s * e, false, s, wh, wt);
-  for (const s of [-1, 1]) curtain(root, Math.min(s * (gx + 0.3), s * e), Math.max(s * (gx + 0.3), s * e), e, true, 1, wh, wt);
-  for (const [sx, sz, k] of [[-1, -1, 1], [1, -1, 2], [-1, 1, 3], [1, 1, 4]] as const) roundTower(root, team, sx * e, sz * e, 0.24, 0.95, 60 + k);
-  // gatehouse: two square towers joined over an arched passage
-  const gz = e + 0.02, th = 0.95;
-  for (const s of [-1, 1]) {
-    const x = s * (gx + 0.15);
-    root.add(mesh(box(0.34, 0.14, 0.42), M.darkStone(), x, 0.12, gz));
-    root.add(mesh(box(0.3, th, 0.38), M.stone(), x, 0.05 + th / 2, gz));
-    root.add(mesh(box(0.34, 0.05, 0.42), M.darkStone(), x, 0.05 + th, gz));
-    merlons(root, x, gz, 0.34, 0.42, 0.07 + th, M.stone(), 0.08);
-    root.add(mesh(box(0.03, 0.14, 0.02), M.dark(), x, 0.75, gz + 0.195));
-    banner(root, team, x, 0.42, gz + 0.19, 0.16, 0.26);
-  }
-  root.add(mesh(box(gx * 2, 0.32, 0.34), M.stone(), 0, 0.05 + th - 0.16 - 0.06, gz)); // over the passage
-  root.add(mesh(box(gx * 2 + 0.02, 0.04, 0.38), M.darkStone(), 0, 0.05 + th - 0.06, gz));
-  merlons(root, 0, gz, gx * 2, 0.38, 0.05 + th - 0.06, M.stone(), 0.08);
-  root.add(mesh(torus(gx, 0.035, Math.PI, 3, 10), M.darkStone(), 0, 0.42, gz + 0.17));
-  root.add(mesh(new THREE.CircleGeometry(gx, 10, 0, Math.PI), M.dark(), 0, 0.42, gz + 0.16)); // shadowed vault
-  root.add(mesh(box(gx * 2, 0.37, 0.02), M.dark(), 0, 0.235, gz - 0.12)); // the passage's gloom
-  // portcullis, half raised
-  const pc = group(0, 0.5, gz + 0.12);
-  for (let i = 0; i < 6; i++) pc.add(mesh(box(0.018, 0.4, 0.018), M.iron(), -gx + 0.05 + (i * (gx * 2 - 0.1)) / 5, 0, 0));
-  for (let i = 0; i < 3; i++) pc.add(mesh(box(gx * 2 - 0.04, 0.018, 0.018), M.iron(), 0, -0.15 + i * 0.13, 0));
-  for (let i = 0; i < 6; i++) pc.add(mesh(cone(0.014, 0.05, 4), M.iron(), -gx + 0.05 + (i * (gx * 2 - 0.1)) / 5, -0.22, 0).rotateX(Math.PI));
-  root.add(pc);
-  // the gate's oak leaves swung inward
-  for (const s of [-1, 1]) root.add(rot(mesh(box(gx - 0.02, 0.42, 0.035), M.darkWood(), s * (gx - 0.04), 0.26, gz - 0.2), 0, s * 1.3, 0));
-  // a paved road through the gate
-  for (let i = 0; i < 6; i++) root.add(mesh(box(gx * 2 - 0.06, 0.02, 0.1), i % 2 ? M.darkStone() : M.stone(), 0, 0.06, gz + 0.32 - i * 0.14));
+  for (const s of [-1, 1]) curtain(root, Math.min(s * gw / 2, s * e), Math.max(s * gw / 2, s * e), e, true, 1, wh, wt);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) roundTower(root, team, sx * e, sz * e, 0.24, 0.95);
+  // gatehouse: one block with a dark arched gateway and a banner either side
+  const gz = e + 0.02, gh = 0.85;
+  root.add(mesh(box(gw + 0.04, 0.12, 0.42), M.darkStone(), 0, 0.11, gz));
+  root.add(mesh(box(gw, gh, 0.38), M.stone(), 0, 0.05 + gh / 2, gz));
+  merlons(root, 0, gz, gw, 0.38, 0.05 + gh, M.stone(), 0.11);
+  const aw = 0.3, front = gz + 0.195;
+  root.add(mesh(box(aw * 2, 0.3, 0.02), M.dark(), 0, 0.2, front));
+  root.add(mesh(new THREE.CircleGeometry(aw, 10, 0, Math.PI), M.dark(), 0, 0.35, front + 0.001));
+  for (const s of [-1, 1]) banner(root, team, s * 0.37, 0.5, front - 0.01, 0.15, 0.3);
   // the keep
-  const kx = 0, kz = -0.38, kw = 1.0, kd = 0.86, kh = 1.4, top = 0.05 + kh;
-  root.add(mesh(box(kw + 0.14, 0.24, kd + 0.14), M.darkStone(), kx, 0.17, kz));
-  root.add(mesh(box(kw, kh, kd), M.stone(), kx, 0.05 + kh / 2, kz));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.1, kh, 0.1), M.dressedStone(), kx + sx * (kw / 2), 0.05 + kh / 2, kz + sz * (kd / 2))); // quoins
-  root.add(mesh(box(kw + 0.08, 0.06, kd + 0.08), M.darkStone(), kx, 0.05 + kh * 0.55, kz));
-  root.add(mesh(box(kw + 0.1, 0.07, kd + 0.1), M.darkStone(), kx, top, kz));
-  merlons(root, kx, kz, kw + 0.1, kd + 0.1, top + 0.02, M.stone(), 0.1);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bartizan(root, team, kx + sx * (kw / 2 + 0.04), top - 0.05, kz + sz * (kd / 2 + 0.04));
-  // a slate-hipped roof inside the parapet, and a stair turret on the back corner
-  root.add(mesh(turned([[0.5, 0], [0.01, 0.32], [0, 0.33]], 4), M.slate(), kx, top + 0.03, kz).rotateY(Math.PI / 4));
-  root.add(mesh(cyl(0.13, 0.14, 0.45, 8), M.stone(), kx - 0.25, top + 0.25, kz - 0.18));
-  ringMerlons(root, kx - 0.25, kz - 0.18, 0.12, top + 0.47, 8, M.stone(), 0.06);
-  // front of the keep: door up a flight of steps, slit windows, the great banner
-  const front = kz + kd / 2 + 0.005;
-  door(root, kx, 0.2, front, 0.24, 0.42);
-  for (let i = 0; i < 4; i++) root.add(mesh(box(0.34, 0.04, 0.08), M.darkStone(), kx, 0.07 + i * 0.04, front + 0.3 - i * 0.07));
-  for (const x of [-0.32, 0.32]) for (const y of [0.55, 1.05]) root.add(mesh(box(0.04, 0.16, 0.02), M.dark(), kx + x, y, front));
-  banner(root, team, kx, 1.02, front, 0.24, 0.38);
-  for (const s of [-1, 1]) for (const z of [-0.2, 0.2]) root.add(mesh(box(0.02, 0.16, 0.04), M.dark(), kx + s * (kw / 2 + 0.005), 0.95, kz + z));
-  flagpole(root, parts, team, kx + 0.25, top + 0.33, kz + 0.1, 0.65);
-  // courtyard: a roofed well, barrels and stores, a hay cart
-  const wx = 0.68, wz = 0.5;
-  root.add(mesh(cyl(0.13, 0.13, 0.16, 10), M.stone(), wx, 0.13, wz));
-  root.add(mesh(cyl(0.1, 0.1, 0.01, 10), M.glass(), wx, 0.19, wz));
-  for (const s of [-1, 1]) root.add(mesh(box(0.025, 0.3, 0.025), M.timber(), wx + s * 0.12, 0.33, wz));
-  root.add(along(mesh(cyl(0.015, 0.015, 0.26, 5), M.timber(), wx, 0.36, wz)));
-  gable(root, wx, 0.46, wz, 0.32, 0.3, 0.12, M.shingle(), M.timber());
-  clutter(root, -0.72, 0.45, 63);
-  root.add(scl(mesh(sph(0.13, 8, 6), M.straw(), -0.35, 0.1, 0.75), 1.2, 0.7, 1));
-  return { root, parts, height: 2.35 };
+  const kz = -0.4, kw = 1.0, kd = 0.86, kh = 1.4, top = 0.05 + kh;
+  root.add(mesh(box(kw + 0.12, 0.2, kd + 0.12), M.darkStone(), 0, 0.15, kz));
+  root.add(mesh(box(kw, kh, kd), M.stone(), 0, 0.05 + kh / 2, kz));
+  root.add(mesh(box(kw + 0.08, 0.06, kd + 0.08), M.darkStone(), 0, top, kz));
+  merlons(root, 0, kz, kw + 0.08, kd + 0.08, top + 0.02, M.stone(), 0.13);
+  const kf = kz + kd / 2 + 0.005;
+  door(root, 0, 0.05, kf, 0.26, 0.42);
+  banner(root, team, 0, 1.0, kf, 0.26, 0.4);
+  flagpole(root, parts, team, 0, top + 0.03, kz, 0.7);
+  return { root, parts, height: 2.3 };
 }
 
 /** Power: a timber post mill on a trestle, with sails (the `sails` part). */
