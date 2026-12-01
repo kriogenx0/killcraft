@@ -13,6 +13,8 @@ export interface Config {
   canonicalOrigin?: string;
   /** a folder that outlives a deploy, where running matches are kept through a restart (none: they end with the server) */
   matchDir?: string;
+  /** ms a game shared from a player's browser stays listed after their connection drops (tests make it short) */
+  castGrace?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

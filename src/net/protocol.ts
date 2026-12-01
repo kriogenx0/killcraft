@@ -54,6 +54,8 @@ export interface LiveGame {
   secs: number;
   /** how many people are watching */
   watchers: number;
+  /** played against the computer in someone's browser (not a match on the server) */
+  solo?: boolean;
 }
 
 /** Where a player is: in the lobby, waiting for a quick match, hosting a game, in a match, or watching one. */
@@ -120,7 +122,41 @@ export type ClientMsg =
   /** stop watching */
   | { k: 'unwatch' }
   /** come back to a match after a refresh or a dropped connection, with the key its start message gave */
-  | { k: 'rejoin'; game: string; key: string };
+  | { k: 'rejoin'; game: string; key: string }
+  /** list a game this browser runs (against the computer, or computers only) so anyone can watch it */
+  | ({ k: 'share' } & SharedGame)
+  /** the snapshot for the people watching a shared game (sent only while someone is) */
+  | { k: 'cast'; snap: SnapMsg }
+  /** a shared game is over */
+  | { k: 'castEnd'; winner: number; detail?: string[]; stats?: SideSummary[] }
+  /** stop sharing (an online match started instead) */
+  | { k: 'unshare' };
+
+/** How to build a game's map that a player's own browser runs, beyond MatchShape: its land, or its campaign mission. */
+export interface SoloWorld {
+  /** the game runs in a player's browser, not on the server */
+  solo?: boolean;
+  /** a campaign mission (its map comes from /campaign/<id>.json) */
+  mission?: string;
+  snow?: boolean;
+  desert?: boolean;
+  forest?: boolean;
+}
+
+/** A game a player's browser runs, listed so others can watch it. */
+export interface SharedGame {
+  game: string;
+  /** secret that lets the same player list it again after a refresh or a dropped connection */
+  key: string;
+  seed: number;
+  /** every team's player: a name, "Computer (Hard)", or '' for a closed seat */
+  players: string[];
+  /** game seconds so far */
+  secs: number;
+  /** the sharing player's own team (-1: computers only, they're watching) */
+  you: number;
+  shape: MatchShape & SoloWorld;
+}
 
 export interface SnapMsg {
   k: 'snap';
@@ -203,7 +239,9 @@ export type ServerMsg =
   | { k: 'start'; team: number; seed: number; opponent: string; /** the match's UUID */ game?: string; /** secret this player sends to rejoin the match (see rejoin) */ key?: string; /** a rejoin: the match is already under way */ resumed?: boolean } & MatchShape
   | SnapMsg
   /** you're now watching this match (sent again on a reconnect) */
-  | ({ k: 'spectate'; game: string; seed: number; players: string[] } & MatchShape)
+  | ({ k: 'spectate'; game: string; seed: number; players: string[] } & MatchShape & SoloWorld)
+  /** how many people are watching the game you shared */
+  | { k: 'watchers'; n: number }
   | { k: 'end'; winner: number; reason: 'destroyed' | 'left' | 'resigned'; /** how each side was knocked out */ detail?: string[]; /** each side's record of the match, for the end screen */ stats?: SideSummary[] }
   /** `live`: the game asked for is a match under way, which can be watched instead */
   | { k: 'error'; msg: string; live?: LiveGame }
