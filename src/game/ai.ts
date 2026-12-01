@@ -900,6 +900,23 @@ function armory(team: number): void {
   if (G.credits[team] > costOf(t) * 0.6 + 600 + (age ? costOf(age) * 0.3 : 0)) enqueue(team, t);
 }
 
+/**
+ * Advanced spells at the Arcane Temple (Shield, Freeze): once the computer has a caster that knows the
+ * spell, or a fat bank, cheapest first, without starving the next age.
+ */
+function arcane(team: number): void {
+  if (G.prod[team].arcane.length) return;
+  const can = available(team, 'arcane').filter(isTechType);
+  if (!can.length) return;
+  const casters = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).spells?.length);
+  const rich = G.credits[team] > 2500;
+  const useful = can.filter((t) => rich || casters.some((e) => unitDef(e).spells!.includes(TECH[t].spell!)));
+  if (!useful.length) return;
+  const t = useful.reduce((a, b) => (costOf(b) < costOf(a) ? b : a));
+  const age = available(team, 'tech').filter(isTechType).find((x) => TECH[x].age != null);
+  if (G.credits[team] > costOf(t) + 400 + (age ? costOf(age) * 0.3 : 0) && canAfford(team, t)) { enqueue(team, t); aiNote(team, `researching ${named(t)}`); }
+}
+
 /** Pick from weighted options, skipping anything the team can't build yet or lacks the wood or oil for. */
 function pick(team: number, line: 'infantry' | 'vehicle' | 'air', options: [UnitType, number][]): UnitType | null {
   const can = available(team, line), wood = G.wood[team] - (ais[team].reserveWood ?? 0);
@@ -1473,6 +1490,7 @@ export function aiThink(team: number): void {
   research(team);
   refits(team);
   armory(team);
+  arcane(team);
   aiNavalBuild(team);
   training(team);
   upkeep(team);

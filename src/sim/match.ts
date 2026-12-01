@@ -24,6 +24,8 @@ export interface TeamStats {
   ageAt: (number | null)[];
   /** game seconds when each healing level was researched */
   healAt: (number | null)[];
+  /** game seconds when each advanced spell (Shield, Freeze) was researched at the Arcane Temple */
+  spellAt?: Record<string, number>;
   /** units and structures this side finished, by type (starting units and yard not counted) */
   built: Record<string, number>;
   /** this side's losses, by type */
@@ -189,6 +191,7 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
       s.peakArmy = Math.max(s.peakArmy, army[t]);
       for (let a = 1; a < s.ageAt.length; a++) if (s.ageAt[a] == null && G.era[t] >= a) s.ageAt[a] = Math.round(G.gameT);
       for (let h = 1; h < s.healAt.length; h++) if (s.healAt[h] == null && (G.heal[t] ?? 0) >= h) s.healAt[h] = Math.round(G.gameT);
+      for (const sp of G.spells[t] ?? []) (s.spellAt ??= {})[sp] ??= Math.round(G.gameT);
       if (s.outAt == null && !alive(t)) { s.outAt = Math.round(G.gameT); out.push(t); }
     }
   }

@@ -442,6 +442,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
+    G.spells[team] = s.spells ?? [];
     G.rally[team] = s.rally ?? null;
     G.era[team] = s.era ?? 0;
     G.heal[team] = s.heal ?? 0;
