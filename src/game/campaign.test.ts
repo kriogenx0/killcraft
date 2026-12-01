@@ -89,7 +89,7 @@ describe('campaign bans', () => {
       expect(own.filter((e) => bannedIn(m).includes(e.type)).map((e) => e.type)).toEqual([]);
     }, 30_000);
 
-  it('the first missions offer no Arcane Circle, spellcasters or Oil Derrick, and the computer builds without them', () => {
+  it('the first missions offer no Arcane Temple, spellcasters or Oil Well, and the computer builds without them', () => {
     const m = MISSIONS[1];
     vi.spyOn(Math, 'random').mockImplementation(mulberry32(9));
     hooks.error = (e) => { throw e; };
@@ -333,7 +333,7 @@ describe('The Last Grove (Alex: scarce wood, a small patch in the centre)', () =
 });
 
 describe('Black Gold goals', () => {
-  it('is not won until an Oil Derrick stands and the Town Hall is Industrial, even with the enemy destroyed (Alex)', () => {
+  it('is not won until an Oil Well stands and the Town Hall is Industrial, even with the enemy destroyed (Alex)', () => {
     const m = MISSIONS.find((x) => x.goals?.includes('derrick'))!;
     G.headless = true;
     initWorld(m.setup.seed ?? 1, 2, { units: ['worker', 'worker'], ...missionWorld(m) });

@@ -11,7 +11,7 @@ import { layoutFor } from '../data/map.ts';
 /** The spot that puts a 2x2 derrick right in the middle of a well. */
 const middleOf = ([wx, wy]: [number, number]): [number, number] => [wx - 1, wy - 1];
 
-describe('Oil Derrick placement', () => {
+describe('Oil Well placement', () => {
   beforeEach(() => { G.reveal = true; });
 
   // A derrick used to need a building within 3 tiles, like everything else, and no well is that

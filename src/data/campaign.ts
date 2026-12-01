@@ -39,8 +39,8 @@ export const UNLOCKS: Thing[][] = [
   ['artillery'],
   // 8: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
   ['bertha'],
-  // 9: magic (Alex: "Discover magic": the Arcane Circle and the spellcasters of the first two ages)
-  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch'],
+  // 9: magic (Alex: "Discover magic": the Arcane Temple and the spellcasters of the first two ages)
+  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch', 'shield', 'freeze'],
   // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
   ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3', 'engine3', 'powder3',
@@ -155,7 +155,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     // Alex: "Level 4 all about finding oil. One oil patch. Small map."
-    id: 'engines', name: 'Black Gold', maxEra: 1, small: 60, oneOil: true, oilPatches: 2, raids: ['swordsman', 'swordsman'], goals: ['derrick', 'industrial'], // Alex: not won until an Oil Derrick is built, the Town Hall reaches the Industrial age and the enemy is destroyed
+    id: 'engines', name: 'Black Gold', maxEra: 1, small: 60, oneOil: true, oilPatches: 2, raids: ['swordsman', 'swordsman'], goals: ['derrick', 'industrial'], // Alex: not won until an Oil Well is built, the Town Hall reaches the Industrial age and the enemy is destroyed
     brief: 'There are just two oil patches on this small map, somewhere out in the fog. Find one and hold it: oil builds the Engine Works that opens the Industrial age. One Easy computer is looking too, and will send small raids your way early on.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 4404 }),
   },
@@ -194,7 +194,7 @@ export const MISSIONS: Mission[] = [
   {
     // Alex: "Mission 7. Discover magic. Can now build magic units and build the magic tower"
     id: 'modern-war', name: 'Discover Magic', maxEra: 1, raids: ['rifleman', 'rifleman', 'gunner'], // Alex: was too easy
-    brief: 'Magic is found: build an Arcane Circle and train Battle Mages, Tide Callers, Storm Callers and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
+    brief: 'Magic is found: build an Arcane Temple and train Battle Mages, Tide Callers, Storm Callers and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
     setup: game({ mode: '2v2', seats: ['normal', 'hard', 'normal', 'hard'], resources: 'standard', army: 'workers', seed: 7707 }),
   },
   {
@@ -289,7 +289,7 @@ export function missionLayout(m: Mission): MapLayout {
   }
   // a lean map keeps one small wood, by the player
   if (m.oneOil) {
-    // the hidden oil patches (Alex: one, then "another oil derrick"): each the open spot farthest from
+    // the hidden oil patches (Alex: one, then "another oil well"): each the open spot farthest from
     // every base and every patch already placed, out where it has to be found
     oil.length = 0;
     for (let k = 0; k < (m.oilPatches ?? 1); k++) {

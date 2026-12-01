@@ -102,7 +102,7 @@ export function orderHarvest(u: Ent, tx: number, ty: number): void {
   setOrder(u, { t: 'harvest', st: 'go', tx, ty, wait: 0, ...(G.scrap[ty * MW + tx] ? { wreck: [tx, ty] as Tile } : {}) });
 }
 
-/** Chop wood in a Lumber Mill's woods (Workers only), or haul oil from an Oil Derrick back to base, over and over. */
+/** Chop wood in a Lumber Mill's woods (Workers only), or haul oil from an Oil Well back to base, over and over. */
 export function orderHaul(u: Ent, src: Ent): void {
   if (src.type === 'mill' && u.type !== 'worker') return;
   setOrder(u, { t: 'harvest', st: 'go', tx: src.tx, ty: src.ty, wait: 0, res: src.type === 'mill' ? 'wood' : 'oil', src: src.id });

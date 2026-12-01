@@ -18,8 +18,12 @@ export const TREE_REGROW = 0.025;
  * Town Hall); nothing is banked until it's dropped off. A Worker chops this much wood per
  * second, carries at most WOOD_LOAD, and skips trees with less than CHOP_WORTH left.
  * Alex, 2026-12-01: "wood should get chopped faster": 5 -> 7.5 a second (+50%), so a load takes ~7s, not 10.
+ * Alex, same day later: "more wood should be taken, and the player should get less wood". CHOP_RATE is now
+ * what comes off the tree (10 a second) and a Worker keeps CHOP_KEEP (60%) of it: 6 a second into its load,
+ * so a load takes ~8s and strips ~83 wood, about a whole tree.
  */
-export const CHOP_RATE = 7.5;
+export const CHOP_RATE = 10;
+export const CHOP_KEEP = 0.6;
 export const WOOD_LOAD = 50;
 export const CHOP_WORTH = 10;
 /** Alex, 2026-11-28: wood unloaded at a Lumber Mill banks this much extra (+15%); at a Refinery or Town Hall it doesn't. */
@@ -28,12 +32,12 @@ export const MILL_BONUS = 0.15;
 export const CHOPPERS_PER_MILL = 2;
 
 /**
- * An Oil Derrick fills its own store, up to this much, and stops when it's full; Workers carry it
+ * An Oil Well fills its own store, up to this much, and stops when it's full; Workers carry it
  * to a Town Hall or a Refinery.
  */
 export const DERRICK_STORE = 300;
 
-/** Oil per second an Oil Derrick pumps into its tank while its well has oil. */
+/** Oil per second an Oil Well pumps into its tank while its well has oil. */
 export const OIL_PER_DERRICK = 4; // Alex, 2026-11-30: "most games are resource struggles": 3 -> 4
 /**
  * Oil per second a Derrick on a dry well still seeps into its tank. Wells never refill; this keeps a

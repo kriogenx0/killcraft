@@ -540,7 +540,7 @@ function expansion(team: number, can: readonly string[]): BldType | null {
   return G.credits[team] > costOf('camp') + 400 ? 'camp' : null;
 }
 
-/** Tiles of walking from a Worker's job (ore, tree or Oil Derrick) back to the nearest drop-off that count as far. */
+/** Tiles of walking from a Worker's job (ore, tree or Oil Well) back to the nearest drop-off that count as far. */
 const FAR_WALK = 12;
 /** Workers working far, close together, before the computer puts a Resource Drop by them. */
 const FAR_CREW = 2;
@@ -755,7 +755,7 @@ function research(team: number): void {
 }
 
 /** Which buildings the computer upgrades to its age first: the base's heart, the buildings that open new troops and research, then its defenses. */
-// the Barracks, War Factory, Airfield, Armory and Arcane Circle come early: their upgrades open the age's troops and research
+// the Barracks, War Factory, Airfield, Armory and Arcane Temple come early: their upgrades open the age's troops and research
 const REFIT_FIRST: BldType[] = ['yard', 'refinery', 'barracks', 'factory', 'power', 'armory', 'airfield', 'shipyard', 'magetower', 'tower', 'turret', 'flak', 'hospital', 'derrick'];
 const refitRank = (b: Ent): number => { const i = REFIT_FIRST.indexOf(b.type as BldType); return i < 0 ? REFIT_FIRST.length : i; };
 
@@ -817,7 +817,7 @@ export function stockOf(team: number): Record<'ore' | 'wood' | 'oil', Stock> {
 }
 
 /**
- * Workers wanted on each Lumber Mill and each Oil Derrick: CHOPPERS_PER_MILL and one as a rule,
+ * Workers wanted on each Lumber Mill and each Oil Well: CHOPPERS_PER_MILL and one as a rule,
  * more while the side is short of that resource (and not of ore), none while it has plenty, so
  * Workers move to whatever the side is short of and back once it isn't.
  */
@@ -921,6 +921,23 @@ function works(team: number): void {
   if (p.oil > 0 && G.oil[team] - ageOil(team) < p.oil) return;
   if (p.wood > 0 && G.wood[team] - (ais[team].reserveWood ?? 0) < p.wood) return;
   if (G.credits[team] > costOf(t) * 0.6 + 600 + (age ? costOf(age) * 0.3 : 0)) enqueue(team, t);
+}
+
+/**
+ * Advanced spells at the Arcane Temple (Shield, Freeze): once the computer has a caster that knows the
+ * spell, or a fat bank, cheapest first, without starving the next age.
+ */
+function arcane(team: number): void {
+  if (G.prod[team].arcane.length) return;
+  const can = available(team, 'arcane').filter(isTechType);
+  if (!can.length) return;
+  const casters = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).spells?.length);
+  const rich = G.credits[team] > 2500;
+  const useful = can.filter((t) => rich || casters.some((e) => unitDef(e).spells!.includes(TECH[t].spell!)));
+  if (!useful.length) return;
+  const t = useful.reduce((a, b) => (costOf(b) < costOf(a) ? b : a));
+  const age = available(team, 'tech').filter(isTechType).find((x) => TECH[x].age != null);
+  if (G.credits[team] > costOf(t) + 400 + (age ? costOf(age) * 0.3 : 0) && canAfford(team, t)) { enqueue(team, t); aiNote(team, `researching ${named(t)}`); }
 }
 
 /** Pick from weighted options, skipping anything the team can't build yet or lacks the wood or oil for. */
@@ -1497,6 +1514,7 @@ export function aiThink(team: number): void {
   refits(team);
   armory(team);
   works(team);
+  arcane(team);
   aiNavalBuild(team);
   training(team);
   upkeep(team);

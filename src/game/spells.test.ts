@@ -19,6 +19,7 @@ beforeEach(() => {
   initWorld(1234);
   G.ents = [];
   G.projs = [];
+  G.spells = [['shield', 'freeze'], ['shield', 'freeze']]; // advanced spells researched (spell_research.test.ts covers the research)
 });
 
 afterEach(() => {

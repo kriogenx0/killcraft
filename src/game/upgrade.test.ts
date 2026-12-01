@@ -116,7 +116,7 @@ describe('Armory upgrades', () => {
     expect(available(0, 'hospital')).toContain('heal2');
   });
 
-  it('upgrading a Barracks, War Factory, Airfield or Arcane Circle opens the troops of its new age', () => {
+  it('upgrading a Barracks, War Factory, Airfield or Arcane Temple opens the troops of its new age', () => {
     addBuilding('power', 0, 10, 50, false);
     addBuilding('power', 0, 10, 53, false);
     const barracks = addBuilding('barracks', 0, 13, 50, false);
@@ -133,7 +133,7 @@ describe('Armory upgrades', () => {
     toggleRefit(barracks);
     run(refitTime(barracks) + 1);
     expect(available(0, 'infantry')).toContain('rifleman');
-    // spellcasters of the age also wait on the Arcane Circle
+    // spellcasters of the age also wait on the Arcane Temple
     expect(available(0, 'infantry')).not.toContain('stormcaller');
     expect(unitUpgradeNeeds(0, 'stormcaller')).toBe('magetower');
     toggleRefit(circle);

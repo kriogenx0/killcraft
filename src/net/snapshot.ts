@@ -99,7 +99,7 @@ export function encodeOre(): string {
 /** One side's stock as a snapshot carries it. */
 export function sideStock(team: number): SideStock {
   return {
-    credits: Math.floor(G.credits[team]), wood: Math.floor(G.wood[team]), oil: Math.floor(G.oil[team]), aether: Math.floor(G.aether[team] ?? 0), aetherFound: !!G.aetherFound[team], ward: !!G.ward[team], mech: !!G.mech[team],
+    credits: Math.floor(G.credits[team]), wood: Math.floor(G.wood[team]), oil: Math.floor(G.oil[team]), aether: Math.floor(G.aether[team] ?? 0), aetherFound: !!G.aetherFound[team], ward: !!G.ward[team], mech: !!G.mech[team], spells: G.spells[team] ?? [],
     tamed: G.tamed[team] ?? [], rally: G.rally[team] ?? null, era: G.era[team], heal: G.heal[team] ?? 0, upg: G.upg[team], prod: G.prod[team],
   };
 }

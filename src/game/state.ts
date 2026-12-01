@@ -87,7 +87,7 @@ export interface EscortOrder { t: 'escort'; tgt: number; sub: number | null; ang
 export interface BoardOrder { t: 'board'; tgt: number }
 export type Order = MoveOrder | AttackOrder | HarvestOrder | HealOrder | EscortOrder | BoardOrder;
 
-export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory' | 'works';
+export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory' | 'arcane' | 'works';
 export interface ProductionItem {
   type: UnitType | BldType | TechType;
   /** 0..1 */
@@ -377,7 +377,7 @@ export interface Particle {
 
 /** Two linked gates: a unit stepping onto one comes out of the other. Tile coordinates. */
 export interface Portal { a: Tile; b: Tile }
-/** A campaign mission goal: 'derrick' = build an Oil Derrick, 'industrial' = research the Industrial Age at the Town Hall (Black Gold) */
+/** A campaign mission goal: 'derrick' = build an Oil Well, 'industrial' = research the Industrial Age at the Town Hall (Black Gold) */
 /** Early raids: how many, the seconds before the first and between them, and the most troops in each */
 export interface Rush { count: number; every: number; size: number }
 export type Goal = 'derrick' | 'industrial' | 'shipyard' | 'oilrig';
@@ -469,6 +469,8 @@ export const G = {
   ward: [] as boolean[],
   /** each team has researched Field Mechanics (Medics repair vehicles) */
   mech: [] as boolean[],
+  /** the advanced spells each team has researched at its Arcane Temple (data/era.ts ADVANCED_SPELLS) */
+  spells: [] as SpellType[][],
   /** each team's army rally point (world px; game/rally.ts), or null */
   rally: [] as (Point | null)[],
   /** each team's age of technology (index into ERA) */

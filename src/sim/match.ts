@@ -26,6 +26,8 @@ export interface TeamStats {
   healAt: (number | null)[];
   /** game seconds when each Engine Works level (engines, gunpowder) was researched */
   worksAt?: { engine: (number | null)[]; powder: (number | null)[] };
+  /** game seconds when each advanced spell (Shield, Freeze) was researched at the Arcane Temple */
+  spellAt?: Record<string, number>;
   /** units and structures this side finished, by type (starting units and yard not counted) */
   built: Record<string, number>;
   /** this side's losses, by type */
@@ -192,6 +194,7 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
       for (let a = 1; a < s.ageAt.length; a++) if (s.ageAt[a] == null && G.era[t] >= a) s.ageAt[a] = Math.round(G.gameT);
       for (let h = 1; h < s.healAt.length; h++) if (s.healAt[h] == null && (G.heal[t] ?? 0) >= h) s.healAt[h] = Math.round(G.gameT);
       for (const k of ['engine', 'powder'] as const) for (let h = 1; h < 4; h++) if (s.worksAt && s.worksAt[k][h] == null && (G.upg[t]?.[k] ?? 0) >= h) s.worksAt[k][h] = Math.round(G.gameT);
+      for (const sp of G.spells[t] ?? []) (s.spellAt ??= {})[sp] ??= Math.round(G.gameT);
       if (s.outAt == null && !alive(t)) { s.outAt = Math.round(G.gameT); out.push(t); }
     }
   }

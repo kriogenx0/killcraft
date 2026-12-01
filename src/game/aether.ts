@@ -65,6 +65,7 @@ export function placeAether(seed: number, deposits = true): void {
   G.aetherFound = teams().map(() => false);
   G.ward = teams().map(() => false);
   G.mech = teams().map(() => false);
+  G.spells = teams().map(() => []);
   G.waygates = [];
   G.warpTeam.fill(-1);
   const sites = deposits ? aetherSites(seed) : [];

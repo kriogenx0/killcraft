@@ -777,6 +777,153 @@ function miningCamp(L: Look): Model {
   return { root, parts, height: 0.9 };
 }
 
+/**
+ * Oil Well in the Medieval age: oil got by hand. A log derrick over a dug well with a windlass and
+ * a crown pulley, and beside it a well sweep (the `pump` part nods it) dipping a bucket into a tar pit.
+ * Barrels of pitch wait on a hand cart.
+ */
+function woodDerrick(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {};
+  ground(root, 2, 111);
+  // the well: a plank curb round a dark shaft
+  const wx = -0.35, wz = -0.3, top = 1.55;
+  root.add(mesh(box(0.42, 0.14, 0.42), M.darkWood(), wx, 0.12, wz));
+  root.add(mesh(box(0.32, 0.02, 0.32), M.dark(), wx, 0.19, wz));
+  // four log legs leaning in to a crown, braced twice
+  const at = (t: number, sx: number, sz: number): [number, number, number] => {
+    const w = 0.42 + (0.07 - 0.42) * t;
+    return [wx + sx * w, 0.05 + (top - 0.05) * t, wz + sz * w];
+  };
+  const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of corners) root.add(rod(at(0, sx, sz), at(1, sx, sz), 0.035, M.log(), 6));
+  for (const t of [0.3, 0.62]) for (let c = 0; c < 4; c++) {
+    const [ax, az] = corners[c], [bx, bz] = corners[(c + 1) % 4];
+    root.add(rod(at(t, ax, az), at(t, bx, bz), 0.02, M.timber(), 4));
+  }
+  for (let c = 0; c < 4; c += 2) {
+    const [ax, az] = corners[c], [bx, bz] = corners[(c + 1) % 4];
+    root.add(rod(at(0.02, ax, az), at(0.3, bx, bz), 0.015, M.timber(), 4));
+  }
+  // crown block with a pulley wheel, the rope down the shaft, a windlass across the front legs
+  root.add(mesh(box(0.2, 0.08, 0.2), M.timber(), wx, top + 0.02, wz));
+  root.add(mesh(torus(0.07, 0.015, Math.PI * 2, 4, 10), M.wood(), wx, top + 0.1, wz));
+  root.add(mesh(cyl(0.006, 0.006, top - 0.25, 4), M.rope(), wx + 0.07, top / 2 + 0.12, wz));
+  root.add(along(mesh(cyl(0.04, 0.04, 0.6, 8), M.log(), wx, 0.42, wz + 0.3)));
+  root.add(scl(mesh(cyl(0.05, 0.05, 0.08, 8), M.rope(), wx, 0.42, wz + 0.3), 1, 1, 1).rotateZ(Math.PI / 2));
+  for (const s of [-1, 1]) root.add(mesh(box(0.025, 0.14, 0.025), M.timber(), wx + s * 0.32, 0.47, wz + 0.3));
+  banner(root, team, wx, 0.85, wz + 0.22, 0.14, 0.2);
+  flagpole(root, parts, team, wx, top + 0.06, wz, 0.4);
+  // the tar pit out front and a well sweep dipping into it
+  root.add(scl(mesh(cyl(0.16, 0.16, 0.02, 12), mat('#241a12', { rough: 0.12, metal: 0.3 }), -0.25, 0.055, 0.45), 1.2, 1, 1));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    root.add(mesh(box(0.06, 0.05, 0.06), M.darkStone(), -0.25 + Math.cos(a) * 0.22, 0.06, 0.45 + Math.sin(a) * 0.18));
+  }
+  const px = 0.45, py = 0.78, pz = 0.45;
+  for (const s of [-1, 1]) root.add(rod([px, 0.04, pz + s * 0.12], [px, py, pz + s * 0.04], 0.03, M.log(), 5));
+  const sweep = group(px, py, pz,
+    along(mesh(cyl(0.025, 0.03, 1.2, 6), M.log(), -0.18, 0, 0)),
+    mesh(dodecaRock(), M.darkStone(), 0.38, -0.04, 0),
+    scl(mesh(box(0.05, 0.04, 0.05), M.darkStone(), 0.38, -0.08, 0), 2.6, 2.4, 2.6),
+    mesh(cyl(0.005, 0.005, 0.5, 4), M.rope(), -0.7, -0.25, 0),
+    mesh(cyl(0.05, 0.04, 0.08, 8), M.darkWood(), -0.7, -0.52, 0));
+  parts.pump = sweep;
+  root.add(sweep);
+  // barrels of pitch on a hand cart, and a few more stood by the derrick
+  const cart = group(0.55, 0, -0.45);
+  cart.add(mesh(box(0.42, 0.04, 0.3), M.wood(), 0, 0.16, 0));
+  for (const s of [-1, 1]) cart.add(rot(mesh(torus(0.1, 0.018, Math.PI * 2, 4, 10), M.darkWood(), -0.08, 0.11, s * 0.17), 0, 0, 0));
+  cart.add(rod([0.2, 0.17, 0.1], [0.45, 0.08, 0.12], 0.012, M.timber(), 4));
+  cart.add(rod([0.2, 0.17, -0.1], [0.45, 0.08, -0.12], 0.012, M.timber(), 4));
+  for (const z of [-0.07, 0.07]) cart.add(mesh(lathe(BARREL, 10), M.darkWood(), 0, 0.18, z));
+  root.add(cart);
+  for (const [x, z] of [[0.25, -0.75], [0.4, -0.8], [0.75, -0.1]] as const) root.add(lathe1(x, z));
+  return { root, parts, height: 1.9 };
+}
+
+/** A spoked cart wheel standing on edge, its face toward +z (tilted back by `lean`). */
+function cartWheel(root: THREE.Object3D, x: number, z: number, r: number, lean: number, rimM: Mat = M.iron()): void {
+  const g = group(x, r + 0.05, z);
+  g.rotation.x = -lean;
+  g.add(mesh(torus(r, 0.018, Math.PI * 2, 4, 16), rimM));
+  g.add(mesh(torus(r - 0.03, 0.02, Math.PI * 2, 4, 16), M.wood()));
+  for (let i = 0; i < 8; i++) g.add(rot(mesh(box(0.016, r * 2 - 0.06, 0.016), M.wood()), 0, 0, (i / 8) * Math.PI));
+  g.add(mesh(cyl(0.035, 0.035, 0.06, 8).clone().rotateX(Math.PI / 2), M.darkWood()));
+  root.add(g);
+}
+
+/**
+ * Engine Works in the Medieval age: a village blacksmith on its way to engines. A stone forge house
+ * under a shingle roof with the hearth glowing through its open front, a tall stone chimney (the
+ * `flue0` part smokes), a water wheel (`sails`) on a mill race driving a trip hammer, and a yard of
+ * cart wheels, iron hoops, bar stock and a big cast cog: wood, stone and iron, no weapons (that's the Armory).
+ */
+function blacksmith(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {};
+  ground(root, 2, 121);
+  // the forge house: rubble stone, a shingle roof, an open front with the hearth glowing inside
+  const hx = -0.3, hz = -0.4, w = 1.0, h = 0.5, d = 0.7, front = hz + d / 2;
+  root.add(mesh(box(w, h, d), M.stone(), hx, 0.05 + h / 2, hz));
+  for (const s of [-1, 1]) root.add(mesh(box(0.08, h + 0.02, 0.08), M.darkStone(), hx + s * (w / 2 - 0.02), 0.06 + h / 2, front - 0.02)); // quoins
+  gable(root, hx, 0.05 + h, hz, w, d + 0.16, 0.34, M.shingle(), M.stone());
+  root.add(mesh(box(0.5, 0.34, 0.02), M.dark(), hx + 0.1, 0.23, front + 0.003));
+  root.add(mesh(box(0.58, 0.06, 0.06), M.timber(), hx + 0.1, 0.42, front + 0.02)); // lintel beam
+  root.add(mesh(box(0.3, 0.12, 0.1), M.darkStone(), hx + 0.1, 0.12, front - 0.03));
+  root.add(mesh(box(0.22, 0.03, 0.08), M.ember(), hx + 0.1, 0.19, front - 0.02));
+  root.add(mesh(box(0.12, 0.08, 0.06), M.leather(), hx - 0.1, 0.13, front - 0.01)); // bellows
+  banner(root, team, hx - 0.33, 0.36, front + 0.005, 0.12, 0.18);
+  // the chimney, tallest thing in the yard
+  root.add(mesh(box(0.24, 1.3, 0.24), M.stone(), hx + 0.3, 0.7, hz - 0.18));
+  root.add(mesh(box(0.3, 0.06, 0.3), M.darkStone(), hx + 0.3, 1.36, hz - 0.18));
+  root.add(mesh(box(0.18, 0.04, 0.18), M.dark(), hx + 0.3, 1.39, hz - 0.18));
+  const flue0 = new THREE.Object3D();
+  flue0.position.set(hx + 0.3, 1.41, hz - 0.18);
+  root.add(flue0);
+  parts.flue0 = flue0;
+  // the mill race along the right edge and the water wheel turning on it
+  const rx = 0.72;
+  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.1, 1.7), M.darkStone(), rx + s * 0.13, 0.08, -0.05));
+  root.add(mesh(box(0.21, 0.02, 1.7), mat('#3a5a6a', { rough: 0.15, metal: 0.3 }), rx, 0.08, -0.05));
+  const wheel = group(rx, 0.38, -0.35);
+  wheel.rotation.y = Math.PI / 2;
+  wheel.add(mesh(torus(0.32, 0.025, Math.PI * 2, 4, 18), M.darkWood()));
+  for (let i = 0; i < 8; i++) {
+    const spoke = new THREE.Group();
+    spoke.rotation.z = (i / 8) * Math.PI * 2;
+    spoke.add(mesh(box(0.03, 0.32, 0.03), M.wood(), 0, 0.16, 0));
+    spoke.add(mesh(box(0.1, 0.05, 0.14), M.timber(), 0, 0.33, 0));
+    wheel.add(spoke);
+  }
+  wheel.add(mesh(cyl(0.05, 0.05, 0.16, 8).clone().rotateX(Math.PI / 2), M.iron()));
+  parts.sails = wheel;
+  root.add(wheel);
+  root.add(along(mesh(cyl(0.03, 0.03, 0.5, 6), M.log(), rx - 0.25, 0.38, -0.35)));
+  for (const z of [-0.47, -0.23]) root.add(mesh(box(0.05, 0.36, 0.05), M.timber(), rx - 0.2, 0.22, z));
+  // the trip hammer: a log helve on a trestle, its iron head over an anvil block
+  const tx = 0.25, tz = 0.25;
+  for (const s of [-1, 1]) root.add(mesh(box(0.04, 0.3, 0.04), M.timber(), tx + 0.1, 0.2, tz + s * 0.07));
+  root.add(rot(along(mesh(cyl(0.03, 0.035, 0.6, 6), M.log(), tx, 0.36, tz)), 0, 0, -Math.PI / 2 + 0.12));
+  root.add(mesh(box(0.1, 0.1, 0.1), M.iron(), tx - 0.27, 0.3, tz));
+  root.add(mesh(box(0.16, 0.16, 0.16), M.darkStone(), tx - 0.27, 0.13, tz));
+  // anvil on its stump and a quench tub out front
+  root.add(mesh(cyl(0.08, 0.09, 0.16, 8), M.log(), -0.2, 0.1, 0.45));
+  root.add(mesh(box(0.2, 0.06, 0.09), M.iron(), -0.2, 0.21, 0.45), mesh(box(0.08, 0.05, 0.06), M.iron(), -0.2, 0.165, 0.45));
+  root.add(rot(mesh(cone(0.04, 0.08, 6), M.iron(), -0.07, 0.215, 0.45), 0, 0, -Math.PI / 2));
+  root.add(mesh(cyl(0.1, 0.09, 0.16, 10), M.wood(), 0.05, 0.11, 0.6));
+  root.add(mesh(cyl(0.09, 0.09, 0.01, 10), mat('#3a5a6a', { rough: 0.15, metal: 0.3 }), 0.05, 0.19, 0.6));
+  // the wheelwright's corner: cart wheels against the wall, iron hoops, bar stock and a cast cog
+  cartWheel(root, -0.72, 0.06, 0.18, 0.25);
+  cartWheel(root, -0.5, 0.08, 0.16, 0.3);
+  for (let i = 0; i < 3; i++) root.add(mesh(torus(0.15, 0.012, Math.PI * 2, 3, 14).clone().rotateX(Math.PI / 2), M.iron(), -0.65, 0.065 + i * 0.025, 0.6));
+  for (let i = 0; i < 4; i++) root.add(mesh(box(0.45, 0.025, 0.025), M.iron(), -0.35, 0.07 + Math.floor(i / 2) * 0.026, 0.78 + (i % 2) * 0.03));
+  root.add(mesh(cyl(0.13, 0.13, 0.05, 12), M.iron(), 0.4, 0.08, 0.72));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    root.add(rot(mesh(box(0.05, 0.05, 0.04), M.iron(), 0.4 + Math.cos(a) * 0.15, 0.08, 0.72 + Math.sin(a) * 0.15), 0, -a, 0));
+  }
+  return { root, parts, height: 1.45 };
+}
+
 export function medievalBuilding(type: Exclude<BldType, 'shipyard' | 'oilrig' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower' | AetherBld | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha'>, team: number, stage: 'wood' | 'stone'): Model {
   if (stage === 'wood') {
     switch (type) {
@@ -789,7 +936,8 @@ export function medievalBuilding(type: Exclude<BldType, 'shipyard' | 'oilrig' | 
       case 'turret': break;
       case 'mill': return sawmill(look(team, false));
       case 'camp': return miningCamp(look(team, false));
-      case 'derrick': case 'works': break;
+      case 'derrick': return woodDerrick(team);
+      case 'works': return blacksmith(team);
     }
   }
   const L = look(team, true);

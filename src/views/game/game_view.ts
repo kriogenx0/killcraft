@@ -182,7 +182,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const message = must<HTMLElement>(root, '.game-message');
   const goalsEl = must<HTMLElement>(root, '.game-goals');
   let goalsText = '';
-  /** A campaign mission's goals: destroy the enemy (how much is left), plus its own (an Oil Derrick on Black Gold). */
+  /** A campaign mission's goals: destroy the enemy (how much is left), plus its own (an Oil Well on Black Gold). */
   const showGoals = () => {
     const on = !!G.mission && !V.online && !G.demo && V.started;
     let html = '';
@@ -443,6 +443,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
+    G.spells[team] = s.spells ?? [];
     G.rally[team] = s.rally ?? null;
     G.era[team] = s.era ?? 0;
     G.heal[team] = s.heal ?? 0;

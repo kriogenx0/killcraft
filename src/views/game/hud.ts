@@ -9,7 +9,7 @@ import { BUILDING, REPAIR_SHARE, UPGRADE_BONUS, UPGRADE_HP, isUnitProducer, type
 import { power } from '../../game/entity.ts';
 import { TEND_RADIUS } from '../../game/unit.ts';
 import { GATHER, crewAt, gatherSetting, type GatherRes } from '../../game/autogather.ts';
-import { ERA, isTechType } from '../../data/era.ts';
+import { ADVANCED_SPELLS, ERA, TECH, TECH_TYPES, isTechType } from '../../data/era.ts';
 import { healRate } from '../../game/unit.ts';
 import { armorFactor, speedOf, upgradeOf, weaponFactor } from '../../game/upgrade.ts';
 import { armySize, armySlow, available, healOf, isFighter, lineOf, nameOf, priceOf, timeText, unlocksAt, sitesOf, waitingFor, pendingNeeds, type Buildable } from '../../game/production.ts';
@@ -32,11 +32,11 @@ import { commandsHtml, type Command } from './components/command_button.ts';
 import { BUILDING_KEYS, COMMAND_KEYS, ESCORT_KEY, FOLLOW_KEY, FORMATION_KEY, RALLY_KEY, keyLabel } from './keyboard.ts';
 import { followable, followingSelection, toggleFollow } from './follow_cam.ts';
 import { V, canToggleFormation, ownSelected, spectating, toggleFormation, selectedUnits } from './view_state.ts';
-import { burning, cursed, frozen, lusting, poisoned, shielded, sludged, wet } from '../../game/spells.ts';
+import { knowsSpell, burning, cursed, frozen, lusting, poisoned, shielded, sludged, wet } from '../../game/spells.ts';
 import { armyShares } from '../../game/army.ts';
 import { alive } from '../../game/world.ts';
 import { REVIVE_PRICE, canPayRevive, fallenAllies } from '../../game/revive.ts';
-import { ELEMENT_DESC, ELEMENT_NAME, SPELL } from '../../data/spells.ts';
+import { ELEMENT_DESC, ELEMENT_NAME, SPELL, type SpellType } from '../../data/spells.ts';
 
 export interface HudEls {
   credits: HTMLElement;
@@ -172,7 +172,7 @@ const GATHER_INFO: Record<GatherRes, { label: string; tip: string }> = {
   auto: { label: 'Auto', tip: 'Gather whatever you have least of, switching as that changes' },
   ore: { label: 'Ore', tip: 'Dig ore: the ore nearest your base first' },
   wood: { label: 'Wood', tip: 'Chop wood: the trees nearest a drop-off first' },
-  oil: { label: 'Oil', tip: 'Haul oil from your Oil Derrick nearest the base' },
+  oil: { label: 'Oil', tip: 'Haul oil from your Oil Well nearest the base' },
   aether: { label: 'Aether', tip: 'Draw Aether at the deposit nearest your base, bank it, and go back for more' },
 };
 
@@ -197,7 +197,7 @@ function gatherCommands(s: Ent[]): Command[] {
   };
   return GATHER.map((r) => {
     const id = `gather:${r}` as const;
-    return { id, label: GATHER_INFO[r].label, hotkey: COMMAND_KEYS[id], icon: ICON[id], tip: can[r] ? GATHER_INFO[r].tip : r === 'oil' ? 'Build an Oil Derrick on an oil well first' : 'No Aether left on the map', group: r === 'aether' ? undefined : 'Gather', disabled: !can[r], active: ws.every((u) => gatherSetting(u) === r) };
+    return { id, label: GATHER_INFO[r].label, hotkey: COMMAND_KEYS[id], icon: ICON[id], tip: can[r] ? GATHER_INFO[r].tip : r === 'oil' ? 'Build an Oil Well on an oil patch first' : 'No Aether left on the map', group: r === 'aether' ? undefined : 'Gather', disabled: !can[r], active: ws.every((u) => gatherSetting(u) === r) };
   });
 }
 
@@ -249,7 +249,7 @@ export function commandList(): Command[] {
     if (first.type === 'derrick' && first.done) {
       const n = crewAt(first);
       list.push({ id: 'recruit', label: 'Send Worker', hotkey: '', icon: ICON.worker, disabled: !G.ents.some((u) => !u.dead && u.team === V.team && u.type === 'worker'),
-        tip: `Send your nearest free Worker to carry oil from this Derrick's tank (${n} on it now)` });
+        tip: `Send your nearest free Worker to carry oil from this Oil Well's tank (${n} on it now)` });
     }
     // team games: a Town Hall can give a teammate who has lost theirs a new one
     if (first.type === 'yard' && first.done && !G.over) for (const t of fallenAllies(V.team)) {
@@ -412,7 +412,9 @@ function unitDetails(e: Ent): string {
   if (d.weapon && WEAPON[d.weapon].element) { const el = WEAPON[d.weapon].element!; rows.push(['Element', `${ELEMENT_NAME[el]}: ${ELEMENT_DESC[el]}`, true]); }
   if (d.spells?.length) {
     if (insight(e)) rows.push(['Mana', `${Math.floor(e.mana ?? 0)} / ${d.mana}`]);
-    rows.push(['Spells', d.spells.map((s) => `<b>${SPELL[s].name}</b> (${SPELL[s].mana}): ${SPELL[s].desc}`).join('<br>'), true]);
+    // advanced spells wait on the Arcane Temple's research
+    const unlearned = (s: SpellType) => { const t = TECH_TYPES.find((x) => TECH[x].spell === s); return knowsSpell(e.team, s) || !t ? '' : ` <i>(research ${TECH[t].name} at the Arcane Temple)</i>`; };
+    rows.push(['Spells', d.spells.map((s) => `<b>${SPELL[s].name}</b> (${SPELL[s].mana}): ${SPELL[s].desc}${unlearned(s)}`).join('<br>'), true]);
   }
   const fx = effectsOf(e);
   if (fx) rows.push(['Effects', fx, true]);
@@ -476,6 +478,7 @@ function buildingDetails(e: Ent): string {
   }
   if (own && e.type === 'works') rows.push(['Engines', `Lvl ${upgradeOf(e.team, 'engine')}`], ['Gunpowder', `Lvl ${upgradeOf(e.team, 'powder')}`]);
   if (own && e.type === 'hospital') rows.push(['Healing', `Lvl ${healOf(e.team)}`]);
+  if (own && e.type === 'magetower') rows.push(['Spells', ADVANCED_SPELLS.map((s) => `${SPELL[s].name}${knowsSpell(e.team, s) ? ': learned' : ': not researched'}`).join(' · '), true]);
   const rallyNote = e.team === V.team && !spectating() && isUnitProducer(d.produces) ? 'Right-click or tap the ground to set this building\'s rally point. Rally point sets one for every building.' : '';
   return `<h3>${d.name}${enemy}</h3>${descHtml(d.desc, rallyNote)}${barHtml(e.hp / e.maxhp, 'health', 'Health')}${tableHtml(rows)}` +
     (own ? productionDetails(e) : '');
@@ -583,7 +586,7 @@ export function refreshHud(): void {
     if (box && box.hidden === found) box.hidden = !found;
     if (found) setText(els.aether, shortCount(G.aether[team] ?? 0));
     setTitle(els.wood, `Wood. ${choppers(team)} Workers chopping. Right-click a tree with Workers: they chop it and carry the wood to a Lumber Mill, Refinery or the Town Hall.`);
-    setTitle(els.oil, `Oil +${perMin(oilRate(team))}/min. Oil Derricks pump it from a well; Workers carry it home.`);
+    setTitle(els.oil, `Oil +${perMin(oilRate(team))}/min. Oil Wells pump it out of the ground; Workers carry it home.`);
     setText(els.power, `${p.used}/${p.made}`);
     els.power.parentElement?.classList.toggle('ui-resource--warning', p.used > p.made);
     let units = 0;

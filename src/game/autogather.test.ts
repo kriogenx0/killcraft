@@ -132,7 +132,7 @@ describe('idle Workers', () => {
     expect(went).toBe(true);
   });
 
-  it('the Worker that builds an Oil Derrick stays on it, hauling oil', () => {
+  it('the Worker that builds an Oil Well stays on it, hauling oil', () => {
     const [wx, wy] = OIL_WELLS[0];
     const d = addBuilding('derrick', 0, wx - 1, wy - 1, true);
     d.unpaid = false;
@@ -158,7 +158,7 @@ describe('idle Workers', () => {
     expect(w.order?.t === 'harvest' && w.order.src).toBe(live.id);
   });
 
-  it("don't crowd a slow Oil Derrick: one Worker hauls from it, and never stands there holding oil", () => {
+  it("don't crowd a slow Oil Well: one Worker hauls from it, and never stands there holding oil", () => {
     const [wx, wy] = OIL_WELLS[0];
     const d = addBuilding('derrick', 0, wx - 1, wy - 1, false);
     d.carry = 300;
@@ -286,7 +286,7 @@ describe('idle Workers', () => {
       expect(Math.hypot((o.tx + 0.5) * TS - yard.x, (o.ty + 0.5) * TS - yard.y)).toBeLessThan(far / 2);
     });
 
-    it("Oil with no Oil Derrick leaves the Workers be, and says why", () => {
+    it("Oil with no Oil Well leaves the Workers be, and says why", () => {
       const ws = workers(2);
       const said: string[] = [];
       const notify = hooks.notify;
@@ -295,7 +295,7 @@ describe('idle Workers', () => {
       applyCommand(0, { c: 'gather', ids: ws.map((w) => w.id), res: 'oil' });
       expect(ws.every((w) => !(w.order?.t === 'harvest' && w.order.res === 'oil'))).toBe(true);
       hooks.notify = notify;
-      expect(said.some((m) => /Derrick/.test(m))).toBe(true);
+      expect(said.some((m) => /Oil Well/.test(m))).toBe(true);
     });
   });
 
@@ -437,7 +437,7 @@ describe('idle Workers', () => {
     });
   });
 
-  it("an Oil Derrick's Send Worker button sends the nearest free Worker, set to Oil", () => {
+  it("an Oil Well's Send Worker button sends the nearest free Worker, set to Oil", () => {
     const [wx, wy] = OIL_WELLS[0];
     const d = addBuilding('derrick', 0, wx - 1, wy - 1, false);
     const ws = workers(3);
