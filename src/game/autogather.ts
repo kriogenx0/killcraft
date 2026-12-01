@@ -72,7 +72,7 @@ export const OIL_TRIP = 240;
 const OIL_SHORT_TRIP = 60;
 
 /**
- * The side's nearest Oil Derrick with a load waiting and no Worker on it. A derrick pumps slowly,
+ * The side's nearest Oil Well with a load waiting and no Worker on it. A derrick pumps slowly,
  * so one Worker keeps up with it; a second would only stand there holding a few drops.
  */
 function derrickFor(u: Ent): Ent | null {
@@ -270,7 +270,7 @@ function fromBase(team: number, x: number, y: number): number {
 }
 
 /**
- * The player sets a Worker to Auto, or to gather one resource: the ore, trees, Oil Derrick or Aether
+ * The player sets a Worker to Auto, or to gather one resource: the ore, trees, Oil Well or Aether
  * deposit nearest the base. One resource is the player's choice, so it sticks to it.
  * Returns false if there's none of that to gather.
  */
@@ -316,7 +316,7 @@ export function sendGather(u: Ent, r: GatherRes): boolean {
 }
 
 /**
- * Recruit a Worker to an Oil Derrick (the derrick's "Send Worker" button): the nearest one that's
+ * Recruit a Worker to an Oil Well (the derrick's "Send Worker" button): the nearest one that's
  * idle or on Auto, else the nearest that isn't putting up a building, set to haul oil from it.
  * Returns the Worker, or null if the side has none to send.
  */
@@ -343,7 +343,7 @@ export function recruitTo(d: Ent): Ent | null {
 export const crewAt = (d: Ent): number => G.ents.filter((u) => !u.dead && u.team === d.team && u.order?.t === 'harvest' && u.order.src === d.id).length;
 
 /**
- * The Worker that finished building an Oil Derrick stays on and hauls its oil (set to Oil), unless
+ * The Worker that finished building an Oil Well stays on and hauls its oil (set to Oil), unless
  * another Worker already does.
  */
 export function stayOnDerrick(u: Ent, d: Ent): void {

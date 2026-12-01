@@ -1,4 +1,4 @@
-// Ages of technology. Every side starts in the Medieval age. Oil is the way forward: an Oil Derrick
+// Ages of technology. Every side starts in the Medieval age. Oil is the way forward: an Oil Well
 // on a well lets a side build the Engine Works, which lets it research the Industrial age at the
 // Town Hall, and the Modern age is then researched there for oil alone. Each age unlocks newer units and
 // structures, and older ones stay available.

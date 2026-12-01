@@ -778,7 +778,7 @@ function miningCamp(L: Look): Model {
 }
 
 /**
- * Oil Derrick in the Medieval age: oil got by hand. A log derrick over a dug well with a windlass and
+ * Oil Well in the Medieval age: oil got by hand. A log derrick over a dug well with a windlass and
  * a crown pulley, and beside it a well sweep (the `pump` part nods it) dipping a bucket into a tar pit.
  * Barrels of pitch wait on a hand cart.
  */

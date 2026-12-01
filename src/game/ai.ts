@@ -538,7 +538,7 @@ function expansion(team: number, can: readonly string[]): BldType | null {
   return G.credits[team] > costOf('camp') + 400 ? 'camp' : null;
 }
 
-/** Tiles of walking from a Worker's job (ore, tree or Oil Derrick) back to the nearest drop-off that count as far. */
+/** Tiles of walking from a Worker's job (ore, tree or Oil Well) back to the nearest drop-off that count as far. */
 const FAR_WALK = 12;
 /** Workers working far, close together, before the computer puts a Resource Drop by them. */
 const FAR_CREW = 2;
@@ -815,7 +815,7 @@ export function stockOf(team: number): Record<'ore' | 'wood' | 'oil', Stock> {
 }
 
 /**
- * Workers wanted on each Lumber Mill and each Oil Derrick: CHOPPERS_PER_MILL and one as a rule,
+ * Workers wanted on each Lumber Mill and each Oil Well: CHOPPERS_PER_MILL and one as a rule,
  * more while the side is short of that resource (and not of ore), none while it has plenty, so
  * Workers move to whatever the side is short of and back once it isn't.
  */

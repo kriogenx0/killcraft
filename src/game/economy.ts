@@ -1,4 +1,4 @@
-// Wood, oil and salvage. Workers chop trees (see chop.ts) and cut trees slowly grow back. Oil Derricks pump oil wells that never refill. Destroyed units and buildings leave
+// Wood, oil and salvage. Workers chop trees (see chop.ts) and cut trees slowly grow back. Oil Wells pump oil wells that never refill. Destroyed units and buildings leave
 // part of their ore behind for harvesters. Ore fields themselves are in ore.ts.
 import { refitBonus } from './refit.ts';
 import { G, hooks, type Ent } from './state.ts';

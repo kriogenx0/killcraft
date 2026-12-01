@@ -32,12 +32,12 @@ export const MILL_BONUS = 0.15;
 export const CHOPPERS_PER_MILL = 2;
 
 /**
- * An Oil Derrick fills its own store, up to this much, and stops when it's full; Workers carry it
+ * An Oil Well fills its own store, up to this much, and stops when it's full; Workers carry it
  * to a Town Hall or a Refinery.
  */
 export const DERRICK_STORE = 300;
 
-/** Oil per second an Oil Derrick pumps into its tank while its well has oil. */
+/** Oil per second an Oil Well pumps into its tank while its well has oil. */
 export const OIL_PER_DERRICK = 4; // Alex, 2026-11-30: "most games are resource struggles": 3 -> 4
 /**
  * Oil per second a Derrick on a dry well still seeps into its tank. Wells never refill; this keeps a

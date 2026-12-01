@@ -145,7 +145,7 @@ export function wallLine(x0: number, y0: number, x1: number, y1: number): Tile[]
   return out;
 }
 
-/** Oil Derricks go on an oil well, wherever it is: the well, not the base, decides where. */
+/** Oil Wells go on an oil well, wherever it is: the well, not the base, decides where. */
 export const onWell = (type: BldType): boolean => type === 'derrick';
 
 /**

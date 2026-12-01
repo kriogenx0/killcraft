@@ -1428,7 +1428,7 @@ function engineWorks(team: number): Model {
 }
 
 /**
- * Oil Derrick: a big pump jack that fills most of its pad and stands well above the buildings
+ * Oil Well: a big pump jack that fills most of its pad and stands well above the buildings
  * around it. Its walking beam nods (the `pump` part) on a tall A-frame, with a heavy horse head
  * over the wellhead and a counterweight over the gearbox. A small storage tank sits at the back.
  */
@@ -1474,7 +1474,7 @@ function derrick(team: number): Model {
 }
 
 /**
- * Oil Derrick, Modern: not a nodding pumpjack but a drilling site. A tall orange steel lattice derrick
+ * Oil Well, Modern: not a nodding pumpjack but a drilling site. A tall orange steel lattice derrick
  * on a raised drill floor, a crew doghouse, a wellhead "christmas tree" of valves out front, white
  * storage tanks with team bands, and a rack of drill pipe.
  */
@@ -2273,7 +2273,7 @@ function industrial(m: Model): Model {
  * Which look a structure has in an age. Each age rebuilds the base one step further:
  * 0 wood and thatch (Medieval), 2 brick and iron (Industrial), 3 concrete and steel (Modern).
  * The Flak Cannon is brick and iron until the
- * Modern age. The Oil Derrick and Engine Works start as timber (a hand-dug well, a tinker's boiler shop).
+ * Modern age. The Oil Well and Engine Works start as timber (a hand-dug well, a tinker's boiler shop).
  */
 const ERA_LOOK = [0, 2, 3] as const;
 

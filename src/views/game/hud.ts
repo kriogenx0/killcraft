@@ -172,7 +172,7 @@ const GATHER_INFO: Record<GatherRes, { label: string; tip: string }> = {
   auto: { label: 'Auto', tip: 'Gather whatever you have least of, switching as that changes' },
   ore: { label: 'Ore', tip: 'Dig ore: the ore nearest your base first' },
   wood: { label: 'Wood', tip: 'Chop wood: the trees nearest a drop-off first' },
-  oil: { label: 'Oil', tip: 'Haul oil from your Oil Derrick nearest the base' },
+  oil: { label: 'Oil', tip: 'Haul oil from your Oil Well nearest the base' },
   aether: { label: 'Aether', tip: 'Draw Aether at the deposit nearest your base, bank it, and go back for more' },
 };
 
@@ -197,7 +197,7 @@ function gatherCommands(s: Ent[]): Command[] {
   };
   return GATHER.map((r) => {
     const id = `gather:${r}` as const;
-    return { id, label: GATHER_INFO[r].label, hotkey: COMMAND_KEYS[id], icon: ICON[id], tip: can[r] ? GATHER_INFO[r].tip : r === 'oil' ? 'Build an Oil Derrick on an oil well first' : 'No Aether left on the map', group: r === 'aether' ? undefined : 'Gather', disabled: !can[r], active: ws.every((u) => gatherSetting(u) === r) };
+    return { id, label: GATHER_INFO[r].label, hotkey: COMMAND_KEYS[id], icon: ICON[id], tip: can[r] ? GATHER_INFO[r].tip : r === 'oil' ? 'Build an Oil Well on an oil patch first' : 'No Aether left on the map', group: r === 'aether' ? undefined : 'Gather', disabled: !can[r], active: ws.every((u) => gatherSetting(u) === r) };
   });
 }
 
@@ -249,7 +249,7 @@ export function commandList(): Command[] {
     if (first.type === 'derrick' && first.done) {
       const n = crewAt(first);
       list.push({ id: 'recruit', label: 'Send Worker', hotkey: '', icon: ICON.worker, disabled: !G.ents.some((u) => !u.dead && u.team === V.team && u.type === 'worker'),
-        tip: `Send your nearest free Worker to carry oil from this Derrick's tank (${n} on it now)` });
+        tip: `Send your nearest free Worker to carry oil from this Oil Well's tank (${n} on it now)` });
     }
     // team games: a Town Hall can give a teammate who has lost theirs a new one
     if (first.type === 'yard' && first.done && !G.over) for (const t of fallenAllies(V.team)) {
@@ -582,7 +582,7 @@ export function refreshHud(): void {
     if (box && box.hidden === found) box.hidden = !found;
     if (found) setText(els.aether, shortCount(G.aether[team] ?? 0));
     setTitle(els.wood, `Wood. ${choppers(team)} Workers chopping. Right-click a tree with Workers: they chop it and carry the wood to a Lumber Mill, Refinery or the Town Hall.`);
-    setTitle(els.oil, `Oil +${perMin(oilRate(team))}/min. Oil Derricks pump it from a well; Workers carry it home.`);
+    setTitle(els.oil, `Oil +${perMin(oilRate(team))}/min. Oil Wells pump it out of the ground; Workers carry it home.`);
     setText(els.power, `${p.used}/${p.made}`);
     els.power.parentElement?.classList.toggle('ui-resource--warning', p.used > p.made);
     let units = 0;

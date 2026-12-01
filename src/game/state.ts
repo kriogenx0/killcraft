@@ -377,7 +377,7 @@ export interface Particle {
 
 /** Two linked gates: a unit stepping onto one comes out of the other. Tile coordinates. */
 export interface Portal { a: Tile; b: Tile }
-/** A campaign mission goal: 'derrick' = build an Oil Derrick, 'industrial' = research the Industrial Age at the Town Hall (Black Gold) */
+/** A campaign mission goal: 'derrick' = build an Oil Well, 'industrial' = research the Industrial Age at the Town Hall (Black Gold) */
 /** Early raids: how many, the seconds before the first and between them, and the most troops in each */
 export interface Rush { count: number; every: number; size: number }
 export type Goal = 'derrick' | 'industrial' | 'shipyard' | 'oilrig';

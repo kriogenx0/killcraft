@@ -338,7 +338,7 @@ const lookT = new WeakMap<Ent, number>();
 const headingTo = new WeakMap<Ent, number>();
 
 /** Haul oil: walk to a derrick, fill up from its store, then head home. */
-/** The side's Oil Derrick (other than `not`) with the most oil waiting in its tank, if any has half a load. */
+/** The side's Oil Well (other than `not`) with the most oil waiting in its tank, if any has half a load. */
 function fullerDerrick(u: Ent, not: Ent): Ent | null {
   let best: Ent | null = null;
   for (const d of G.ents) if (d !== not && !d.dead && d.team === u.team && d.type === 'derrick' && d.done && d.carry >= haulOf(u) / 2 && (!best || d.carry > best.carry)) best = d;

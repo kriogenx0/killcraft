@@ -267,7 +267,7 @@ function drawMill(g: G2, T: TeamColors): void {
   for (let i = 0; i < 3; i++) { g.fillStyle = i % 2 ? '#c89a5a' : '#b0844a'; g.beginPath(); g.rect(40, 50 - i * 4, 20, 4); g.fill(); outline(g, 0.8); }
 }
 
-/** Oil Derrick: a steel pump jack on a pad, with a storage tank. */
+/** Oil Well: a steel pump jack on a pad, with a storage tank. */
 function drawDerrick(g: G2, T: TeamColors): void {
   pad(g, 64, 64);
   // storage tank

@@ -366,7 +366,7 @@ function surfaceStragglers(): void {
   }
 }
 
-export const GOAL_TEXT: Record<Goal, string> = { derrick: 'Build an Oil Derrick', industrial: 'Upgrade the Town Hall to the Industrial age', shipyard: 'Build a Shipyard on the shore', oilrig: 'Build an Oil Rig out on the sea' };
+export const GOAL_TEXT: Record<Goal, string> = { derrick: 'Build an Oil Well', industrial: 'Upgrade the Town Hall to the Industrial age', shipyard: 'Build a Shipyard on the shore', oilrig: 'Build an Oil Rig out on the sea' };
 const goalMet = (g: Goal): boolean => g === 'industrial' ? G.era[0] >= 1 : G.ents.some((e) => !e.dead && e.team === 0 && e.type === g && e.done);
 
 /** How many of the enemy's buildings and fighting units are left (for the mission goals). */

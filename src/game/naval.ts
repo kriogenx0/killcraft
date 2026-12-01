@@ -112,7 +112,7 @@ export const seaOilAt = (i: number): boolean => G.oilField[i] > 0 && floatable(G
 
 // ---------------------------------------------------------------- Oil Rigs
 // Offshore oil is pumped by an Oil Rig (Alex, 2026-11-30: "for worker boats to capture oil, they need
-// an oil rig built on the oil"), as Oil Derricks pump wells on land (game/economy.ts fills its tank).
+// an oil rig built on the oil"), as Oil Wells pump wells on land (game/economy.ts fills its tank).
 // Work Boats build the rig, then carry its oil home to the Shipyard.
 
 /** A side's finished Oil Rigs. */
