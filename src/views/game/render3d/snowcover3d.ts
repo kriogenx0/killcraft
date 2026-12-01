@@ -38,8 +38,8 @@ export function addSnow(shader: THREE.WebGLProgramParametersWithUniforms, ground
       `float sn = snowNoise(vSnowW * 0.33) * 0.65 + snowNoise(vSnowW * 1.7) * 0.35;
        float sc = smoothstep(sn - 0.07, sn + 0.07, uSnow * 1.3 - 0.15) * smoothstep(0.62, 0.86, sUp) * 0.92;
        vec3 white = mix(vec3(0.8, 0.85, 0.92), vec3(0.94, 0.95, 0.97), sn);`
-    : // models: a dusting on top, never so thick that a side's colours can't be told apart
-      `float sc = smoothstep(0.1, 0.75, uSnow) * smoothstep(0.25, 0.7, sUp) * 0.8;
+    : // models: a light dusting on top only, so a side's colours always show (Alex 2026-12-01: less snow on units)
+      `float sc = smoothstep(0.2, 0.9, uSnow) * smoothstep(0.55, 0.9, sUp) * 0.4;
        vec3 white = vec3(0.9, 0.93, 0.97);`;
   shader.fragmentShader = (ground ? 'varying vec2 vSnowW;\n' : '') + NOISE + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     if (uSnow > 0.001) {
