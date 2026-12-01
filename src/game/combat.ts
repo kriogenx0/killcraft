@@ -46,6 +46,8 @@ export const canHit = (wt: WeaponType | null, t: Ent): boolean => !!wt && t.kind
  * Ships and the weapons that reach them (game/naval.ts): blades and claws can't reach a ship, only
  * deep weapons (torpedoes, depth charges) reach a submerged Submarine, and a torpedo only hits ships.
  */
+/** Depth charges hit a submerged Submarine harder (the Destroyer's job). */
+const depthFactor = (w: (typeof WEAPON)[WeaponType], t: Ent): number => (w.depth && t.kind === 'unit' && unitDef(t).submerged ? w.depth : 1);
 function seaRule(w: (typeof WEAPON)[WeaponType], t: Ent): boolean {
   const d = t.kind === 'unit' ? unitDef(t) : null;
   if (!d?.sea) return !w.naval;
@@ -103,7 +105,7 @@ function hit(wt: WeaponType, t: Ent, src: Ent | null, x: number, y: number): voi
   // a bullet striking: a small flash where it lands, so every hit reads at a glance
   if (w.proj === 'bullet') part('flash', x + (Math.random() - 0.5) * 6, y - 6, { max: 0.09, size: wt === 'starbeam' ? 16 : 6, z: altOf(t), col: BEAM_COL[wt] ?? '#fff2c0' });
   if (G.visualOnly) { if (w.splash) blast(x, y, w.splash); return; } // the server decides damage
-  dealDamage(t, w.dmg * w.vs[armorOf(t)] * elementMult(w.element, t) * hideFactor(wt, t), src);
+  dealDamage(t, w.dmg * w.vs[armorOf(t)] * elementMult(w.element, t) * hideFactor(wt, t) * depthFactor(w, t), src);
   applyElement(t, w.element, src);
   if (w.element === 'fire') sparkTrees(x, y, w.splash, catchChance(w.cd)); // a stray flame can catch the woods
   if (w.slow) hex(t, w.slow);
@@ -112,7 +114,7 @@ function hit(wt: WeaponType, t: Ent, src: Ent | null, x: number, y: number): voi
   blast(x, y, w.splash);
   for (const e of G.ents) {
     if (e === t || e.dead || e.kind !== 'unit' || (src && allied(e.team, src.team)) || (src?.demon && !demonAfter(src, e.team) && e.team >= 0) || !canHit(wt, e)) continue;
-    if (Math.hypot(e.x - x, e.y - y) < w.splash + unitDef(e).radius) { dealDamage(e, w.dmg * 0.5 * w.vs[armorOf(e)] * elementMult(w.element, e) * hideFactor(wt, e), src); applyElement(e, w.element, src); }
+    if (Math.hypot(e.x - x, e.y - y) < w.splash + unitDef(e).radius) { dealDamage(e, w.dmg * 0.5 * w.vs[armorOf(e)] * elementMult(w.element, e) * hideFactor(wt, e) * depthFactor(w, e), src); applyElement(e, w.element, src); }
   }
 }
 

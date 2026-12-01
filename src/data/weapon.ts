@@ -52,6 +52,8 @@ export interface WeaponDef {
   deep?: boolean;
   /** only hits ships (a torpedo) */
   naval?: boolean;
+  /** depth charges: damage multiplier against a submerged Submarine */
+  depth?: number;
 }
 
 export const WEAPON: Record<WeaponType, WeaponDef> = {
@@ -59,7 +61,7 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   lmg: { dmg: 7, range: 4, cd: 0.3, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.2, light: 0.55, heavy: 0.15, building: 0.25, air: 1.15 } },
   dronegun: { dmg: 7, range: 3.5, cd: 0.4, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 0.7, heavy: 0.35, building: 0.35, air: 0.9 } },
   mg: { dmg: 9, range: 4, cd: 0.45, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.3, light: 0.6, heavy: 0.25, building: 0.3, air: 0.7 } },
-  rocket: { dmg: 42, range: 5, cd: 2.2, proj: 'rocket', speed: 200, splash: 22, vs: { none: 0.3, light: 1, heavy: 1, building: 0.7, air: 1.3 } },
+  rocket: { dmg: 42, range: 5, cd: 2.2, proj: 'rocket', speed: 200, splash: 22, vs: { none: 0.3, light: 1.15, heavy: 1.3, building: 0.7, air: 1.3 } },
   cannon: { dmg: 32, range: 4.5, cd: 1.6, proj: 'shell', speed: 650, splash: 14, vs: { none: 0.45, light: 0.9, heavy: 1, building: 0.9, air: 0 } },
   heavycannon: { dmg: 46, range: 4.75, cd: 1.9, proj: 'shell', speed: 650, splash: 18, vs: { none: 0.5, light: 0.9, heavy: 1, building: 1, air: 0 } },
   turretcannon: { dmg: 30, range: 5.5, cd: 1.5, proj: 'shell', speed: 700, splash: 12, vs: { none: 0.5, light: 1, heavy: 1, building: 0.5, air: 0 } },
@@ -143,7 +145,7 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   boatgun: { dmg: 9, range: 4, cd: 0.45, proj: 'bullet', speed: 0, splash: 0, deep: true, vs: { none: 0.7, light: 0.9, heavy: 0.2, building: 0.25, air: 0.6 } },
   navalcannon: { dmg: 62, range: 6, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.35, light: 1, heavy: 0.85, building: 1.2, air: 0 } },
   torpedo: { dmg: 120, range: 4.5, cd: 3.6, proj: 'rocket', speed: 170, splash: 0, deep: true, naval: true, vs: { none: 0, light: 1.2, heavy: 1.3, building: 0, air: 0 } },
-  navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, vs: { none: 0.4, light: 1.4, heavy: 0.5, building: 0.5, air: 1.4 } },
+  navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, depth: 1.6, vs: { none: 0.4, light: 1.4, heavy: 0.5, building: 0.5, air: 1.4 } },
   cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.35, light: 0.7, heavy: 1, building: 1.6, air: 0 } },
 };
 
