@@ -1834,80 +1834,63 @@ function planterTree(root: THREE.Object3D, x: number, z: number, leaf: Mat): voi
 }
 
 /**
- * The Town Hall in the Modern age: a glass and concrete civic tower on a podium, with a crown, helipad
- * and masts, a council wing roofed in solar panels, and a plaza of trees, a fountain and parked cars.
+ * The Town Hall in the Modern age: a parliament. A long concrete chamber on a stepped podium, a deep
+ * portico of tall square columns before a glass wall, a broad flight of steps, a team band along the
+ * parapet, and a ribbed glass dome on a drum flying the flag. Out front: a reflecting pool, a row of
+ * flags, planted trees and bollards.
  */
 function townHallModern(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
   const leaf = mat('#4f8a3a', { rough: 0.9, flat: true });
   root.add(pad(3));
   kerb(root, 3);
-  // podium with a glass lobby, a revolving door and the team emblem
-  root.add(mesh(box(2.4, 0.45, 1.5), M.lightConcrete(), 0, 0.28, -0.3));
-  root.add(mesh(box(1.4, 0.32, 0.02), M.glass(), 0.2, 0.24, 0.46));
-  for (let i = 0; i <= 7; i++) root.add(mesh(box(0.02, 0.32, 0.03), M.darkSteel(), -0.5 + i * 0.2, 0.24, 0.465));
-  root.add(mesh(cyl(0.09, 0.09, 0.3, 12), M.glass(), 0.2, 0.23, 0.5));
-  root.add(mesh(cyl(0.1, 0.1, 0.03, 12), M.darkSteel(), 0.2, 0.39, 0.5));
-  root.add(mesh(box(2.44, 0.05, 1.54), tm, 0, 0.52, -0.3));
-  root.add(rot(mesh(cyl(0.12, 0.12, 0.02, 16), tm, -0.85, 0.28, 0.46), Math.PI / 2, 0, 0));
-  root.add(rot(mesh(cyl(0.08, 0.08, 0.022, 3), M.white(), -0.85, 0.28, 0.462), Math.PI / 2, 0, 0));
-  // the tower: glass between concrete fins on every face, a floor band every storey
-  const tx = -0.5, tz = -0.5, th = 2.0, tw = 0.95, td = 0.8;
-  root.add(mesh(box(tw, th, td), M.glass(), tx, 0.5 + th / 2, tz));
-  for (let i = 0; i <= 5; i++) for (const s of [-1, 1]) root.add(mesh(box(0.05, th, 0.05), M.lightConcrete(), tx - tw / 2 + (i * tw) / 5, 0.5 + th / 2, tz + s * (td / 2 + 0.01)));
-  for (let i = 0; i <= 4; i++) for (const s of [-1, 1]) root.add(mesh(box(0.05, th, 0.05), M.lightConcrete(), tx + s * (tw / 2 + 0.01), 0.5 + th / 2, tz - td / 2 + (i * td) / 4));
-  for (let i = 1; i <= 6; i++) root.add(mesh(box(tw + 0.04, 0.04, td + 0.04), M.concrete(), tx, 0.5 + (i * th) / 6, tz));
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) if ((i * 3 + j) % 4 === 1) root.add(mesh(box(0.15, 0.2, 0.01), M.lamp(), tx - 0.38 + j * 0.19 * 2, 0.67 + (i * th) / 6, tz + td / 2 + 0.002)); // lit offices
-  // crown: a lit team band, a setback plant room, the helipad and masts
-  const ry = 0.5 + th;
-  root.add(mesh(box(tw + 0.05, 0.1, td + 0.05), tm, tx, ry + 0.05, tz));
-  for (const s of [-1, 1]) root.add(mesh(box(tw + 0.07, 0.025, 0.02), M.lamp(), tx, ry + 0.05, tz + s * (td / 2 + 0.035)));
-  root.add(mesh(box(0.4, 0.18, 0.3), M.concrete(), tx + 0.2, ry + 0.21, tz - 0.2));
-  for (let i = 0; i < 3; i++) root.add(mesh(cyl(0.04, 0.04, 0.03, 8), M.darkSteel(), tx + 0.08 + i * 0.12, ry + 0.315, tz - 0.2));
-  root.add(mesh(cyl(0.26, 0.26, 0.04, 20), M.darkSteel(), tx - 0.18, ry + 0.14, tz + 0.12));
-  root.add(mesh(torus(0.2, 0.01, Math.PI * 2, 3, 20), M.hazard(), tx - 0.18, ry + 0.165, tz + 0.12).rotateX(Math.PI / 2));
-  root.add(mesh(box(0.03, 0.005, 0.18), M.white(), tx - 0.24, ry + 0.165, tz + 0.12));
-  root.add(mesh(box(0.03, 0.005, 0.18), M.white(), tx - 0.12, ry + 0.165, tz + 0.12));
-  root.add(mesh(box(0.12, 0.005, 0.03), M.white(), tx - 0.18, ry + 0.165, tz + 0.12));
-  for (const [dx, h] of [[0.38, 0.6], [0.3, 0.4]]) {
-    root.add(mesh(cyl(0.01, 0.014, h, 4), M.gun(), tx + dx, ry + 0.12 + h / 2, tz - 0.32));
-    root.add(mesh(sph(0.025, 6, 4), M.redLamp(), tx + dx, ry + 0.12 + h, tz - 0.32));
+  const bz = -0.45, bw = 2.2, bd = 1.1, by = 0.18, bh = 0.72, front = bz + bd / 2;
+  // podium and the chamber
+  root.add(mesh(box(2.5, 0.12, 1.55), M.lightConcrete(), 0, 0.12, bz + 0.1));
+  root.add(mesh(box(bw, bh, bd), M.concrete(), 0, by + bh / 2, bz));
+  root.add(mesh(box(bw + 0.06, 0.08, bd + 0.06), M.lightConcrete(), 0, by + bh + 0.04, bz)); // cornice
+  root.add(mesh(box(bw + 0.07, 0.04, bd + 0.07), tm, 0, by + bh - 0.02, bz));
+  // side wings: tall narrow windows
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const x = s * (0.62 + i * 0.12);
+    root.add(mesh(box(0.06, 0.42, 0.02), M.glass(), x, by + 0.34, front + 0.005));
   }
-  root.add(rot(mesh(cap(0.08, 8), M.white(), tx + 0.36, ry + 0.33, tz + 0.02), 1.1, 0, 0.4)); // satellite dish
-  // low council wing: windows all round, a roof of solar panels and a skylight
-  root.add(mesh(box(1.0, 0.5, 1.0), M.concrete(), 0.65, 0.75, -0.4));
-  root.add(mesh(box(1.04, 0.05, 1.04), M.metalRoof(), 0.65, 1.02, -0.4));
-  windows(root, 0.3, 1.0, 4, 0.78, 0.105);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
-    root.add(rot(mesh(box(0.26, 0.02, 0.18), M.darkSteel(), 0.38 + i * 0.28, 1.09, -0.7 + j * 0.24), -0.3, 0, 0));
-    root.add(rot(mesh(box(0.24, 0.022, 0.16), mat('#24375e', { rough: 0.25, metal: 0.5 }), 0.38 + i * 0.28, 1.09, -0.7 + j * 0.24), -0.3, 0, 0));
-  }
-  root.add(mesh(prism(0.7, 0.2, 0.1), M.glass(), 0.65, 1.045, -0.12));
-  // entrance canopy on posts
-  root.add(mesh(box(1.3, 0.04, 0.45), M.white(), 0.2, 0.62, 0.72));
-  root.add(mesh(box(1.32, 0.02, 0.47), tm, 0.2, 0.6, 0.72));
-  for (const x of [-0.35, 0.75]) root.add(mesh(cyl(0.015, 0.015, 0.6, 6), M.steel(), x, 0.3, 0.9));
-  // plaza: a round fountain, planted trees, benches, bollards, parked cars and a row of flags
-  const fx = -0.85, fz = 0.92;
-  root.add(mesh(cyl(0.26, 0.27, 0.08, 16), M.lightConcrete(), fx, 0.1, fz));
-  root.add(mesh(cyl(0.23, 0.23, 0.01, 16), M.glass(), fx, 0.14, fz));
-  root.add(mesh(cyl(0.03, 0.04, 0.18, 8), M.lightConcrete(), fx, 0.2, fz));
-  root.add(mesh(cone(0.07, 0.14, 8), M.glass(), fx, 0.34, fz));
-  for (const [x, z] of [[-0.25, 1.25], [0.35, 1.25], [-1.2, 0.45]] as const) planterTree(root, x, z, leaf);
-  for (const x of [0.05, -0.55]) {
-    root.add(mesh(box(0.26, 0.025, 0.08), M.wood(), x, 0.15, 1.25));
-    for (const s of [-1, 1]) root.add(mesh(box(0.02, 0.08, 0.07), M.darkSteel(), x + s * 0.11, 0.1, 1.25));
-  }
-  for (let i = 0; i < 5; i++) root.add(mesh(cyl(0.02, 0.02, 0.12, 6), M.darkSteel(), -0.45 + i * 0.3, 0.12, 1.05));
-  for (let i = 0; i < 3; i++) root.add(mesh(box(0.01, 0.005, 0.42), M.white(), 0.82 + i * 0.27, 0.062, 0.85));
-  parkedCar(root, 0.95, 0.85, tm);
-  parkedCar(root, 1.22, 0.85, M.white());
+  // portico: a glass wall recessed behind tall columns, the roof slab and a team emblem over it
+  const pw = 1.1;
+  root.add(mesh(box(pw, 0.55, 0.02), M.glass(), 0, by + 0.3, front + 0.005));
+  for (let i = 0; i <= 5; i++) root.add(mesh(box(0.015, 0.55, 0.03), M.darkSteel(), -pw / 2 + (i * pw) / 5, by + 0.3, front + 0.01));
+  for (let i = 0; i < 7; i++) root.add(mesh(box(0.08, 0.64, 0.08), M.lightConcrete(), -0.6 + i * 0.2, by + 0.32, front + 0.24));
+  root.add(mesh(box(1.34, 0.1, 0.36), M.lightConcrete(), 0, by + 0.69, front + 0.15));
+  root.add(mesh(box(1.36, 0.03, 0.37), tm, 0, by + 0.63, front + 0.15));
+  root.add(rot(mesh(cyl(0.1, 0.1, 0.02, 16), tm, 0, by + 0.69, front + 0.335), Math.PI / 2, 0, 0));
+  root.add(rot(mesh(cyl(0.065, 0.065, 0.022, 5), M.gold(), 0, by + 0.69, front + 0.34), Math.PI / 2, 0, 0));
+  // a broad flight of steps
+  for (let i = 0; i < 4; i++) root.add(mesh(box(1.4, 0.04, 0.1), M.lightConcrete(), 0, 0.08 + i * 0.03, front + 0.62 - i * 0.08));
+  // the dome: a drum, a ribbed glass dome, a steel lantern and the flag
+  const dy = by + bh + 0.08, dr = 0.48;
+  root.add(mesh(cyl(dr + 0.04, dr + 0.06, 0.18, 24), M.lightConcrete(), 0, dy + 0.09, bz));
+  root.add(mesh(cyl(dr + 0.05, dr + 0.05, 0.03, 24), tm, 0, dy + 0.17, bz));
+  root.add(mesh(dome(dr), M.glass(), 0, dy + 0.18, bz));
+  for (let i = 0; i < 8; i++) root.add(rot(mesh(torus(dr + 0.005, 0.012, Math.PI, 3, 16), M.steel(), 0, dy + 0.18, bz), 0, (i / 8) * Math.PI, 0));
+  root.add(mesh(torus(dr * 0.72, 0.01, Math.PI * 2, 3, 20).clone().rotateX(Math.PI / 2), M.steel(), 0, dy + 0.18 + dr * 0.69, bz));
+  root.add(mesh(cyl(0.07, 0.08, 0.1, 10), M.steel(), 0, dy + 0.18 + dr + 0.03, bz));
+  hallFlag(root, parts, team, 0, dy + 0.18 + dr + 0.08, bz, 0.5);
+  // rooftop: plant hidden behind the cornice at each end
+  for (const s of [-1, 1]) roofKit(root, s * 0.8, by + bh + 0.08, bz - 0.2);
+  // reflecting pool, flags, trees, bollards
+  root.add(mesh(box(1.0, 0.05, 0.22), M.lightConcrete(), 0, 0.085, 1.2));
+  root.add(mesh(box(0.94, 0.01, 0.16), M.glass(), 0, 0.11, 1.2));
   for (let i = 0; i < 3; i++) {
-    root.add(mesh(cyl(0.01, 0.012, 0.9, 6), M.steel(), -1.3, 0.45, 0.6 + i * 0.25));
-    root.add(mesh(box(0.008, 0.12, 0.22), i === 1 ? M.white() : tm, -1.3, 0.82, 0.71 + i * 0.25));
+    root.add(mesh(cyl(0.01, 0.012, 0.9, 6), M.steel(), -1.05 + i * 0.16, 0.5, 0.95));
+    root.add(mesh(box(0.008, 0.12, 0.14), i === 1 ? M.white() : tm, -1.05 + i * 0.16, 0.88, 1.02));
   }
-  hallFlag(root, parts, team, 1.25, 0, 1.3, 1.0);
-  return { root, parts, height: th + 1.0 };
+  for (const s of [-1, 1]) {
+    root.add(mesh(cyl(0.01, 0.012, 0.9, 6), M.steel(), s * 0.98 + 0.07, 0.5, 0.95));
+    root.add(mesh(box(0.008, 0.12, 0.14), tm, s * 0.98 + 0.07, 0.88, 1.02));
+  }
+  for (const [x, z] of [[-0.85, 1.25], [0.85, 1.25]] as const) planterTree(root, x, z, leaf);
+  for (let i = 0; i < 6; i++) root.add(mesh(cyl(0.02, 0.02, 0.12, 6), M.darkSteel(), -0.62 + i * 0.25, 0.12, 1.42));
+  return { root, parts, height: dy + dr + 0.8 };
 }
 
 // ---------------------------------------------------------------- age-specific yards (Lumber Mill, Resource Drop, Barracks, Hospital)
@@ -2266,6 +2249,15 @@ function smoothTower(team: number): Model {
   m.root.traverse((o) => {
     if (o instanceof THREE.Mesh && !keep.has(o)) o.material = swap.get(o.material as THREE.Material) ?? o.material;
   });
+  // a top: a flat concrete roof over the battlements on four steel posts, with a team band, a light and a mast
+  const y = 1.44, r = 0.27;
+  for (const a of [0.4, 0.4 + Math.PI / 2, 0.4 + Math.PI, 0.4 + Math.PI * 1.5]) m.root.add(mesh(cyl(0.012, 0.012, 0.38, 6), M.steel(), Math.cos(a) * r, y + 0.19, Math.sin(a) * r));
+  m.root.add(mesh(cyl(0.4, 0.38, 0.06, 20), smooth, 0, y + 0.41, 0));
+  m.root.add(mesh(cyl(0.405, 0.405, 0.025, 20), teamMat(team), 0, y + 0.39, 0));
+  m.root.add(mesh(cyl(0.22, 0.3, 0.07, 20), trim, 0, y + 0.475, 0));
+  m.root.add(mesh(sph(0.025, 6, 4), M.redLamp(), 0.15, y + 0.53, 0.15));
+  m.root.add(mesh(cyl(0.006, 0.008, 0.4, 4), M.steel(), -0.12, y + 0.7, -0.12));
+  m.height = 2.2;
   return m;
 }
 

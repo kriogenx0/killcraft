@@ -475,62 +475,73 @@ function campfire(root: THREE.Object3D, x: number, z: number): void {
 }
 const dodecaRock = () => box(0.05, 0.04, 0.05);
 
-/** A small shuttered window on a wall facing +z. */
-function shutterWin(root: THREE.Object3D, x: number, y: number, z: number): void {
-  root.add(mesh(box(0.1, 0.13, 0.02), M.window(), x, y, z));
-  root.add(mesh(box(0.13, 0.02, 0.04), M.timber(), x, y - 0.075, z + 0.01));
-  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.13, 0.015), M.darkWood(), x + s * 0.078, y, z + 0.01));
+/** A tall lancet window on a wall facing +z: lit glazing under a pointed stone head. */
+function lancet(root: THREE.Object3D, x: number, y: number, z: number, h = 0.2): void {
+  root.add(mesh(box(0.07, h, 0.02), M.window(), x, y, z));
+  root.add(rot(mesh(box(0.06, 0.06, 0.03), M.darkStone(), x, y + h / 2 + 0.005, z + 0.002), 0, 0, Math.PI / 4));
+  root.add(mesh(box(0.11, 0.03, 0.04), M.darkStone(), x, y - h / 2 - 0.01, z + 0.01));
 }
 
 /**
- * Town Hall: a timber town hall. A plastered, half-timbered hall on a stone footing, its upper storey
- * jettied out on brackets under a steep shingle roof, a gabled porch over the doors, team banners, and
- * a bell turret on the ridge under a team-coloured spire flying the flag.
+ * Town Hall: a stone and timber moot hall. Rubble-stone walls with buttresses under a steep dark
+ * shingle roof with stone gable ends, a stone porch round the great door, tall lancet windows, a squat
+ * square bell tower under a shingled pyramid cap flying the flag, a chimney, and a market stall out front.
  */
 function townHall(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 3, 61);
-  const hz = -0.3, w = 1.7, d = 1.0, h1 = 0.55, h2 = 0.5, j = 0.08; // j: the jetty overhang
-  root.add(mesh(box(w + 0.1, 0.1, d + 0.1), M.darkStone(), 0, 0.1, hz));
-  timberFrame(root, 0, 0.15, hz, w, h1, d);
-  // upper storey jettied out over the street on brackets
-  timberFrame(root, 0, 0.15 + h1, hz + j / 2, w + j * 2, h2, d + j);
-  const front1 = hz + d / 2, front2 = hz + d / 2 + j;
-  for (let i = 0; i <= 4; i++) root.add(rot(mesh(box(0.035, 0.14, 0.035), M.timber(), -w / 2 + (i * w) / 4, 0.15 + h1 - 0.05, front1 + 0.04), -0.7, 0, 0));
-  // steep shingle roof with the ridge along x
-  gable(root, 0, 0.15 + h1 + h2, hz + j / 2, w + j * 2, d + j + 0.2, 0.7, M.shingle());
-  // gabled porch over the doors, on two posts, up a pair of steps
-  const pz = front1 + 0.2;
-  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.5, 0.05), M.timber(), s * 0.22, 0.4, pz + 0.15));
-  const porch = gableRoof(0.45, 0.6, 0.24);
-  porch.position.set(0, 0.65, pz);
+  const hx = 0.2, hz = -0.3, w = 1.7, d = 1.0, h = 0.62, front = hz + d / 2;
+  const roofM = mat('#5a3a26', { rough: 0.9, tex: 'wood' });
+  root.add(mesh(box(w + 0.1, 0.1, d + 0.1), M.darkStone(), hx, 0.1, hz));
+  root.add(mesh(box(w, h, d), M.stone(), hx, 0.15 + h / 2, hz));
+  // buttresses along the front and back
+  for (const x of [-0.8, -0.27, 0.27, 0.8]) for (const s of [-1, 1]) {
+    root.add(mesh(box(0.1, h * 0.7, 0.1), M.darkStone(), hx + x, 0.15 + h * 0.35, hz + s * (d / 2 + 0.05)));
+    root.add(rot(mesh(box(0.1, 0.12, 0.1), M.darkStone(), hx + x, 0.15 + h * 0.72, hz + s * (d / 2 + 0.02)), s * 0.5, 0, 0));
+  }
+  // steep shingle roof with stone gable ends
+  gable(root, hx, 0.15 + h, hz, w, d + 0.18, 0.72, roofM, M.stone());
+  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.05, 0.05), M.darkStone(), hx + s * (w / 2), 0.15 + h + 0.75, hz));
+  // the porch round the great door
+  const px = hx + 0.1;
+  root.add(mesh(box(0.5, 0.5, 0.26), M.stone(), px, 0.35, front + 0.12));
+  const porch = gableRoof(0.3, 0.6, 0.26);
+  porch.position.set(px, 0.6, front + 0.12);
   porch.rotation.y = Math.PI / 2;
   root.add(porch);
-  for (let i = 0; i < 2; i++) root.add(mesh(box(0.5, 0.05, 0.12), M.darkStone(), 0, 0.07 + i * 0.05, pz + 0.3 - i * 0.1));
-  root.add(mesh(box(0.3, 0.42, 0.03), M.darkWood(), 0, 0.36, front1 + 0.01));
-  root.add(mesh(box(0.012, 0.42, 0.04), M.iron(), 0, 0.36, front1 + 0.012));
-  // windows, and banners hung from the upper storey
-  for (const x of [-0.6, -0.38, 0.38, 0.6]) shutterWin(root, x, 0.45, front1 + 0.005);
-  for (const x of [-0.65, -0.22, 0.22, 0.65]) shutterWin(root, x, 0.15 + h1 + h2 / 2 + 0.02, front2 + 0.005);
-  for (const s of [-1, 1]) banner(root, team, s * 0.43, 0.15 + h1 + 0.05, front2 + 0.01, 0.13, 0.28);
-  // bell turret on the ridge: open posts round a bell, a team spire and the flag
-  const by = 0.15 + h1 + h2 + 0.55;
-  root.add(mesh(box(0.26, 0.2, 0.26), M.timber(), 0, by, hz + j / 2));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.035, 0.22, 0.035), M.timber(), sx * 0.11, by + 0.21, hz + j / 2 + sz * 0.11));
-  root.add(mesh(cyl(0.05, 0.07, 0.1, 8), M.bronze(), 0, by + 0.2, hz + j / 2));
-  root.add(mesh(box(0.3, 0.03, 0.3), M.timber(), 0, by + 0.33, hz + j / 2));
-  root.add(rot(mesh(cone(0.22, 0.45, 4), teamMat(team), 0, by + 0.57, hz + j / 2), 0, Math.PI / 4, 0));
-  flagpole(root, parts, team, 0, by + 0.78, hz + j / 2, 0.45);
+  door(root, px, 0.1, front + 0.26, 0.24, 0.38);
+  for (let i = 0; i < 2; i++) root.add(mesh(box(0.5, 0.05, 0.12), M.darkStone(), px, 0.07 + i * 0.05, front + 0.4 - i * 0.1));
+  // lancet windows and team banners between them
+  for (const x of [-0.55, -0.4, 0.62, 0.77]) lancet(root, hx + x, 0.5, front + 0.005);
+  for (const x of [-0.27, 0.47]) banner(root, team, hx + x, 0.52, front + 0.06, 0.11, 0.22);
+  // chimney on the right gable
+  root.add(mesh(box(0.18, 1.0, 0.2), M.stone(), hx + w / 2 - 0.15, 1.15, hz - 0.2));
+  root.add(mesh(box(0.22, 0.05, 0.24), M.darkStone(), hx + w / 2 - 0.15, 1.67, hz - 0.2));
+  // the bell tower at the left end: square, stone, belfry openings, a shingled pyramid cap
+  const tx = hx - w / 2 - 0.12, tz = hz + 0.05, tw = 0.5, th = 1.55;
+  root.add(mesh(box(tw + 0.06, 0.12, tw + 0.06), M.darkStone(), tx, 0.11, tz));
+  root.add(mesh(box(tw, th, tw), M.stone(), tx, 0.15 + th / 2, tz));
+  root.add(mesh(box(tw + 0.04, 0.05, tw + 0.04), M.darkStone(), tx, 0.15 + th * 0.62, tz));
+  lancet(root, tx, 0.75, tz + tw / 2 + 0.005, 0.18);
+  for (const s of [-1, 1]) root.add(mesh(box(0.07, 0.16, 0.02), M.dark(), tx + s * 0.1, 0.15 + th - 0.17, tz + tw / 2 + 0.005));
+  root.add(mesh(cyl(0.05, 0.07, 0.1, 8), M.bronze(), tx, 0.15 + th - 0.2, tz + tw / 2 - 0.08));
+  root.add(mesh(box(tw + 0.08, 0.05, tw + 0.08), M.darkStone(), tx, 0.15 + th + 0.02, tz));
+  // a tall octagonal stone spire with little corner pinnacles, a weathervane cross and the flag
+  const sy = 0.15 + th + 0.045, sh = 1.05;
+  root.add(mesh(cone(tw * 0.5, sh, 8), M.dressedStone(), tx, sy + sh / 2, tz));
+  for (const k of [0.3, 0.6]) root.add(mesh(cyl(tw * 0.5 * (1 - k) + 0.008, tw * 0.5 * (1 - k) + 0.008, 0.025, 8), M.darkStone(), tx, sy + sh * k, tz));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(cone(0.05, 0.22, 4), M.dressedStone(), tx + sx * (tw / 2 - 0.02), sy + 0.11, tz + sz * (tw / 2 - 0.02)));
+  flagpole(root, parts, team, tx, sy + sh - 0.02, tz, 0.4);
   // a market stall with a team awning, barrels and a notice board out front
-  root.add(mesh(box(0.5, 0.18, 0.28), M.wood(), -0.85, 0.14, 0.8));
-  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.5, 0.03), M.timber(), -0.85 + s * 0.23, 0.3, 0.68));
-  root.add(rot(mesh(box(0.56, 0.02, 0.34), teamMat(team), -0.85, 0.52, 0.8), 0.35, 0, 0));
-  for (const [x, z] of [[-0.95, 0.8], [-0.78, 0.82]] as const) root.add(scl(mesh(sph(0.05, 8, 6), M.ore(), x, 0.25, z), 1, 0.6, 1));
-  clutter(root, 0.75, 0.75, 63);
-  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.42, 0.03), M.timber(), 0.55 + s * 0.13, 0.26, 1.05));
-  root.add(mesh(box(0.3, 0.2, 0.02), M.wood(), 0.55, 0.36, 1.05));
-  for (const [x, y] of [[0.49, 0.39], [0.6, 0.33]] as const) root.add(mesh(box(0.08, 0.06, 0.005), M.cloth(), x, y, 1.062));
-  return { root, parts, height: 2.0 };
+  root.add(mesh(box(0.5, 0.18, 0.28), M.wood(), -0.85, 0.14, 0.85));
+  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.5, 0.03), M.timber(), -0.85 + s * 0.23, 0.3, 0.73));
+  root.add(rot(mesh(box(0.56, 0.02, 0.34), teamMat(team), -0.85, 0.52, 0.85), 0.35, 0, 0));
+  for (const [x, z] of [[-0.95, 0.85], [-0.78, 0.87]] as const) root.add(scl(mesh(sph(0.05, 8, 6), M.ore(), x, 0.25, z), 1, 0.6, 1));
+  clutter(root, 0.85, 0.8, 63);
+  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.42, 0.03), M.timber(), 0.25 + s * 0.13, 0.26, 1.08));
+  root.add(mesh(box(0.3, 0.2, 0.02), M.wood(), 0.25, 0.36, 1.08));
+  for (const [x, y] of [[0.19, 0.39], [0.3, 0.33]] as const) root.add(mesh(box(0.08, 0.06, 0.005), M.cloth(), x, y, 1.092));
+  return { root, parts, height: 2.9 };
 }
 
 /** A small gable roof (two slopes and a ridge) as a group, ridge along x, eaves at y=0. */
