@@ -15,15 +15,15 @@ export const RAIN_FADE = 0.12;
 /** Rain at least this heavy puts out burning units. */
 export const RAIN_DOUSE = 0.5;
 
-/** Seconds until the first storm, then between storms. Storms are rare: a long game sees two or three. */
-export const STORM_FIRST: [number, number] = [420, 600];
-export const STORM_GAP: [number, number] = [360, 540];
+/** Seconds until the first storm, then between storms (Alex, 2026-12-01: more often; was 7-10 min, then 6-9). A long game sees five or six. */
+export const STORM_FIRST: [number, number] = [240, 360];
+export const STORM_GAP: [number, number] = [180, 300];
 /** Share of storms that are meteor showers (the rest are hail). */
 export const METEOR_SHARE = 0.45;
 /** Seconds a new storm spends gathering at the edge of the map before it does any harm. */
 export const STORM_FORM = 10;
-/** Storm radius (tiles) and speed (tiles per second): about 10 s to pass over one spot, and slower than any unit. */
-export const STORM_RADIUS: Record<StormKind, number> = { hail: 7, meteor: 6 };
+/** Storm radius (tiles; Alex, 2026-12-01: bigger, was 7 and 6) and speed (tiles per second): about 18 s to pass over one spot, and slower than any unit. */
+export const STORM_RADIUS: Record<StormKind, number> = { hail: 10, meteor: 9 };
 export const STORM_SPEED = 1.1;
 /** A storm aims at a point this far (tiles) from the middle of the map, so most cross the middle ground but none quite the same way. */
 export const STORM_AIM = 18;
@@ -35,8 +35,8 @@ export const HAIL_DPS = { infantry: 6, vehicle: 3, air: 6, building: 3 };
 /** Seconds between hail ticks. */
 export const HAIL_TICK = 0.5;
 
-/** Meteor shower: stones per second that fall somewhere under it, and each one's blast. */
-export const METEOR_RATE = 2;
+/** Meteor shower: stones per second that fall somewhere under it (scaled with its area, so any one spot is hit as often as before), and each one's blast. */
+export const METEOR_RATE = 4.5;
 export const METEOR_DMG = 60;
 /** blast radius, px */
 export const METEOR_SPLASH = 38;

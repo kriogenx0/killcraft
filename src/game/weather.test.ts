@@ -7,7 +7,7 @@ import { addUnit } from './entity.ts';
 import { wildBeasts } from './creatures.ts';
 import { biting, formStorm, initWeather, weatherSnap, applyWeatherSnap, startSnow } from './weather.ts';
 import { terrainSpeed } from './move.ts';
-import { STORM_FORM, STORM_SPEED } from '../data/weather.ts';
+import { STORM_FIRST, STORM_FORM, STORM_SPEED } from '../data/weather.ts';
 
 function run(seconds: number): void {
   for (let i = 0; i < seconds / STEP && !G.over; i++) update(STEP);
@@ -48,7 +48,7 @@ describe('weather', () => {
     expect(G.weather.rainT).toBeLessThan(Infinity);
     expect(G.weather.stormT).toBe(Infinity);
     initWeather('storms');
-    expect(G.weather.stormT).toBeGreaterThanOrEqual(420);
+    expect(G.weather.stormT).toBeGreaterThanOrEqual(STORM_FIRST[0]);
   });
 
   it('a storm forms at the edge, harmless at first, and crosses the map', () => {
@@ -68,7 +68,7 @@ describe('weather', () => {
 
   it('hail hurts what is under it, not what is beside it', () => {
     const x = 40 * TS, y = 40 * TS;
-    const under = addUnit('swordsman', 0, x, y), clear = addUnit('swordsman', 0, x + 12 * TS, y);
+    const under = addUnit('swordsman', 0, x, y), clear = addUnit('swordsman', 0, x + 14 * TS, y);
     stormAt('hail', x, y);
     run(3);
     expect(under.hp).toBeLessThan(under.maxhp);
@@ -92,7 +92,7 @@ describe('weather', () => {
     const s = stormAt('hail', x, y);
     run(1);
     expect(u.order?.t).toBe('move');
-    run(10);
+    run(16);
     expect(Math.hypot(u.x - s.x, u.y - s.y)).toBeGreaterThan(s.r);
   });
 

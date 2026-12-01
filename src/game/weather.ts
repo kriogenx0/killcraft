@@ -39,6 +39,7 @@ const MID = { x: (MW * TS) / 2, y: (MH * TS) / 2 };
 /** Set the weather going for a new match. */
 export function initWeather(mode: WeatherMode, seed = G.seed): void {
   MID.x = (MW * TS) / 2; MID.y = (MH * TS) / 2;
+  dodgeT = 0; // a new match checks on the same beat, so a seeded match replays the same
   G.weather = { mode, rain: 0, raining: false, storms: [], nextId: 1, rainT: Infinity, stormT: Infinity, dice: (seed ^ 0x77ea7e) | 0 };
   if (mode !== 'off') G.weather.rainT = between(RAIN_FIRST);
   if (mode === 'storms') G.weather.stormT = between(STORM_FIRST);
