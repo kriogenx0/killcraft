@@ -17,7 +17,7 @@ import { shownToPlayer } from '../render/minimap.ts';
 import { MARKER_LIFE, V, spectating } from '../view_state.ts';
 import { ageRoutes, routeUnits } from '../routes.ts';
 import { eraOf } from '../../../game/production.ts';
-import { S, onBeforeDraw, raycastObjects, worldToScreen } from './scene.ts';
+import { S, onBeforeDraw, raycastObjects, screenToWorld, worldToScreen } from './scene.ts';
 import { borrowMaterial, instanceModels, resetInstances, returnMaterial, SHADOW_ONLY_LAYER } from './instancer.ts';
 import { waygateLinked } from '../../../game/aether.ts';
 import { shardModel, aetherModel, bldLook, buildingModel, sourceModel, unitModel, type Model } from './models.ts';
@@ -849,11 +849,28 @@ export function pickEntity(sx: number, sy: number): Ent | null {
     const e = o ? valid(o.userData.id as number) : null;
     if (e) return e;
   }
-  let best: Ent | null = null, bd = 24;
+  const near = (r: number): Ent | null => {
+    let best: Ent | null = null, bd = r;
+    for (const e of G.ents) {
+      if (e.dead || e.kind !== 'unit' || !objs.get(e.id)?.model.root.visible) continue;
+      const p = worldToScreen(e.x, e.y, midHeight(e)), d = Math.hypot(p.sx - sx, p.sy - sy);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  };
+  // a unit right under the pointer; else the building whose footprint it's over (a Shipyard or Oil
+  // Rig is mostly open water and piers, which the ray slips through); else a unit a little way off
+  return near(12) ?? footprintAt(sx, sy) ?? near(24);
+}
+
+/** The shown building whose footprint is under a screen point, if any. */
+function footprintAt(sx: number, sy: number): Ent | null {
+  const w = screenToWorld(sx, sy);
+  if (!w) return null;
+  const tx = w.x / TS, ty = w.y / TS;
   for (const e of G.ents) {
-    if (e.dead || e.kind !== 'unit' || !objs.get(e.id)?.model.root.visible) continue;
-    const p = worldToScreen(e.x, e.y, midHeight(e)), d = Math.hypot(p.sx - sx, p.sy - sy);
-    if (d < bd) { bd = d; best = e; }
+    if (e.dead || e.kind !== 'bld' || !objs.get(e.id)?.model.root.visible) continue;
+    if (tx >= e.tx && tx < e.tx + e.w && ty >= e.ty && ty < e.ty + e.h) return e;
   }
-  return best;
+  return null;
 }
