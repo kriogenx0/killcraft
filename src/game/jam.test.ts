@@ -32,7 +32,9 @@ describe('crowds', () => {
 
   it('troops threading the lanes of a real base to a rally spot keep moving', () => {
     // seed 17 had 38 six-second stalls: units stopping in a lane exit and blocking it
-    const [r] = runAll(17, 'base');
+    // seed 29 since 2026-12-01: with troops picking armed enemies first, seed 17's computer raided the
+    // rally spot and the 50 stood fighting there (not jammed)
+    const [r] = runAll(29, 'base');
     expect(r.done).toBe(r.units);
     // the count swings with the base the computer happens to build: 14-25 across seeds 17/21/29/33 on
     // 2463992, 26 for seed 17 once dug-out ore fields grew back faster and it built more

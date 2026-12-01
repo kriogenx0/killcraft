@@ -215,9 +215,13 @@ export function betterTarget(u: Ent, cur: Ent | null, radiusTiles: number, picke
   if (lure) return lure;
   const a = attacker(u);
   if (a && a !== cur && edgeDist(u, a) <= radiusTiles * TS) return a;
-  // a target the player picked isn't dropped just because something armed is about
-  if (cur && !picked && !weaponOf(cur)) return acquire(u, radiusTiles, false, true);
-  return null;
+  // a target the player picked isn't dropped just because something armed is about; one the unit
+  // found itself gives way to anything higher in threatRank (a Worker for a Rifleman, a farm for a tower)
+  if (!cur || picked) return null;
+  const tier = rankTier(cur);
+  if (tier === 0) return null;
+  const b = acquire(u, radiusTiles);
+  return b && rankTier(b) < tier ? b : null;
 }
 
 /** An enemy that lures foes (the Titan Chicken) close enough to this unit to draw it, and within the radius. */
@@ -234,10 +238,6 @@ function lurer(u: Ent, radiusTiles: number): Ent | null {
   return best;
 }
 
-/**
- * Best enemy within a radius (tiles): armed units first, then other units, then buildings. Wild
- * creatures (data/creatures.ts) are fair game too, after real enemies.
- */
 /** Targets a unit just found it can't get at (walled in by trees or buildings), and until when it leaves them be. */
 const outOfReach = new WeakMap<Ent, { id: number; until: number }>();
 /** Note that `u` can't reach `t`, so it doesn't pick it straight back up. */
@@ -246,6 +246,10 @@ const outOfReachNow = (u: Ent, t: Ent): boolean => { const m = outOfReach.get(u)
 /** Seconds a unit leaves a target it couldn't reach. */
 const UNREACHABLE_FOR = 15;
 
+/**
+ * Best enemy within a radius (tiles), in threatRank order: armed units and defensive buildings first,
+ * then unarmed units, then plain buildings; wild creatures (data/creatures.ts) after real enemies.
+ */
 export function acquire(s: Ent, radiusTiles: number, unitsOnly = false, armedOnly = false, minTiles = tooClose(s)): Ent | null {
   const r = radiusTiles * TS, rmin = minTiles * TS;
   // a gun that outranges its own sight only fires at what its side can see
@@ -261,11 +265,28 @@ export function acquire(s: Ent, radiusTiles: number, unitsOnly = false, armedOnl
     if (e.wild && dist > WILD_REACH * TS) continue; // only a creature that's close, not one minding its lair over there
     if (e.demon && !demonAfter(e, s.team)) continue; // demons lurking by their gate, or out after someone else, are left alone unless they start something
     if (spotted && spotted[tileOf(e.y) * MW + tileOf(e.x)] !== 2) continue;
-    const score = dist + (e.kind === 'bld' ? (bldDef(e).weapon ? 60 : 220) : e.wild ? 250 : weaponOf(e) ? 0 : 40)
-      - (e.kind === 'unit' && dist <= (unitDef(e).lure ?? 0) * TS ? 400 : 0); // the Titan Chicken: nobody can look away
+    const score = dist + threatRank(e, dist);
     if (score < bs) { bs = score; best = e; }
   }
   return best;
+}
+
+/**
+ * How far down the list a target goes when a unit picks its own (added to the distance, px). Whatever
+ * can fight comes first: armed units, then towers and turrets just behind them, so an army never
+ * strolls past a firing enemy to hit something harmless. Then Medics (they keep that army going),
+ * then other unarmed units (Workers, Spies, Harvesters), then plain buildings, and wild creatures last.
+ * Each step outweighs any distance a unit looks over, so it's a strict order; nearest first within a step.
+ */
+const RANK = 10000;
+/** Which step of threatRank a target is on (0 = armed, unit or building). */
+const rankTier = (e: Ent): number => Math.max(0, Math.floor(threatRank(e, Infinity) / RANK) * RANK);
+function threatRank(e: Ent, dist: number): number {
+  if (e.kind === 'unit' && dist <= (unitDef(e).lure ?? 0) * TS) return -RANK; // the Titan Chicken: nobody can look away
+  if (e.wild) return 5 * RANK;
+  if (e.kind === 'bld') return bldDef(e).weapon ? 2 * TS : 4 * RANK;
+  if (weaponOf(e) && e.type !== 'worker') return 0; // a Worker's pick is only to fend off trouble
+  return e.type === 'medic' ? 2 * RANK : 3 * RANK;
 }
 
 /**
