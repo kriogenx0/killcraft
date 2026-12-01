@@ -62,6 +62,12 @@ export function drawMinimap(m: CanvasRenderingContext2D, footprint: [number, num
   if (snow > 0.02) { m.fillStyle = `rgba(232,238,246,${(snow * 0.75).toFixed(2)})`; m.fillRect(0, 0, MINI, MINI); }
   m.fillStyle = '#e0b030';
   for (let i = 0; i < MW * MH; i++) if (G.ore[i] > 0 && G.vis[i]) m.fillRect((i % MW) * k, ((i / MW) | 0) * k, k, k);
+  // offshore oil, once found: a dark drop ringed in white, so it stands out on the blue (Alex couldn't find the sea oil)
+  for (const [x, y] of G.slicks ?? []) {
+    if (!G.vis[y * MW + x] || G.oilField[y * MW + x] <= 0) continue;
+    m.fillStyle = '#111'; m.strokeStyle = '#f0e6c8'; m.lineWidth = 1;
+    m.beginPath(); m.arc((x + 0.5) * k, (y + 0.5) * k, 3, 0, TAU); m.fill(); m.stroke();
+  }
   G.portals.forEach((p, n) => {
     m.fillStyle = PORTAL_COLORS[n % PORTAL_COLORS.length];
     for (const [x, y] of [p.a, p.b]) {

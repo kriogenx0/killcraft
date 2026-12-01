@@ -213,6 +213,8 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
     // the saved map as it was locked, whatever the placement code does today
     applyGround(locked);
     applyThings(locked, Array.from({ length: n }, (_, t) => t).filter((t) => !G.absent[t] && scattered(t)));
+    // the offshore oil is the saved map's, so its slicks (what the renderer draws) are found from it
+    G.slicks = lockedSlicks();
   }
   // a mission's guards can't be captured (Alex): they fight to the death
   if (start.guards?.length) for (const e of G.ents) if (e.wild && start.guards.includes(e.type as UnitType)) e.wild.guard = true;
@@ -222,6 +224,24 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   initWildfire();
   if (start.cutOff) chartHomeOil();
   updFog();
+}
+
+/** The heart of each patch of oil out on the water: its richest tile. */
+function lockedSlicks(): Tile[] {
+  const out: Tile[] = [], seen = new Uint8Array(MW * MH);
+  for (let s = 0; s < MW * MH; s++) {
+    if (seen[s] || G.oilField[s] <= 0 || !floatable(G.terr[s])) continue;
+    let best = s;
+    const stack = [s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop() as number;
+      if (G.oilField[i] > G.oilField[best]) best = i;
+      for (const j of [i + 1, i - 1, i + MW, i - MW]) if (j >= 0 && j < MW * MH && !seen[j] && G.oilField[j] > 0 && floatable(G.terr[j])) { seen[j] = 1; stack.push(j); }
+    }
+    out.push([best % MW, (best / MW) | 0]);
+  }
+  return out;
 }
 
 /**
