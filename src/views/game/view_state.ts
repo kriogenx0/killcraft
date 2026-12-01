@@ -92,6 +92,8 @@ export const V = {
   routes: [] as Route[],
   started: false,
   paused: false,
+  /** the game menu is open in an online game, which never pauses (pause_info.ts) */
+  menu: false,
   speed: 1,
   /** the team this screen plays */
   team: 0,

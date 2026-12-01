@@ -534,7 +534,7 @@ function onKey(ev: KeyboardEvent): void {
   if ((SCROLL_KEYS[k] || ROTATE_KEYS[k]) && tracksKey(ev)) { ev.preventDefault(); return; } // camera keys only move the camera
   if (target.closest?.('button') && (k === 'enter' || k === ' ')) return; // let buttons activate
   if (k === 'escape') { if (V.keyGroup) V.keyGroup = null; else V.mode = null; refreshCommands(true); return; }
-  if (k === 'p' || k === 'pause') { V.paused = !V.paused; return; }
+  if (k === 'p' || k === 'pause') { if (V.online) V.menu = !V.menu; else V.paused = !V.paused; return; }
   if (SPEED_KEYS[k]) { V.speed = Math.min(4, Math.max(0.5, V.speed * SPEED_KEYS[k])); return; }
   if (k === ' ') { ev.preventDefault(); if (G.lastAlert) centerCam(G.lastAlert.x, G.lastAlert.y); return; }
   if (k === 'home' || k === 'h') {

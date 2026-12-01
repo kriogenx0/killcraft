@@ -63,6 +63,7 @@ import { updateFlood3d } from './render3d/flood3d.ts';
 import { updateAetherBeams, updateAetherGlows } from './render3d/aetherbeam3d.ts';
 import { drawOverlay } from './render3d/overlay.ts';
 import { difficultyLine, levelFromName, renderEndStats } from './end_stats.ts';
+import { renderPauseInfo } from './pause_info.ts';
 import { summarize, type SideSummary } from '../../game/stats.ts';
 import { formatTime, initHud, refreshHud, setSelection } from './hud.ts';
 import { initSidebar, refreshSidebar } from './sidebar.ts';
@@ -608,7 +609,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     (document.activeElement as HTMLElement | null)?.blur?.(); // the lobby's name box would swallow every key
     root.classList.add('view-game--online');
     resignBtn.hidden = false;
-    speedBtn.hidden = pauseBtn.hidden = true;
+    speedBtn.hidden = true;
+    pauseBtn.hidden = false; // opens the game menu (online games never pause)
+    V.menu = false;
     againBtn.textContent = 'Back to lobby';
     home(m.team);
     setSelection([]);
@@ -656,7 +659,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     resignBtn.hidden = false;
     resignBtn.textContent = 'Leave';
     resignBtn.title = 'Stop watching and go back to the lobby';
-    speedBtn.hidden = pauseBtn.hidden = true;
+    speedBtn.hidden = true;
+    pauseBtn.hidden = false; // opens the game menu (online games never pause)
+    V.menu = false;
     againBtn.textContent = 'Back to lobby';
     // between the two bases, pulled back
     const [a, b] = mapLayout().yards;
@@ -682,7 +687,15 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
       .then((locked) => startSolo(false, s, locked));
   };
-  must(root, '.game-paused-resume').addEventListener('click', () => { V.paused = false; });
+  const pausedTitle = must<HTMLElement>(root, '.game-paused-title'), pausedNote = must<HTMLElement>(root, '.game-paused-note');
+  const pausedNew = must<HTMLButtonElement>(root, '.game-paused-new'), pausedResume = must<HTMLButtonElement>(root, '.game-paused-resume');
+  const pauseInfo = must<HTMLElement>(root, '.pause-info');
+  /** each computer's difficulty: an online match names its computers "Computer (Hard)", a solo game asks the AI */
+  const levelOf = (t: number): Difficulty | null => {
+    const names = watchingNames ?? onlineNames;
+    return G.absent?.[t] ? null : names ? levelFromName(names[t]) : ais[t]?.on && !G.human[t] ? ais[t].level : null;
+  };
+  must(root, '.game-paused-resume').addEventListener('click', () => { V.paused = false; V.menu = false; });
   // what each computer player decided and why (Alex: logs to see why things happen); online, the computers run on the server
   const computerLog = () => [`Killcraft ${__APP_COMMIT__} · Game ID ${root.dataset.gameId ?? '?'} · ${Math.round(G.gameT)}s in`, V.online ? '(online game: the computer players run on the server, so their log is not here)' : '', aiLogText((t) => teamColors(t).name)].filter(Boolean).join('\n');
   (window as unknown as { killcraftLog: () => string }).killcraftLog = computerLog;
@@ -719,7 +732,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   againBtn.addEventListener('click', () => { if (restartEnd) location.reload(); else location.href = V.online ? '/?online' : G.mission && !G.demo ? '/?campaign' : '/'; });
   // Back from a game's address leaves the game for the start screen (a solo game stays saved there)
   window.addEventListener('popstate', () => { if (V.started && gameIdFromUrl() !== root.dataset.gameId) location.reload(); });
-  pauseBtn.addEventListener('click', () => { V.paused = !V.paused; });
+  pauseBtn.addEventListener('click', () => { if (V.online) V.menu = !V.menu; else V.paused = !V.paused; });
   mountFullscreenButton(must<HTMLButtonElement>(root, '.topbar-fullscreen'));
   speedBtn.addEventListener('click', () => { V.speed = V.speed >= 4 ? 0.5 : V.speed * 2; });
   let resignArmed = 0;
@@ -773,8 +786,19 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       ageMarkers(dt * V.speed);
       perfLap('sim', n);
     }
-    const showPaused = V.started && V.paused && !G.over && !V.online && !setupEl.classList.contains('ui-modal--open');
-    if (pausedBox.hidden === showPaused) pausedBox.hidden = !showPaused;
+    const showPaused = V.started && (V.online ? V.menu : V.paused) && !G.over && !setupEl.classList.contains('ui-modal--open');
+    if (pausedBox.hidden === showPaused) {
+      pausedBox.hidden = !showPaused;
+      // online the game runs on: the same menu, as game info, without New Game or End Game (Surrender is in the top bar)
+      pausedTitle.textContent = V.online ? 'Game info' : 'Paused';
+      pausedNote.hidden = !V.online;
+      pausedNew.hidden = quitBtn.hidden = V.online;
+      pausedResume.textContent = V.online ? 'Close' : 'Resume';
+    }
+    if (showPaused) {
+      const names = watchingNames ?? onlineNames;
+      renderPauseInfo(pauseInfo, { me: V.team, watching: G.demo || !!watchingNames, online: V.online, names, level: levelOf, dayNight: dayNightOn(), speed: V.speed });
+    }
     if (!V.online && V.started && !G.over) {
       // real time, not game time: a slow machine still saves every few seconds
       if (t - savedAt >= SAVE_INTERVAL * 1000) { savedAt = t; saveNow(); }
@@ -802,7 +826,6 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       must(root, '.game-end-time').textContent = [missionNote, endReason, `Time ${formatTime(G.gameT)}`].filter(Boolean).join(' ');
       // each computer's difficulty: an online match names its computers "Computer (Hard)", a solo game asks the AI
       const names = watchingNames ?? onlineNames;
-      const levelOf = (t: number): Difficulty | null => (G.absent?.[t] ? null : names ? levelFromName(names[t]) : ais[t]?.on && !G.human[t] ? ais[t].level : null);
       const vs = must<HTMLElement>(root, '.game-end-vs');
       vs.textContent = difficultyLine(G.teams, levelOf, V.team, G.demo || !!watchingNames, allied);
       vs.hidden = !vs.textContent;

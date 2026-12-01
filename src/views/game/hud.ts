@@ -103,6 +103,7 @@ function toggleFold(g: string): void {
 }
 
 const PAUSE_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="3" height="10"/><rect x="7" y="1" width="3" height="10"/></svg>';
+const MENU_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="1.6"/><rect x="1" y="5.2" width="10" height="1.6"/><rect x="1" y="8.4" width="10" height="1.6"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg>';
 
 const CARGO = { ore: 'Ore', wood: 'Wood', oil: 'Oil' } as const;
@@ -596,10 +597,12 @@ export function refreshHud(): void {
   els.time.textContent = formatTime(G.gameT);
   const speed = `${V.speed}x`;
   if (els.speed.textContent !== speed) els.speed.textContent = speed;
-  const pause = V.paused ? PLAY_ICON : PAUSE_ICON;
+  // online games never pause: the button opens the game menu instead
+  const pause = V.online ? MENU_ICON : V.paused ? PLAY_ICON : PAUSE_ICON;
   if (els.pause.innerHTML !== pause) {
     els.pause.innerHTML = pause;
-    els.pause.setAttribute('aria-label', V.paused ? 'Resume' : 'Pause');
+    els.pause.setAttribute('aria-label', V.online ? 'Game info' : V.paused ? 'Resume' : 'Pause');
+    els.pause.title = V.online ? 'Game info (P)' : 'Pause (P)';
   }
   refreshDetails();
   refreshArmyBar();
