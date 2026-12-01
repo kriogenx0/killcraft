@@ -3,7 +3,8 @@
 // Industrial Age research, and the computer doesn't save up for them.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { G, hooks } from './state.ts';
-import { MW, STEP, TREE, TS } from './const.ts';
+import { MW, MH, STEP, TREE, TS, walkable } from './const.ts';
+import { mapLayout } from './map.ts';
 import { ais, campAlarm, setAiLevel } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { SHALLOW, WATER } from './const.ts';
@@ -402,6 +403,19 @@ describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', ()
     return m;
   };
 
+  // Alex: "Both ship missions should be a sea map that land units cant get to"
+  const landPath = (): boolean => {
+    const [a, b] = mapLayout().yards, seen = new Uint8Array(MW * MH), start = (a[1] + 1) * MW + a[0] + 1, goal = (b[1] + 1) * MW + b[0] + 1;
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      if (i === goal) return true;
+      for (const j of [i + 1, i - 1, i + MW, i - MW]) if (j >= 0 && j < MW * MH && !seen[j] && walkable(G.terr[j])) { seen[j] = 1; stack.push(j); }
+    }
+    return false;
+  };
+
   it('Shipwrights comes right after the Airfield mission and opens the Shipyard on a coast', () => {
     const i = MISSIONS.findIndex((m) => m.id === 'shipwrights');
     expect(UNLOCKS[i - 1]).toContain('airfield');
@@ -411,7 +425,10 @@ describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', ()
     expect(G.banned).not.toContain('shipyard');
     expect(G.banned).not.toContain('ironclad');
     expect(G.banned).toContain('destroyer');
+    // Alex: "The first mission should not have airfield"
+    for (const t of ['airfield', 'biplane', 'balloon']) expect(G.banned).toContain(t);
     expect(G.ents.filter((e) => e.type === 'yard').length).toBe(2);
+    expect(landPath(), 'troops walk to the enemy').toBe(false);
     // oil out at sea for the Work Boats' rigs
     expect(G.oilField.some((v, k) => v > 0 && (G.terr[k] === WATER || G.terr[k] === SHALLOW))).toBe(true);
     // missions before it have no ships, even on islands
@@ -432,6 +449,7 @@ describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', ()
     expect(nearest / TS).toBeGreaterThan(14);
     expect(G.upg[0]).toEqual({ infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3 });
     expect(G.upg[1].vehWeapon).toBe(0);
+    expect(landPath(), 'troops walk to the enemy').toBe(false);
   });
 
   it('dry missions after the sea ones still have no Shipyard', () => {

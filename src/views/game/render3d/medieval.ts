@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import type { AetherBld, BldType } from '../../../data/building.ts';
 import { across, along, group, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
-import { turned } from './shapes.ts';
 import { M, box, cone, cyl, dome, lathe, mat, prism, sph, teamMat, torus } from './materials.ts';
 
 /** The look of one age: `gun` is the Gunpowder age. */
@@ -476,56 +475,69 @@ function campfire(root: THREE.Object3D, x: number, z: number): void {
 }
 const dodecaRock = () => box(0.05, 0.04, 0.05);
 
-/** A stretch of curtain wall from a0 to a1 along x (or z), with chunky merlons along its outer edge. */
-function curtain(root: THREE.Object3D, a0: number, a1: number, c: number, alongX: boolean, out: number, h: number, t: number): void {
-  const L = a1 - a0, m = (a0 + a1) / 2;
-  const put = (l: number, hh: number, tt: number, mt: Mat, along: number, y: number, across: number) =>
-    root.add(alongX ? mesh(box(l, hh, tt), mt, along, y, across) : mesh(box(tt, hh, l), mt, across, y, along));
-  put(L, 0.12, t + 0.06, M.darkStone(), m, 0.11, c);
-  put(L, h, t, M.stone(), m, 0.05 + h / 2, c);
-  const n = Math.max(2, Math.round(L / 0.22));
-  for (let i = 0; i < n; i++) put(0.11, 0.12, 0.07, M.stone(), a0 + ((i + 0.5) * L) / n, 0.11 + h, c + out * (t / 2 - 0.03));
-}
-
-/** A round wall tower under a team-coloured cone roof. */
-function roundTower(root: THREE.Object3D, team: number, x: number, z: number, r: number, h: number): void {
-  root.add(mesh(turned([[r + 0.05, 0], [r, 0.22], [r, h]], 10), M.stone(), x, 0.05, z));
-  root.add(mesh(cyl(r + 0.05, r + 0.05, 0.1, 10), M.darkStone(), x, 0.05 + h, z));
-  root.add(mesh(cone(r + 0.1, r * 2.3, 10), teamMat(team), x, 0.1 + h + r * 1.15, z));
+/** A small shuttered window on a wall facing +z. */
+function shutterWin(root: THREE.Object3D, x: number, y: number, z: number): void {
+  root.add(mesh(box(0.1, 0.13, 0.02), M.window(), x, y, z));
+  root.add(mesh(box(0.13, 0.02, 0.04), M.timber(), x, y - 0.075, z + 0.01));
+  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.13, 0.015), M.darkWood(), x + s * 0.078, y, z + 0.01));
 }
 
 /**
- * Town Hall: a simple stone castle. A crenellated curtain wall between four round towers under team
- * roofs, a gatehouse facing +z hung with banners, and a square keep at the back flying the flag.
+ * Town Hall: a timber town hall. A plastered, half-timbered hall on a stone footing, its upper storey
+ * jettied out on brackets under a steep shingle roof, a gabled porch over the doors, team banners, and
+ * a bell turret on the ridge under a team-coloured spire flying the flag.
  */
-function castle(team: number): Model {
+function townHall(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 3, 61);
-  const e = 1.13, wh = 0.58, wt = 0.16, gw = 0.95; // wall line, height, thickness, gatehouse width
-  curtain(root, -e, e, -e, true, -1, wh, wt);
-  for (const s of [-1, 1]) curtain(root, -e, e, s * e, false, s, wh, wt);
-  for (const s of [-1, 1]) curtain(root, Math.min(s * gw / 2, s * e), Math.max(s * gw / 2, s * e), e, true, 1, wh, wt);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) roundTower(root, team, sx * e, sz * e, 0.24, 0.95);
-  // gatehouse: one block with a dark arched gateway and a banner either side
-  const gz = e + 0.02, gh = 0.85;
-  root.add(mesh(box(gw + 0.04, 0.12, 0.42), M.darkStone(), 0, 0.11, gz));
-  root.add(mesh(box(gw, gh, 0.38), M.stone(), 0, 0.05 + gh / 2, gz));
-  merlons(root, 0, gz, gw, 0.38, 0.05 + gh, M.stone(), 0.11);
-  const aw = 0.3, front = gz + 0.195;
-  root.add(mesh(box(aw * 2, 0.3, 0.02), M.dark(), 0, 0.2, front));
-  root.add(mesh(new THREE.CircleGeometry(aw, 10, 0, Math.PI), M.dark(), 0, 0.35, front + 0.001));
-  for (const s of [-1, 1]) banner(root, team, s * 0.37, 0.5, front - 0.01, 0.15, 0.3);
-  // the keep
-  const kz = -0.4, kw = 1.0, kd = 0.86, kh = 1.4, top = 0.05 + kh;
-  root.add(mesh(box(kw + 0.12, 0.2, kd + 0.12), M.darkStone(), 0, 0.15, kz));
-  root.add(mesh(box(kw, kh, kd), M.stone(), 0, 0.05 + kh / 2, kz));
-  root.add(mesh(box(kw + 0.08, 0.06, kd + 0.08), M.darkStone(), 0, top, kz));
-  merlons(root, 0, kz, kw + 0.08, kd + 0.08, top + 0.02, M.stone(), 0.13);
-  const kf = kz + kd / 2 + 0.005;
-  door(root, 0, 0.05, kf, 0.26, 0.42);
-  banner(root, team, 0, 1.0, kf, 0.26, 0.4);
-  flagpole(root, parts, team, 0, top + 0.03, kz, 0.7);
-  return { root, parts, height: 2.3 };
+  const hz = -0.3, w = 1.7, d = 1.0, h1 = 0.55, h2 = 0.5, j = 0.08; // j: the jetty overhang
+  root.add(mesh(box(w + 0.1, 0.1, d + 0.1), M.darkStone(), 0, 0.1, hz));
+  timberFrame(root, 0, 0.15, hz, w, h1, d);
+  // upper storey jettied out over the street on brackets
+  timberFrame(root, 0, 0.15 + h1, hz + j / 2, w + j * 2, h2, d + j);
+  const front1 = hz + d / 2, front2 = hz + d / 2 + j;
+  for (let i = 0; i <= 4; i++) root.add(rot(mesh(box(0.035, 0.14, 0.035), M.timber(), -w / 2 + (i * w) / 4, 0.15 + h1 - 0.05, front1 + 0.04), -0.7, 0, 0));
+  // steep shingle roof with the ridge along x
+  gable(root, 0, 0.15 + h1 + h2, hz + j / 2, w + j * 2, d + j + 0.2, 0.7, M.shingle());
+  // gabled porch over the doors, on two posts, up a pair of steps
+  const pz = front1 + 0.2;
+  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.5, 0.05), M.timber(), s * 0.22, 0.4, pz + 0.15));
+  const porch = gableRoof(0.45, 0.6, 0.24);
+  porch.position.set(0, 0.65, pz);
+  porch.rotation.y = Math.PI / 2;
+  root.add(porch);
+  for (let i = 0; i < 2; i++) root.add(mesh(box(0.5, 0.05, 0.12), M.darkStone(), 0, 0.07 + i * 0.05, pz + 0.3 - i * 0.1));
+  root.add(mesh(box(0.3, 0.42, 0.03), M.darkWood(), 0, 0.36, front1 + 0.01));
+  root.add(mesh(box(0.012, 0.42, 0.04), M.iron(), 0, 0.36, front1 + 0.012));
+  // windows, and banners hung from the upper storey
+  for (const x of [-0.6, -0.38, 0.38, 0.6]) shutterWin(root, x, 0.45, front1 + 0.005);
+  for (const x of [-0.65, -0.22, 0.22, 0.65]) shutterWin(root, x, 0.15 + h1 + h2 / 2 + 0.02, front2 + 0.005);
+  for (const s of [-1, 1]) banner(root, team, s * 0.43, 0.15 + h1 + 0.05, front2 + 0.01, 0.13, 0.28);
+  // bell turret on the ridge: open posts round a bell, a team spire and the flag
+  const by = 0.15 + h1 + h2 + 0.55;
+  root.add(mesh(box(0.26, 0.2, 0.26), M.timber(), 0, by, hz + j / 2));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.035, 0.22, 0.035), M.timber(), sx * 0.11, by + 0.21, hz + j / 2 + sz * 0.11));
+  root.add(mesh(cyl(0.05, 0.07, 0.1, 8), M.bronze(), 0, by + 0.2, hz + j / 2));
+  root.add(mesh(box(0.3, 0.03, 0.3), M.timber(), 0, by + 0.33, hz + j / 2));
+  root.add(rot(mesh(cone(0.22, 0.45, 4), teamMat(team), 0, by + 0.57, hz + j / 2), 0, Math.PI / 4, 0));
+  flagpole(root, parts, team, 0, by + 0.78, hz + j / 2, 0.45);
+  // a market stall with a team awning, barrels and a notice board out front
+  root.add(mesh(box(0.5, 0.18, 0.28), M.wood(), -0.85, 0.14, 0.8));
+  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.5, 0.03), M.timber(), -0.85 + s * 0.23, 0.3, 0.68));
+  root.add(rot(mesh(box(0.56, 0.02, 0.34), teamMat(team), -0.85, 0.52, 0.8), 0.35, 0, 0));
+  for (const [x, z] of [[-0.95, 0.8], [-0.78, 0.82]] as const) root.add(scl(mesh(sph(0.05, 8, 6), M.ore(), x, 0.25, z), 1, 0.6, 1));
+  clutter(root, 0.75, 0.75, 63);
+  for (const s of [-1, 1]) root.add(mesh(box(0.03, 0.42, 0.03), M.timber(), 0.55 + s * 0.13, 0.26, 1.05));
+  root.add(mesh(box(0.3, 0.2, 0.02), M.wood(), 0.55, 0.36, 1.05));
+  for (const [x, y] of [[0.49, 0.39], [0.6, 0.33]] as const) root.add(mesh(box(0.08, 0.06, 0.005), M.cloth(), x, y, 1.062));
+  return { root, parts, height: 2.0 };
+}
+
+/** A small gable roof (two slopes and a ridge) as a group, ridge along x, eaves at y=0. */
+function gableRoof(len: number, w: number, h: number): THREE.Group {
+  const g = new THREE.Group();
+  gable(g, 0, 0, 0, len, w, h, M.shingle(), M.plaster());
+  return g;
 }
 
 /** Power: a timber post mill on a trestle, with sails (the `sails` part). */
@@ -768,7 +780,7 @@ function miningCamp(L: Look): Model {
 export function medievalBuilding(type: Exclude<BldType, 'shipyard' | 'oilrig' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower' | AetherBld | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha'>, team: number, stage: 'wood' | 'stone'): Model {
   if (stage === 'wood') {
     switch (type) {
-      case 'yard': return castle(team);
+      case 'yard': return townHall(team);
       case 'power': return postMill(team);
       case 'refinery': return bloomery(team);
       case 'barracks': return roundhouse(team);
