@@ -28,7 +28,8 @@ export const UNLOCKS: Thing[][] = [
   // 3: healing and siege (Alex: no vehicle upgrades yet; they come with the vehicles on 4)
   ['hospital', 'medic', 'heal1', 'guardian', 'factory', 'catapult'],
   // 4: oil and engines; the Industrial age (Alex: all about finding oil)
-  ['derrick', 'works', 'age1', 'rifleman', 'gunner', 'flamer', 'jeep', 'tank', 'turret', 'pillbox', 'concretewall', 'heal2', 'mech', 'infWeapon2', 'infArmor2', 'vehWeapon1', 'vehArmor1', 'vehWeapon2', 'vehArmor2'],
+  ['derrick', 'works', 'age1', 'rifleman', 'gunner', 'flamer', 'jeep', 'tank', 'turret', 'pillbox', 'concretewall', 'heal2', 'mech', 'infWeapon2', 'infArmor2', 'vehWeapon1', 'vehArmor1', 'vehWeapon2', 'vehArmor2',
+    'engine1', 'engine2', 'powder1', 'powder2'],
   // 5: air power (Alex: islands, airplanes)
   ['airfield', 'balloon', 'biplane', 'flak'],
   // 6: the sea (Alex, 2026-12-01: "one introducing shipyards after playing the airfield map"): the
@@ -42,7 +43,7 @@ export const UNLOCKS: Thing[][] = [
   ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch'],
   // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
-  ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3',
+  ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3', 'engine3', 'powder3',
     'fighter', 'striker', 'carrier', 'juggernaut'],
   // 11: a fleet with nothing else (Alex: "only ships but fully upgraded"): the Modern warships
   ['destroyer', 'cruiser'],

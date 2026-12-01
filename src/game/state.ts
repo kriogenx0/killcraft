@@ -87,7 +87,7 @@ export interface EscortOrder { t: 'escort'; tgt: number; sub: number | null; ang
 export interface BoardOrder { t: 'board'; tgt: number }
 export type Order = MoveOrder | AttackOrder | HarvestOrder | HealOrder | EscortOrder | BoardOrder;
 
-export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory';
+export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory' | 'works';
 export interface ProductionItem {
   type: UnitType | BldType | TechType;
   /** 0..1 */

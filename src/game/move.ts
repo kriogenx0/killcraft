@@ -1,4 +1,5 @@
 // Walking along paths, approaching targets, and keeping units from stacking on each other.
+import { speedOf } from './upgrade.ts';
 import { G, blkAt, isAir, isJet, isShip, onSeaGrid, tileOf, unitDef, withGrid, type Ent, type Target } from './state.ts';
 import { MW, MH, TS, SHALLOW } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
@@ -327,9 +328,9 @@ function formationPace(u: Ent): number {
 export const holdingFormation = (u: Ent): boolean => inForm(u) || formationPace(u) === 0;
 
 /** How far a unit may move this step at its own full speed (px), whatever its formation's pace. */
-const fullStep = (u: Ent, dt: number): number => unitDef(u).spd * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
+const fullStep = (u: Ent, dt: number): number => speedOf(u) * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
 
-export const stepOf = (u: Ent, dt: number): number => Math.min(unitDef(u).spd, formationPace(u)) * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
+export const stepOf = (u: Ent, dt: number): number => Math.min(speedOf(u), formationPace(u)) * slowFactor(u) * spellSpeed(u) * terrainSpeed(u) * TS * dt;
 
 /** How near (px) the end of its walk a unit must be before a friend standing in the way counts as getting there. */
 const SHORT = TS * 2.5;
@@ -457,7 +458,7 @@ function fly(u: Ent, t: Target, dt: number): false {
 }
 
 /** How tight a circle an aircraft can fly at full speed, px. */
-export const turnRadius = (u: Ent): number => (unitDef(u).spd / unitDef(u).turn) * TS;
+export const turnRadius = (u: Ent): number => (speedOf(u) / unitDef(u).turn) * TS;
 
 /** Fly straight on along the current heading (a jet can't stop), banking back toward the middle at the map's edge. */
 function flyOn(u: Ent, dt: number): void {

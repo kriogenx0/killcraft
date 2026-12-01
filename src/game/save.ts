@@ -3,6 +3,8 @@
 // objects, and typed arrays, Maps and Sets come back as they were.
 import { G, setMapSize } from './state.ts';
 import { ais } from './ai.ts';
+import { emptyProduction } from './production.ts';
+import { noUpgrades } from './upgrade.ts';
 
 /** Parts of G that are per-process settings or short-lived effects, not the game itself. */
 const SKIP = new Set<string>(['headless', 'visualOnly', 'fx', 'vis']);
@@ -40,6 +42,9 @@ export function restoreWorld(s: SavedWorld): boolean {
   }
   // the When attacked setting is gone (2026-11-30): the attack mode decides it, so drop old picks
   for (const e of G.ents) delete e.react;
+  // lines and upgrade tracks added since the game was saved (the Engine Works', 2026-12-01)
+  G.prod = G.prod.map((p) => ({ ...emptyProduction(), ...p }));
+  G.upg = G.upg.map((u) => ({ ...noUpgrades(), ...u }));
   G.fx = [];
   G.vis = G.sight[G.viewer] ?? G.sight[0];
   ais.length = 0;

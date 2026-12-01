@@ -189,7 +189,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
     });
   });
   // a fully upgraded side (campaign: Fleet Command): every weapon and armor track at its top level
-  if (start.upgraded) G.upg[0] = { infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3 };
+  if (start.upgraded) G.upg[0] = { infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3, engine: 3, powder: 3 };
   rebuildBlk();
   placeAether(G.seed, start.aether ?? true);
   rebuildBlk();

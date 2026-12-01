@@ -36,7 +36,7 @@ export interface BldDef {
   /** buildings that must exist before this one can be built */
   requires: BldType[];
   /** what this building produces, if anything */
-  produces?: Producer | 'structure' | 'hospital' | 'armory';
+  produces?: Producer | 'structure' | 'hospital' | 'armory' | 'works';
   weapon?: WeaponType;
   /** a wall segment: blocks movement, needs no power, is placed in lines and doesn't extend the base */
   wall?: boolean;
@@ -63,7 +63,7 @@ export const BUILDING: Record<BldType, BldDef> = {
   tower: { name: 'Watchtower', size: 1, top: 44, hp: 420, cost: 400, wood: 150, t: 9, era: 0, power: -10, sight: 7, requires: [], weapon: 'ballista', buildable: true, desc: 'Stone tower with a ballista on top. Strong against infantry and cavalry.' },
   turret: { name: 'Gun Turret', size: 1, top: 12, hp: 450, cost: 700, t: 10, era: 1, power: -20, sight: 7, requires: ['barracks'], weapon: 'turretcannon', buildable: true, desc: 'Defensive cannon. Strong against vehicles.' },
   derrick: { name: 'Oil Derrick', size: 2, top: 40, hp: 500, cost: 800, t: 16, era: 0, power: -30, sight: 4, requires: ['refinery'], buildable: true, desc: 'Pumps oil for tanks, jeeps and rockets. Build it on an oil well (the dark pools); wells run dry and never refill.' },
-  works: { name: 'Engine Works', size: 2, top: 40, hp: 700, cost: 1000, wood: 150, t: 35, era: 0, opens: 1, power: -20, sight: 5, requires: ['derrick'], buildable: true, desc: 'Turns your oil into engines and gunpowder. Lets the Town Hall research the Industrial age. Needs an Oil Derrick.' },
+  works: { name: 'Engine Works', size: 2, top: 40, hp: 700, cost: 1000, wood: 150, t: 35, era: 0, opens: 1, power: -20, sight: 5, requires: ['derrick'], produces: 'works', buildable: true, desc: 'Turns your oil into engines and gunpowder: researches faster engines for vehicles, Harvesters, aircraft and ships, and stronger gunpowder for towers, turrets and other defenses, one level per age. Lets the Town Hall research the Industrial age. Needs an Oil Derrick.' },
   // walls: one-tile segments placed by dragging a line: timber and stone in the Medieval age, concrete from the Industrial age
   palisade: { name: 'Palisade', size: 1, top: 26, hp: 350, cost: 10, wood: 30, t: 2, era: 0, power: 0, sight: 1, requires: [], wall: true, buildable: true, desc: 'Sharpened log wall. Blocks the way until it is cut down. Drag to lay a line.' },
   stonewall: { name: 'Stone Wall', size: 1, top: 30, hp: 1000, cost: 60, t: 3, era: 0, power: 0, sight: 1, requires: [], wall: true, buildable: true, desc: 'Thick masonry wall. Holds off infantry; catapults and cannons break it. Drag to lay a line.' },

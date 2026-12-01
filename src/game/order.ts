@@ -1,4 +1,5 @@
 // Giving orders to units. Every order goes through setOrder so stale paths are dropped.
+import { speedOf } from './upgrade.ts';
 import { G, onSeaGrid, tileOf, unitDef, type Ent, type Order, type Stance, type Tile } from './state.ts';
 import { MW, MH, TS, walkable as walkableLand, floatable } from './const.ts';
 
@@ -132,7 +133,7 @@ export function groupMove(us: Ent[], gx: number, gy: number, patrol = false, for
   const n = us.length;
   if (!n) return;
   gx = clamp(gx, 0, MW - 1); gy = clamp(gy, 0, MH - 1);
-  const pace = form && n > 1 ? Math.min(...us.map((u) => unitDef(u).spd)) : undefined, fid = pace ? G.nextId++ : undefined;
+  const pace = form && n > 1 ? Math.min(...us.map(speedOf)) : undefined, fid = pace ? G.nextId++ : undefined;
   const send = (u: Ent, t: Tile) => {
     const from: Tile = [tileOf(u.x), tileOf(u.y)];
     orderMove(u, t[0], t[1]);

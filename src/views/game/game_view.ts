@@ -15,6 +15,7 @@ import { LAST_ERA } from '../../data/era.ts';
 import { GOAL_TEXT, SEA_BANS, foesLeft, initWorld, outReasons, update } from '../../game/world.ts';
 import { aiLogText, ais, setAiLevel } from '../../game/ai.ts';
 import { noUpgrades } from '../../game/upgrade.ts';
+import { emptyProduction } from '../../game/production.ts';
 import { mapLayout, rebuildBlk } from '../../game/map.ts';
 import { updFog } from '../../game/fog.ts';
 import { updFx } from '../../game/fx.ts';
@@ -446,7 +447,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.era[team] = s.era ?? 0;
     G.heal[team] = s.heal ?? 0;
     G.upg[team] = { ...noUpgrades(), ...s.upg };
-    G.prod[team] = s.prod;
+    G.prod[team] = { ...emptyProduction(), ...s.prod };
   };
   const onSnapshot = (s: SnapMsg) => {
     G.gameT = s.t;

@@ -1,4 +1,5 @@
 // Per-tick unit behaviour: idle scanning, moving, fighting and harvesting.
+import { speedOf } from './upgrade.ts';
 import { updBoard, updBoat, updTransport } from './naval.ts';
 import { updCarrier, updHornet } from './carrier.ts';
 import { aiPace, leaderHandicap } from './ai.ts';
@@ -716,7 +717,7 @@ function mendNear(u: Ent, r: number): Ent | null {
     const d = Math.hypot(e.x - u.x, e.y - u.y) - (e.w ? (e.w * TS) / 2 : 0);
     if (d > r) continue;
     // a site the crew on it will have up before this one could get there
-    if (e.kind === 'bld' && !e.done && crew && d / (unitDef(u).spd * TS) > ((1 - e.prog) * bldDef(e).t) / (WORKER_BUILD * crew)) continue;
+    if (e.kind === 'bld' && !e.done && crew && d / (speedOf(u) * TS) > ((1 - e.prog) * bldDef(e).t) / (WORKER_BUILD * crew)) continue;
     if (e.kind === 'bld') { if (d < bd) { bd = d; bld = e; } }
     else if (!unit || e.hp / e.maxhp < unit.hp / unit.maxhp) unit = e;
   }

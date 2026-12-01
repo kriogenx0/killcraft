@@ -24,6 +24,8 @@ export interface TeamStats {
   ageAt: (number | null)[];
   /** game seconds when each healing level was researched */
   healAt: (number | null)[];
+  /** game seconds when each Engine Works level (engines, gunpowder) was researched */
+  worksAt?: { engine: (number | null)[]; powder: (number | null)[] };
   /** units and structures this side finished, by type (starting units and yard not counted) */
   built: Record<string, number>;
   /** this side's losses, by type */
@@ -126,7 +128,7 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
   const startCredits = G.credits.slice(0, G.teams);
 
   const stats: TeamStats[] = Array.from({ length: G.teams }, (_, team) => ({
-    team, ageAt: [0, null, null, null], healAt: [0, null, null, null], built: {}, lost: {}, killsBy: {}, killed: {}, killValueBy: {},
+    team, ageAt: [0, null, null, null], healAt: [0, null, null, null], worksAt: { engine: [0, null, null, null], powder: [0, null, null, null] }, built: {}, lost: {}, killsBy: {}, killed: {}, killValueBy: {},
     timeline: [], gathered: { wood: 0, oil: 0, aether: 0 }, income: 0, bounty: 0, spent: 0, avgBank: 0, avgWood: 0, avgOil: 0, peakBank: START_CREDITS, peakArmy: 0, outAt: null, place: 0,
   }));
   const seen = new Set<number>(G.ents.map((e) => e.id));
@@ -189,6 +191,7 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
       s.peakArmy = Math.max(s.peakArmy, army[t]);
       for (let a = 1; a < s.ageAt.length; a++) if (s.ageAt[a] == null && G.era[t] >= a) s.ageAt[a] = Math.round(G.gameT);
       for (let h = 1; h < s.healAt.length; h++) if (s.healAt[h] == null && (G.heal[t] ?? 0) >= h) s.healAt[h] = Math.round(G.gameT);
+      for (const k of ['engine', 'powder'] as const) for (let h = 1; h < 4; h++) if (s.worksAt && s.worksAt[k][h] == null && (G.upg[t]?.[k] ?? 0) >= h) s.worksAt[k][h] = Math.round(G.gameT);
       if (s.outAt == null && !alive(t)) { s.outAt = Math.round(G.gameT); out.push(t); }
     }
   }

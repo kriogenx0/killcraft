@@ -15,7 +15,7 @@ import { G, say, type Ent, type Production, type ProductionItem, type Production
 import { noteTrained } from './stats.ts';
 import { TS } from './const.ts';
 import { UNIT, UNIT_TYPES, isUnitType, type UnitType } from '../data/unit.ts';
-import { BUILDING, BLD_TYPES, isWall, type BldType } from '../data/building.ts';
+import { BUILDING, BLD_TYPES, NO_UPGRADE, isWall, type BldType } from '../data/building.ts';
 import { ERA, LAST_ERA, MAX_HEAL, TECH, TECH_TYPES, UPGRADE_TRACKS, isTechType, type TechType, type UpgradeTrack } from '../data/era.ts';
 import { noUpgrades, upgradeOf } from './upgrade.ts';
 import { addUnit, bldLevel, countOf, hasBuilding, lowPower } from './entity.ts';
@@ -31,14 +31,14 @@ export type Buildable = UnitType | BldType | TechType;
 
 /** Most units a production line (Barracks, War Factory, Airfield...) can have queued at once, all types together. */
 export const QUEUE_MAX = 40;
-const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', naval: 'shipyard', tech: 'yard', hospital: 'hospital', armory: 'armory' };
-const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'naval', 'tech', 'hospital', 'armory'];
+const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', naval: 'shipyard', tech: 'yard', hospital: 'hospital', armory: 'armory', works: 'works' };
+const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'naval', 'tech', 'hospital', 'armory', 'works'];
 const FUNDS_NOTICE = 6;
 const SHORT_MSG = { ore: 'Not enough ore', wood: 'Not enough wood', oil: 'Not enough oil', aether: 'Not enough Aether' };
 const RES_NAME = { ore: 'ore', wood: 'wood', oil: 'oil', aether: 'Aether' };
 const lastFundsNotice: number[] = [];
 
-export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], naval: [], tech: [], hospital: [], armory: [] });
+export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], naval: [], tech: [], hospital: [], armory: [], works: [] });
 export const lineOf = (t: Buildable): ProductionLine => (isUnitType(t) ? UNIT[t].producer : isTechType(t) ? TECH[t].at ?? 'tech' : 'structure');
 const defOf = (t: Buildable) => (isUnitType(t) ? UNIT[t] : isTechType(t) ? TECH[t] : BUILDING[t]);
 /** Ore price. */
@@ -64,10 +64,15 @@ export function timeText(t: Buildable): string {
 export const nameOf = (t: Buildable): string => defOf(t).name;
 export const descOf = (t: Buildable): string => defOf(t).desc;
 
-/** A structure that opens the next age is built once: not after its age, and not while one stands or rises. */
+/**
+ * A structure that opens the next age is built once: not after its age, and not while one stands or
+ * rises. One that also researches (the Engine Works) stays on offer after its age, one at a time.
+ */
 const spentAdvance = (team: number, t: BldType): boolean => {
   const to = BUILDING[t].opens;
-  return to != null && (eraOf(team) >= to || to > G.maxEra || countOf(team, t) > 0);
+  if (to == null) return false;
+  if (countOf(team, t) > 0 || to > G.maxEra) return true;
+  return !BUILDING[t].produces && eraOf(team) >= to;
 };
 
 /** The team's current age (index into ERA). */
@@ -78,7 +83,7 @@ export const healOf = (team: number): number => G.heal[team] ?? 0;
 
 /** Research a team has queued (on any line), so the next level can queue behind it. */
 const queuedTech = (team: number): TechType[] =>
-  ([] as TechType[]).concat(...(['tech', 'hospital', 'armory'] as const).map((l) => (G.prod[team]?.[l] ?? []).map((it) => it.type).filter(isTechType)));
+  ([] as TechType[]).concat(...(['tech', 'hospital', 'armory', 'works'] as const).map((l) => (G.prod[team]?.[l] ?? []).map((it) => it.type).filter(isTechType)));
 
 /** A team's healing level once everything queued is done. */
 const plannedHeal = (team: number): number => Math.max(healOf(team), ...queuedTech(team).map((t) => TECH[t].heal ?? 0));
@@ -99,7 +104,7 @@ export function nextTech(team: number): TechType | null {
  * 2026-11-28): the second level of the Armory's and Hospital's research needs that building
  * upgraded once, the third level twice. The building that gates a research, if any.
  */
-export const techGate = (t: TechType): BldType | null => (TECH[t].era > 0 ? TECH[t].at ?? null : null);
+export const techGate = (t: TechType): BldType | null => { const at = TECH[t].at; return TECH[t].era > 0 && at && !NO_UPGRADE.includes(at) ? at : null; };
 
 /** Is a research held back only because its building hasn't been upgraded far enough? */
 const techOpen = (team: number, t: TechType): boolean => { const b = techGate(t); return !b || bldLevel(team, b) >= TECH[t].era; };
@@ -126,9 +131,9 @@ export function nextMech(team: number): TechType | null {
   return G.mech[team] ? null : TECH_TYPES.find((t) => TECH[t].mech && TECH[t].era <= eraOf(team) && !queuedTech(team).includes(t)) ?? null;
 }
 
-/** The next level on each Armory track, after any queued, that the team's age and its Armory's upgrades allow. */
-export function nextUpgrades(team: number): TechType[] {
-  return UPGRADE_TRACKS.flatMap((track) => TECH_TYPES.filter((t) => TECH[t].upg?.track === track && techNext(team, t) && techOpen(team, t)));
+/** The next level on each Armory (or Engine Works) track, after any queued, that the team's age and its building's upgrades allow. */
+export function nextUpgrades(team: number, at: 'armory' | 'works' = 'armory'): TechType[] {
+  return UPGRADE_TRACKS.flatMap((track) => TECH_TYPES.filter((t) => TECH[t].at === at && TECH[t].upg?.track === track && techNext(team, t) && techOpen(team, t)));
 }
 
 /**
@@ -186,12 +191,12 @@ export function producersOf(team: number, line: ProductionLine): Ent[] {
   return at.length || line !== 'infantry' ? at : own('yard');
 }
 
-const isResearch = (line: ProductionLine): boolean => line === 'tech' || line === 'hospital' || line === 'armory';
+export const isResearch = (line: ProductionLine): boolean => line === 'tech' || line === 'hospital' || line === 'armory' || line === 'works';
 
 /** What can be added to a research line now: the next level of each upgrade, after any already queued. */
 function researchable(team: number, line: ProductionLine): TechType[] {
   if (!producerOf(team, line)) return [];
-  if (line === 'armory') return nextUpgrades(team).filter((t) => revealed(team, t));
+  if (line === 'armory' || line === 'works') return nextUpgrades(team, line).filter((t) => revealed(team, t));
   if (line === 'hospital') return [nextHeal(team), nextMech(team)].filter((t): t is TechType => !!t);
   return [nextTech(team), nextWard(team)].filter((t): t is TechType => !!t && revealed(team, t) && TECH[t].requires.every((r) => hasBuilding(team, r)) && !ageNeeds(team, t).length);
 }

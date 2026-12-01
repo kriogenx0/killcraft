@@ -454,7 +454,7 @@ describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', ()
     expect(foes.every(wet)).toBe(true);
     const nearest = Math.min(...foes.map((f) => Math.min(...mine.map((u) => Math.hypot(u.x - f.x, u.y - f.y)))));
     expect(nearest / TS).toBeGreaterThan(14);
-    expect(G.upg[0]).toEqual({ infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3 });
+    expect(G.upg[0]).toEqual({ infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3, engine: 3, powder: 3 });
     expect(G.upg[1].vehWeapon).toBe(0);
     expect(landPath(), 'troops walk to the enemy').toBe(false);
   });

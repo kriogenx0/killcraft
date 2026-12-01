@@ -4,7 +4,7 @@ import { G } from '../../game/state.ts';
 import { UNIT, isUnitType } from '../../data/unit.ts';
 import { dpsText, teamWeaponBonus } from '../../game/dps.ts';
 import { BUILDING, type BldType } from '../../data/building.ts';
-import { atLimit, available, lockedResearch, ageNeeds, researchGate, unitNeeds, unitUpgradeNeeds, unitSlots, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
+import { atLimit, available, isResearch, lockedResearch, ageNeeds, researchGate, unitNeeds, unitUpgradeNeeds, unitSlots, canAfford, freeWorker, priceOf, descOf, timeText, itemsOf, lineOf, nameOf, sitesOf, waitingFor, type Buildable } from '../../game/production.ts';
 import { dispatch } from './dispatch.ts';
 import { buildCellHtml } from './components/build_cell.ts';
 import { ICON } from './render/icon.ts';
@@ -147,7 +147,7 @@ function holdOrCancel(type: Buildable): void {
 }
 
 export function refreshSidebar(): void {
-  const gated = lockedResearch(V.team), structures = [...available(V.team, 'structure'), ...available(V.team, 'tech'), ...available(V.team, 'hospital'), ...available(V.team, 'armory'), ...gated], units: Buildable[] = unitSlots(V.team);
+  const gated = lockedResearch(V.team), structures = [...available(V.team, 'structure'), ...available(V.team, 'tech'), ...available(V.team, 'hospital'), ...available(V.team, 'armory'), ...available(V.team, 'works'), ...gated], units: Buildable[] = unitSlots(V.team);
   // every unit of the age keeps its place (Worker first); ones it can't train yet are greyed out
   const trainable = new Set<Buildable>([...available(V.team, 'infantry'), ...available(V.team, 'vehicle'), ...available(V.team, 'air'), ...available(V.team, 'naval')]);
   const key = `${V.team}|${eraOf(V.team)}|${Object.values(G.upg[V.team] ?? {}).join()}|${structures.join()}|${units.join()}`;
@@ -187,7 +187,7 @@ export function refreshSidebar(): void {
     locked.add(type);
     if (!needs && !upNeeds) locked.delete(type);
     // research queues one after another: one waiting its turn shows its place in line
-    const research = line === 'tech' || line === 'hospital' || line === 'armory';
+    const research = isResearch(line);
     const place = research && first && first.at == null ? G.prod[V.team][line].indexOf(first) + 1 : 0;
     const status = upNeeds ? `UPGRADE\n${BUILDING[upNeeds].name.toUpperCase()}` : needs ? `NEEDS\n${BUILDING[needs].name.toUpperCase()}` : placing ? 'PLACE' : first?.hold ? 'ON HOLD' : need ? `NEED ${need.toUpperCase()}` : place ? 'QUEUED' : !items.length && atLimit(V.team, type) ? 'IN THE FIELD' : !items.length && freeWorker(V.team, type) ? 'FREE' : '';
     if (c.status.textContent !== status) c.status.textContent = status;

@@ -59,6 +59,29 @@ export function makeIcons(team = 0): void {
   const NUMERAL = ['I', 'II', 'III', 'IV'];
   for (const t of TECH_TYPES) {
     const { age, heal, ward, upg } = TECH[t];
+    if (upg && (upg.track === 'engine' || upg.track === 'powder')) {
+      // Engine Works research: a gear (engines) or a powder keg's bomb with a lit fuse (gunpowder), one pip per level
+      const lvl = upg.level, gear = upg.track === 'engine';
+      ICON[t] = make((g) => {
+        g.fillStyle = gear ? '#5a4a32' : '#6a3a2a'; g.strokeStyle = '#000'; g.lineWidth = 2;
+        g.beginPath(); g.arc(W / 2, 20, 16, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.lineWidth = 1.2;
+        if (gear) {
+          g.fillStyle = '#c8ccd4';
+          g.beginPath();
+          for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = i % 2 ? 9 : 12.5; g.lineTo(W / 2 + Math.cos(a) * r, 20 + Math.sin(a) * r); }
+          g.closePath(); g.fill(); g.stroke();
+          g.fillStyle = '#5a4a32'; g.beginPath(); g.arc(W / 2, 20, 4, 0, Math.PI * 2); g.fill(); g.stroke();
+        } else {
+          g.fillStyle = '#1e1e22'; g.beginPath(); g.arc(W / 2 - 1, 23, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.strokeStyle = '#c8a070'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 + 5, 15); g.quadraticCurveTo(W / 2 + 9, 9, W / 2 + 6, 6); g.stroke();
+          g.fillStyle = '#ffb030'; g.beginPath(); g.arc(W / 2 + 6, 6, 3, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = '#e8c050';
+        for (let i = 0; i < lvl; i++) { g.beginPath(); g.arc(W / 2 + (i - (lvl - 1) / 2) * 8, 42, 2.5, 0, Math.PI * 2); g.fill(); }
+      });
+      continue;
+    }
     if (upg) {
       // Armory upgrades: a sword (weapons) or shield (armor), steel for troops and dark iron for
       // machines, one pip per level

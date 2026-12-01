@@ -68,7 +68,7 @@ describe('Armory upgrades', () => {
     Object.assign(G, { credits: [20000, 20000], wood: [20000, 20000], oil: [20000, 20000] });
     for (const t of ['infWeapon1', 'infArmor1', 'vehWeapon1', 'vehArmor1'] as const) expect(enqueue(0, t, true)).toBe(true);
     run(110);
-    expect(G.upg[0]).toEqual({ infWeapon: 1, infArmor: 1, vehWeapon: 1, vehArmor: 1 });
+    expect(G.upg[0]).toEqual({ infWeapon: 1, infArmor: 1, vehWeapon: 1, vehArmor: 1, engine: 0, powder: 0 });
     // the Industrial age alone isn't enough: the Medieval Armory has to be upgraded
     G.era[0] = 1;
     expect(available(0, 'armory')).toEqual([]);

@@ -11,7 +11,7 @@ import { TEND_RADIUS } from '../../game/unit.ts';
 import { GATHER, crewAt, gatherSetting, type GatherRes } from '../../game/autogather.ts';
 import { ERA, isTechType } from '../../data/era.ts';
 import { healRate } from '../../game/unit.ts';
-import { armorFactor, upgradeOf, weaponFactor } from '../../game/upgrade.ts';
+import { armorFactor, speedOf, upgradeOf, weaponFactor } from '../../game/upgrade.ts';
 import { armySize, armySlow, available, healOf, isFighter, lineOf, nameOf, priceOf, timeText, unlocksAt, sitesOf, waitingFor, pendingNeeds, type Buildable } from '../../game/production.ts';
 import { teamColors } from '../../data/team.ts';
 import { groupsOf, groupOfType, linesOf, producerOfType } from './hotkeys.ts';
@@ -400,7 +400,7 @@ function unitDetails(e: Ent): string {
     ['Damage', w ? `${w.dmg}${wb ? ` +${wb}%` : ''}${lvlTag(wl)}` : 'Unarmed'],
     ['Range', w ? String(w.range) : ''],
     ['Reload', w ? `${w.cd}s` : ''],
-    ['Speed', num(d.spd)],
+    ['Speed', num(speedOf(e))],
     ['Turn', `${Math.round((d.turn * 180) / Math.PI)}°/s`],
     ['Heals', heal],
     ['Cost', costText(e.type)],
@@ -461,19 +461,20 @@ function buildingDetails(e: Ent): string {
     ['HP', hpText(e)],
     ['Age', ERA[lvlOf(e)]?.name + (lvlOf(e) > 0 ? ` · +${Math.round((refitBonus(e) - 1) * 100)}% output` : '')],
     ['Power', d.power > 0 ? `+${Math.round(d.power * refitBonus(e))}` : d.power < 0 ? String(d.power) : ''],
-    ['Damage', w ? String(num(w.dmg * refitBonus(e))) : ''],
+    ['Damage', w ? String(num(w.dmg * weaponFactor(e))) : ''],
     ['Range', w ? String(w.range) : ''],
     ['Reload', w ? `${num(w.cd * slow)}s` : ''],
     ['Cost', costText(e.type)],
     ['Status', !e.done ? 'Building' : e.upT != null ? `Upgrading to ${ERA[lvlOf(e) + 1]?.name} · ${Math.floor(e.upT * 100)}%` : e.repairing ? 'Repairing' : ''],
   ];
-  if (d.weapon && e.done) rows.push(['DPS', dpsRow(d.weapon, refitBonus(e), slow) + (slow > 1 ? ' · low power' : ''), true]);
+  if (d.weapon && e.done) rows.push(['DPS', dpsRow(d.weapon, weaponFactor(e), slow) + (slow > 1 ? ' · low power' : ''), true]);
   if (yieldText) rows.push(['Output', yieldText, true]);
   // the levels this side has researched here
   if (own && e.type === 'armory') {
     const lv = (t: 'infWeapon' | 'infArmor' | 'vehWeapon' | 'vehArmor') => `Lvl ${upgradeOf(e.team, t)}`;
     rows.push(['Troops', `Weapons ${lv('infWeapon')} · Armor ${lv('infArmor')}`, true], ['Machines', `Weapons ${lv('vehWeapon')} · Armor ${lv('vehArmor')}`, true]);
   }
+  if (own && e.type === 'works') rows.push(['Engines', `Lvl ${upgradeOf(e.team, 'engine')}`], ['Gunpowder', `Lvl ${upgradeOf(e.team, 'powder')}`]);
   if (own && e.type === 'hospital') rows.push(['Healing', `Lvl ${healOf(e.team)}`]);
   const rallyNote = e.team === V.team && !spectating() && isUnitProducer(d.produces) ? 'Right-click or tap the ground to set this building\'s rally point. Rally point sets one for every building.' : '';
   return `<h3>${d.name}${enemy}</h3>${descHtml(d.desc, rallyNote)}${barHtml(e.hp / e.maxhp, 'health', 'Health')}${tableHtml(rows)}` +

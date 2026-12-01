@@ -58,6 +58,10 @@ export function report(results: MatchResult[]): string {
     return [era.name, pct(at.length, sides.length), mmss(quantile(at, 0.5)), `${mmss(quantile(at, 0.1))}–${mmss(quantile(at, 0.9))}`, pct(winners.filter((s) => s.ageAt[a] != null).length, winners.length)];
   })));
   const heal = [1, 2, 3].map((h) => sides.flatMap((s) => (s.healAt[h] == null ? [] : [s.healAt[h] as number])));
+  for (const k of ['engine', 'powder'] as const) {
+    const at = [1, 2, 3].map((h) => sides.flatMap((s) => (s.worksAt?.[k][h] == null ? [] : [s.worksAt[k][h] as number])));
+    out.push('', `${k === 'engine' ? 'Engines' : 'Gunpowder'} (Engine Works): level 1 by ${pct(at[0].length, sides.length)} of sides (median ${mmss(quantile(at[0], 0.5))}), level 2 by ${pct(at[1].length, sides.length)}, level 3 by ${pct(at[2].length, sides.length)}.`);
+  }
   out.push('', `Healing research: level 1 by ${pct(heal[0].length, sides.length)} of sides (median ${mmss(quantile(heal[0], 0.5))}), level 2 by ${pct(heal[1].length, sides.length)}, level 3 by ${pct(heal[2].length, sides.length)}.`);
 
   out.push('', '## Economy (per side)', '');

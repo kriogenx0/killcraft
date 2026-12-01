@@ -1,6 +1,7 @@
 // Computer player: grows a base along a build plan, keeps harvesters working, trains a mixed army
 // and attacks in waves. A couple of troops go and hold an Aether deposit once the army can spare them,
 // and a small hunting party goes to beat down and capture the nearest wild creature of myth.
+import { engined, speedOf } from './upgrade.ts';
 import { WEAPON, type WeaponType } from '../data/weapon.ts';
 import { REVIVE_PRICE, fallenAllies, revive } from './revive.ts';
 import { G, oreLoadOf, allied, bldDef, escort, hostile, isAir, isShip, isHarvester, isOrganic, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
@@ -210,9 +211,10 @@ function nextStructure(team: number, walling: boolean): BldType | null {
   for (const t of PLAN) {
     // structures from a later age wait until the research is done
     if (BUILDING[t].era > G.era[team] || G.banned.includes(t) || (G.islands && GROUND_ONLY.includes(t))) continue;
-    // the Engine Works only matters until its age is researched
+    // a structure that only opens an age matters until that age is researched (the Engine Works
+    // researches engines and gunpowder too, so it stays in the plan)
     const to = BUILDING[t].opens;
-    if (to != null && (G.era[team] >= to || to > G.maxEra)) continue;
+    if (to != null && (to > G.maxEra || (!BUILDING[t].produces && G.era[team] >= to))) continue;
     need[t] = (need[t] ?? 0) + 1;
     if (countOf(team, t) < (need[t] ?? 0)) {
       if (!can.includes(t)) return null;
@@ -900,6 +902,27 @@ function armory(team: number): void {
   if (G.credits[team] > costOf(t) * 0.6 + 600 + (age ? costOf(age) * 0.3 : 0)) enqueue(team, t);
 }
 
+/**
+ * Engine Works research: engines once the side fields a few machines (Harvesters count: they bring
+ * ore home faster), gunpowder once it has a few defenses. The lower level first, so neither track
+ * falls behind; oil for the next age stays in the bank.
+ */
+function works(team: number): void {
+  if (G.prod[team].works.length) return;
+  const can = available(team, 'works').filter(isTechType);
+  if (!can.length) return;
+  const machines = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && engined(e.type as UnitType)).length;
+  const guns = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'bld' && e.done && bldDef(e).weapon).length;
+  const want = can.filter((t) => (TECH[t].upg?.track === 'engine' ? machines >= 3 : guns >= 3));
+  if (!want.length) return;
+  // the lower level first, so both tracks keep up; then the cheaper
+  const t = want.reduce((a, b) => (TECH[b].upg!.level < TECH[a].upg!.level || (TECH[b].upg!.level === TECH[a].upg!.level && costOf(b) < costOf(a)) ? b : a));
+  const p = priceOf(t), age = available(team, 'tech').filter(isTechType).find((x) => TECH[x].age != null);
+  if (p.oil > 0 && G.oil[team] - ageOil(team) < p.oil) return;
+  if (p.wood > 0 && G.wood[team] - (ais[team].reserveWood ?? 0) < p.wood) return;
+  if (G.credits[team] > costOf(t) * 0.6 + 600 + (age ? costOf(age) * 0.3 : 0)) enqueue(team, t);
+}
+
 /** Pick from weighted options, skipping anything the team can't build yet or lacks the wood or oil for. */
 function pick(team: number, line: 'infantry' | 'vehicle' | 'air', options: [UnitType, number][]): UnitType | null {
   const can = available(team, line), wood = G.wood[team] - (ais[team].reserveWood ?? 0);
@@ -1276,7 +1299,7 @@ function harass(team: number, foe: number, free: Ent[], from: { x: number; y: nu
   const mark = marks.reduce((a, e) => (cost(e) < cost(a) ? e : a));
   // at least raidSize, and a third of what's idle at home once the army has grown (three troops against a
   // big defence die before they land a blow)
-  const party = [...idle].sort((a, b) => unitDef(b).spd - unitDef(a).spd).slice(0, Math.max(L.raidSize, Math.floor(idle.length / 3)));
+  const party = [...idle].sort((a, b) => speedOf(b) - speedOf(a)).slice(0, Math.max(L.raidSize, Math.floor(idle.length / 3)));
   A.harassAt = G.gameT + L.raidEvery;
   aiNote(team, `raiding side ${foe + 1}'s ${named(mark.type)} with ${party.length} troops`);
   for (const u of party) advance(u, tileOf(mark.x), tileOf(mark.y));
@@ -1473,6 +1496,7 @@ export function aiThink(team: number): void {
   research(team);
   refits(team);
   armory(team);
+  works(team);
   aiNavalBuild(team);
   training(team);
   upkeep(team);

@@ -102,6 +102,8 @@ export function renderEndStats(el: HTMLElement, sides: SideSummary[] | null | un
       { label: 'Infantry armor', cell: (s) => lvl(s.upg.infArmor), score: (s) => s.upg.infArmor },
       { label: 'Vehicle weapons', cell: (s) => lvl(s.upg.vehWeapon), score: (s) => s.upg.vehWeapon },
       { label: 'Vehicle armor', cell: (s) => lvl(s.upg.vehArmor), score: (s) => s.upg.vehArmor },
+      { label: 'Engines', cell: (s) => lvl(s.upg.engine), score: (s) => s.upg.engine },
+      { label: 'Gunpowder', cell: (s) => lvl(s.upg.powder), score: (s) => s.upg.powder },
       { label: 'Healing', cell: (s) => lvl(s.heal), score: (s) => s.heal },
     ]],
   ];

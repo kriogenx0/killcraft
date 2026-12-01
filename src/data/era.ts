@@ -2,7 +2,8 @@
 // on a well lets a side build the Engine Works, which lets it research the Industrial age at the
 // Town Hall, and the Modern age is then researched there for oil alone. Each age unlocks newer units and
 // structures, and older ones stay available.
-// The Hospital researches faster healing for organic units, and the Armory weapon and armor upgrades.
+// The Hospital researches faster healing for organic units, the Armory weapon and armor upgrades, and
+// the Engine Works turns oil into faster engines for machines and stronger gunpowder for defenses.
 import type { BldType } from './building.ts';
 
 export interface EraDef {
@@ -21,17 +22,23 @@ export const LAST_ERA = ERA.length - 1;
 
 export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward'
   | 'infWeapon1' | 'infWeapon2' | 'infWeapon3' | 'infArmor1' | 'infArmor2' | 'infArmor3'
-  | 'vehWeapon1' | 'vehWeapon2' | 'vehWeapon3' | 'vehArmor1' | 'vehArmor2' | 'vehArmor3';
+  | 'vehWeapon1' | 'vehWeapon2' | 'vehWeapon3' | 'vehArmor1' | 'vehArmor2' | 'vehArmor3'
+  | 'engine1' | 'engine2' | 'engine3' | 'powder1' | 'powder2' | 'powder3';
 
 /**
  * Armory upgrades come in four tracks: weapons and armor for troops on foot (infantry and knights),
- * and for machines (vehicles and aircraft). Each track has a level per age.
+ * and for machines (vehicles and aircraft). The Engine Works has two more: engines (machines move
+ * faster) and gunpowder (towers, turrets and other defenses hit harder). Each track has a level per age.
  */
-export type UpgradeTrack = 'infWeapon' | 'infArmor' | 'vehWeapon' | 'vehArmor';
-export const UPGRADE_TRACKS: UpgradeTrack[] = ['infWeapon', 'infArmor', 'vehWeapon', 'vehArmor'];
+export type UpgradeTrack = 'infWeapon' | 'infArmor' | 'vehWeapon' | 'vehArmor' | 'engine' | 'powder';
+export const UPGRADE_TRACKS: UpgradeTrack[] = ['infWeapon', 'infArmor', 'vehWeapon', 'vehArmor', 'engine', 'powder'];
 /** Each weapons level adds this much damage; each armor level takes this much off damage received. */
 export const WEAPON_BONUS = 0.1;
 export const ARMOR_BONUS = 0.1;
+/** Each engine level makes machines (vehicles, aircraft, ships, not creatures or cyborgs) this much faster. */
+export const ENGINE_BONUS = 0.1;
+/** Each gunpowder level adds this much damage to defenses (any building with a weapon). */
+export const POWDER_BONUS = 0.1;
 
 export interface TechDef {
   name: string;
@@ -48,7 +55,7 @@ export interface TechDef {
   /** an Armory upgrade: the track and the level it reaches */
   upg?: { track: UpgradeTrack; level: number };
   /** the building that researches it, if not the Town Hall */
-  at?: 'hospital' | 'armory';
+  at?: 'hospital' | 'armory' | 'works';
   /** ore */
   cost: number;
   wood?: number;
@@ -102,6 +109,13 @@ export const TECH: Record<TechType, TechDef> = {
   vehArmor1: { name: 'Iron Banding', era: 0, upg: { track: 'vehArmor', level: 1 }, at: 'armory', cost: 350, wood: 200, t: 25, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage.' },
   vehArmor2: { name: 'Riveted Plate', era: 1, upg: { track: 'vehArmor', level: 2 }, at: 'armory', cost: 800, oil: 150, t: 40, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-20%).' },
   vehArmor3: { name: 'Composite Armor', era: 2, upg: { track: 'vehArmor', level: 3 }, at: 'armory', cost: 1400, oil: 300, t: 50, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-30%).' },
+  // Engine Works (Alex, 2026-12-01: give it a real use): one level per age, paid mostly in oil after the Medieval level, gated by the side's age only (the Engine Works isn't upgraded)
+  engine1: { name: 'Greased Axles', era: 0, upg: { track: 'engine', level: 1 }, at: 'works', cost: 250, wood: 150, t: 25, requires: ['works'], desc: 'Machines move 10% faster: vehicles, siege engines, Harvesters, aircraft and ships.' },
+  engine2: { name: 'Combustion Engines', era: 1, upg: { track: 'engine', level: 2 }, at: 'works', cost: 400, oil: 250, t: 35, requires: ['works'], desc: 'Machines move 10% faster again (+20%): vehicles, Harvesters, aircraft and ships.' },
+  engine3: { name: 'Turbines', era: 2, upg: { track: 'engine', level: 3 }, at: 'works', cost: 600, oil: 400, t: 45, requires: ['works'], desc: 'Machines move 10% faster again (+30%): vehicles, Harvesters, aircraft and ships.' },
+  powder1: { name: 'Black Powder', era: 0, upg: { track: 'powder', level: 1 }, at: 'works', cost: 300, wood: 150, t: 25, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage.' },
+  powder2: { name: 'Cordite', era: 1, upg: { track: 'powder', level: 2 }, at: 'works', cost: 500, oil: 250, t: 35, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+20%).' },
+  powder3: { name: 'Thermobaric Charges', era: 2, upg: { track: 'powder', level: 3 }, at: 'works', cost: 700, oil: 400, t: 45, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+30%).' },
   ward: { name: 'Aether Ward', era: 0, ward: true, group: 'Aether', cost: 500, aether: 100, t: 40, requires: [], desc: 'Aether woven into the walls: your buildings take 10% less damage.' },
 };
 
