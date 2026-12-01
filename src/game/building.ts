@@ -249,7 +249,7 @@ export function canPlace(tx: number, ty: number, s: number, team: number, margin
 
 /** Lay out a construction site (the caller has checked and paid for it). */
 export function placeBuilding(team: number, type: BldType, tx: number, ty: number, quiet = false): Ent | null {
-  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the shore: part on the beach, part in the water' : type === 'oilrig' ? 'Build it on oil out at sea' : 'Cannot place there'); return null; }
+  if (!canPlaceType(type, tx, ty, team)) { if (!quiet) say(team, onWell(type) ? 'Build it on an oil well' : isExpansion(type) ? 'Too close to the enemy' : type === 'shipyard' ? 'Build it on the water, touching the shore' : type === 'oilrig' ? 'Build it on oil out at sea' : 'Cannot place there'); return null; }
   for (let y = ty; y < ty + BUILDING[type].size; y++) for (let x = tx; x < tx + BUILDING[type].size; x++) G.ore[y * MW + x] = 0;
   const b = addBuilding(type, team, tx, ty, true);
   b.hp = b.maxhp * SITE_HP;

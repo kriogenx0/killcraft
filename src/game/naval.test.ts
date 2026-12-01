@@ -52,14 +52,14 @@ afterEach(() => {
 const shipyardAt = (team: number, tx: number, ty: number): Ent => { const b = addBuilding('shipyard', team, tx, ty, false); rebuildBlk(); return b; };
 
 describe('the Shipyard', () => {
-  it('stands on the shore, part on the beach and part in the water, on any explored coast away from the enemy', () => {
+  it('stands out on the water touching the shore, on any explored coast away from the enemy', () => {
     addBuilding('barracks', 0, SHORE - 4, 30, false);
     rebuildBlk();
-    expect(canPlaceType('shipyard', SHORE - 1, 29, 0)).toBe(true);
-    expect(canPlaceType('shipyard', SHORE, 29, 0)).toBe(false); // all in the water
+    expect(canPlaceType('shipyard', SHORE, 29, 0)).toBe(true); // in the water, against the beach
+    expect(canPlaceType('shipyard', SHORE - 1, 29, 0)).toBe(false); // a third of it on land: too much
     expect(canPlaceType('shipyard', SHORE - 4, 34, 0)).toBe(false); // all on land
-    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out at sea
-    expect(canPlaceType('shipyard', SHORE + 19, 64, 0)).toBe(true); // a far shore: the spit of land down the coast
+    expect(canPlaceType('shipyard', SHORE + 3, 29, 0)).toBe(false); // out at sea, not touching the shore
+    expect(canPlaceType('shipyard', SHORE + 20, 64, 0)).toBe(true); // a far shore: against the spit of land down the coast
   });
 
   it('trains ships, which come out onto the water', () => {
