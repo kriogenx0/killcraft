@@ -303,9 +303,10 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     V.vh = window.innerHeight;
     V.topH = topbar.offsetHeight;
     // the sidebar docks right on wide screens and at the bottom on narrow ones
-    const r = sidebar.getBoundingClientRect(), right = r.left > V.vw / 2;
+    // (a spectator with nothing selected has no panel on phones: the map takes the whole screen)
+    const r = sidebar.getBoundingClientRect(), gone = r.width === 0 && r.height === 0, right = !gone && r.left > V.vw / 2;
     V.viewW = Math.max(1, Math.round(right ? r.left : V.vw));
-    V.viewH = Math.max(1, Math.round(right ? V.vh : r.top));
+    V.viewH = Math.max(1, Math.round(right || gone ? V.vh : r.top));
     if (V.viewW === overlay.width && V.viewH === overlay.height) return;
     resizeScene(V.viewW, V.viewH);
     overlay.width = V.viewW;

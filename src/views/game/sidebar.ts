@@ -162,6 +162,10 @@ export function refreshSidebar(): void {
   // spectators can't build or train: no Buildings / Units tabs, just the radar and what's selected
   const bar = structureList.closest('.sidebar'), watch = spectating();
   if (bar && bar.classList.contains('sidebar--watch') !== watch) bar.classList.toggle('sidebar--watch', watch);
+  // spectating with nothing selected: no bottom panel on phones (the radar floats over the map),
+  // and no empty selection box on the desktop sidebar; selecting something brings it back
+  const bare = watch && !V.sel.some((e) => !e.dead), view = bar?.closest('.view-game');
+  if (view && view.classList.contains('view-game--bare') !== bare) view.classList.toggle('view-game--bare', bare);
   const busy: Record<Tab, boolean> = { structure: false, unit: false };
   for (const [type, c] of cells) {
     const line = lineOf(type), structure = line === 'structure';

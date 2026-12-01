@@ -750,6 +750,11 @@ $sidebar-width: 248px;
     display: none;
   }
 
+  // spectating with nothing selected: just the radar (Alex, 2026-12-01)
+  &.view-game--bare .sidebar-selection {
+    display: none;
+  }
+
   .sidebar-minimap {
     flex: none;
     align-self: center;
@@ -1294,6 +1299,18 @@ $sidebar-width: 248px;
 
   // narrow screens: the sidebar becomes a bottom panel
   @media (max-width: 760px) {
+    // the bottom panel's height; things floating over the map sit above it
+    --panel-h: min(30vh, 240px);
+
+    // spectating with nothing selected: no bottom panel, the map has the whole screen (Alex, 2026-12-01)
+    &.view-game--bare {
+      --panel-h: 0px;
+
+      .sidebar {
+        display: none;
+      }
+    }
+
     .topbar {
       right: 0;
       gap: $space-1;
@@ -1358,7 +1375,7 @@ $sidebar-width: 248px;
     // the map has the whole width: alerts sit at its right edge, above the bottom panel and the touch bar
     .attack-alerts {
       right: $space-2;
-      bottom: calc(min(30vh, 240px) + #{$space-2} + 44px + #{$space-2});
+      bottom: calc(var(--panel-h) + #{$space-2} + 44px + #{$space-2});
       max-width: calc(100% - 2 * #{$space-2});
     }
 
@@ -1420,7 +1437,7 @@ $sidebar-width: 248px;
       grid-template-columns: minmax(0, 1fr);
       gap: $space-2;
       width: auto;
-      height: min(30vh, 240px);
+      height: var(--panel-h);
       overflow: hidden;
       // the same 8px edge as the touch bar and the floating radar
       padding: $space-2;
@@ -1615,7 +1632,7 @@ $sidebar-width: 248px;
     }
 
     .touch-bar {
-      bottom: calc(min(30vh, 240px) + #{$space-2});
+      bottom: calc(var(--panel-h) + #{$space-2});
       left: $space-2;
       max-width: calc(100% - 2 * #{$space-2});
     }
@@ -1633,7 +1650,7 @@ $sidebar-width: 248px;
     }
 
     .group-bar {
-      bottom: calc(min(30vh, 240px) + #{$space-2});
+      bottom: calc(var(--panel-h) + #{$space-2});
       left: $space-2;
     }
   }
