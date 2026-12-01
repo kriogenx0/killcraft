@@ -5,7 +5,7 @@ import { updateBuildZone } from './build_zone3d.ts';
 import * as THREE from 'three';
 import { G, allied, loadOf, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
 import { WOOD_LOAD } from '../../../data/economy.ts';
-import { MH, MW, TS } from '../../../game/const.ts';
+import { MH, MW, TS, floatable } from '../../../game/const.ts';
 import { BUILDING, isWall, type BldType } from '../../../data/building.ts';
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { WEAPON } from '../../../data/weapon.ts';
@@ -115,6 +115,22 @@ function foundation(e: Ent): THREE.Mesh | null {
   return m;
 }
 
+/** The turn (about y) that points a Shipyard's open side (+z) at the side of its footprint with the most water. */
+function seaward(e: Ent): number {
+  const wet = (x: number, y: number) => (x >= 0 && y >= 0 && x < MW && y < MH && floatable(G.terr[y * MW + x]) ? 1 : 0);
+  let best = 0, most = -1;
+  // +z, +x, -z, -x: each side's strip of tiles just past the footprint, two deep
+  for (const [ang, dx, dy] of [[0, 0, 1], [Math.PI / 2, 1, 0], [Math.PI, 0, -1], [-Math.PI / 2, -1, 0]] as const) {
+    let n = 0;
+    for (let k = 0; k < e.w; k++) for (let d = 1; d <= 2; d++) {
+      const x = dx ? (dx > 0 ? e.tx + e.w - 1 + d : e.tx - d) : e.tx + k, y = dy ? (dy > 0 ? e.ty + e.h - 1 + d : e.ty - d) : e.ty + k;
+      n += wet(x, y);
+    }
+    if (n > most) { most = n; best = ang; }
+  }
+  return best;
+}
+
 function create(e: Ent, wallMask: number): Model {
   const m = e.kind === 'unit' ? unitModel(e.type as UnitType, e.team) : e.type === 'aether' ? aetherModel() : e.type === 'shard' ? shardModel() : e.kind === 'source' ? sourceModel() : buildingModel(e.type as BldType, e.team, e.lvl ?? 0, wallMask);
   m.root.userData.id = e.id;
@@ -126,6 +142,7 @@ function create(e: Ent, wallMask: number): Model {
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
   const foot = e.kind === 'bld' && e.type !== 'shipyard' && e.type !== 'oilrig' ? foundation(e) : null; // a Shipyard stands on piles in the water
   if (foot) { m.root.add(foot); m.parts.foundation = foot; }
+  if (e.type === 'shipyard') m.root.rotation.y = seaward(e); // its slipway opens onto the open water
   // how far the model reaches from its origin, to tell when it's out of view (instancer.ts)
   m.root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(m.root);
