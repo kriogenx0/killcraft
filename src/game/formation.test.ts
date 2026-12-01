@@ -72,7 +72,7 @@ describe('formation', () => {
     expect(lead - tail).toBeLessThan(4.5 * TS); // two rows, a tile apart and a tile clear for the jeeps
     run(30);
     for (const u of us) expect(u.order).toBeNull();
-    // drawn up in a tidy block around the goal
+    // drawn up in a tidy block around the goal (or a little on past it, so nobody turned back for their spot)
     for (const u of us) expect(Math.hypot(tileOf(u.x) - 45, tileOf(u.y) - 31)).toBeLessThan(3);
   });
 

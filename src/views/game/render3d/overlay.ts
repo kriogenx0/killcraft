@@ -1,6 +1,6 @@
 // Flat things drawn over the 3D view: health bars and the drag-select box.
-import { G, loadOf, isHarvester, unitDef, type Ent } from '../../../game/state.ts';
-import { TARGET_LIFE, V } from '../view_state.ts';
+import { G, allied, loadOf, isHarvester, unitDef, type Ent } from '../../../game/state.ts';
+import { TARGET_LIFE, V, spectating } from '../view_state.ts';
 import { standLift } from './heights.ts';
 import { shownToPlayer } from '../render/minimap.ts';
 import { clamp } from '../../../util/math.ts';
@@ -73,6 +73,21 @@ function drawTargets(g: CanvasRenderingContext2D, ox: number, oy: number): void 
   }
 }
 
+/** An enemy unit: another side's (not an ally's), or a demon. Wild creatures and spectating get none. */
+const enemyUnit = (e: Ent): boolean => e.kind === 'unit' && !spectating() && (e.team >= 0 ? !allied(e.team, V.team) : !!unitDef(e).demon);
+
+/**
+ * A small red pip over an enemy's head (Alex 2026-12-01: "a subtle indicator that a unit is an
+ * enemy"), so a foe reads at a glance even in snow or a mixed crowd, without hiding anything.
+ */
+function enemyPip(g: CanvasRenderingContext2D, x: number, y: number): void {
+  g.beginPath();
+  g.moveTo(x - 4.5, y - 5); g.lineTo(x + 4.5, y - 5); g.lineTo(x, y);
+  g.closePath();
+  g.fillStyle = 'rgba(255,60,50,.85)'; g.fill();
+  g.lineWidth = 1; g.strokeStyle = 'rgba(40,0,0,.55)'; g.stroke();
+}
+
 export function drawOverlay(g: CanvasRenderingContext2D): void {
   const w = g.canvas.width, h = g.canvas.height, r = S.canvas.getBoundingClientRect();
   g.clearRect(0, 0, w, h);
@@ -88,12 +103,13 @@ export function drawOverlay(g: CanvasRenderingContext2D): void {
     }
     // a fallen creature shows its aura instead, and no health bar until it's up again (aura3d.ts)
     if (fallenCreature(e)) continue;
-    const hurt = e.hp < e.maxhp || V.sel.includes(e);
-    if (!hurt && e.upT == null) continue;
+    const hurt = e.hp < e.maxhp || V.sel.includes(e), foe = enemyUnit(e);
+    if (!hurt && e.upT == null && !foe) continue;
     const p = worldToScreen(e.x, e.y, standLift(e) + modelHeight(e) + 0.15);
     if (!p.front) continue;
     const x0 = p.sx - r.left, y0 = p.sy - r.top;
     if (x0 < -40 || y0 < -20 || x0 > w + 40 || y0 > h + 20) continue;
+    if (foe) enemyPip(g, x0, hurt ? y0 - 3 : y0 + 3);
     const bw = e.w ? e.w * 18 : e.kind === 'unit' && unitDef(e).radius > 8 ? 30 : 22, f = clamp(e.hp / e.maxhp, 0, 1);
     const x = x0 - bw / 2;
     // an upgrade under way: the work bar, just under the health bar when that shows

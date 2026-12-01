@@ -192,7 +192,7 @@ describe('creatures of myth', () => {
       const b = beast(type);
       // a mixed army on the human player's default stance beats it down, then keeps standing about it
       const army = ['rifleman', 'crossbowman', 'crossbowman', 'knight', 'knight', 'swordsman'].map((t, i) => addUnit(t as UnitType, 0, MID.x - 3 * TS, MID.y + (i - 3) * 14));
-      for (const u of army) expect(u.stance).toBe('skirmish');
+      for (const u of army) u.stance = 'skirmish';
       // Move & attack troops hold their ground when idle (Follow Orders), so they're sent at it
       applyCommand(0, { c: 'attack', ids: army.map((u) => u.id), target: b.id });
       run(40);

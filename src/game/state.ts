@@ -28,8 +28,8 @@ export const STANCES = ['engage', 'skirmish', 'passive', 'tend'] as const;
 export type Stance = (typeof STANCES)[number];
 
 /**
- * The stance a new unit starts on: Workers fix, then harvest; a person's troops move & attack
- * (Alex, 2026-11-24); the computer's troops engage, which its attacks and wall-breaching rely on.
+ * The stance a new unit starts on: Workers fix, then harvest; everyone else Attack & Pursue (engage),
+ * a person's troops as well as the computer's (Alex, 2026-12-01; before, a person's troops started on Move & attack).
  */
 /**
  * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
@@ -56,7 +56,8 @@ export function reactOf(u: Ent): React {
   return u.stance === 'engage' && u.kind === 'unit' && unitDef(u).weapon ? 'pursue' : 'hold';
 }
 
-export const defaultStance = (type: string, team: number): Stance => (type === 'worker' ? 'tend' : G.human[team] ? 'skirmish' : 'engage');
+// (Alex, 2026-12-01: "the default is Attack & Pursue for armed units", for people's troops too; was Move & attack)
+export const defaultStance = (type: string, _team: number): Stance => (type === 'worker' ? 'tend' : 'engage');
 
 /** A move to a tile; `sub` is the enemy an engaging unit has stopped to fight on the way. */
 /** `pat`: on patrol, the other end of the beat; on arriving the unit turns back toward it. */

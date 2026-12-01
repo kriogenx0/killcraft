@@ -116,8 +116,8 @@ export function setSelection(list: Ent[]): void {
 
 /** The attack mode also decides what a unit does when attacked (Alex, 2026-11-30: no separate When attacked bar). */
 const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
-  skirmish: { label: 'Move & attack', tip: 'Follows your orders whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, shooting enemies in range on the way. Left standing, it holds its ground and fires at what\'s in range (default)' },
-  engage: { label: 'Attack & Pursue', tip: 'Stops to fight enemies met on the way, and goes after whoever attacks it, then carries on' },
+  skirmish: { label: 'Move & attack', tip: 'Follows your orders whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, shooting enemies in range on the way. Left standing, it holds its ground and fires at what\'s in range' },
+  engage: { label: 'Attack & Pursue', tip: 'Stops to fight enemies met on the way, and goes after whoever attacks it, then carries on (default)' },
   passive: { label: 'Don\'t attack', tip: 'Hold fire and run away from attackers and from enemies that come near. Workers and Harvesters run for safety and go back to work once it\'s clear' },
   tend: { label: 'Fix & Harvest', tip: `Workers: never attack, and run from danger. When free, build sites, repair buildings and patch up troops within ${TEND_RADIUS} tiles, then go back to harvesting (default)` },
 };
