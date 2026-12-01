@@ -50,6 +50,7 @@ const dropMesh = new THREE.InstancedMesh(
   DROPS,
 );
 dropMesh.frustumCulled = false;
+(dropMesh.material as THREE.Material).userData.noSnow = true; // drops in flight don't gather snow
 dropMesh.count = 0;
 dropMesh.renderOrder = 4;
 dropMesh.setColorAt(0, new THREE.Color());
@@ -114,23 +115,40 @@ function splatTexture(): THREE.CanvasTexture {
 // is), so a stain reddens and darkens the ground as it's lit, in shadow, day or night, without glowing.
 // instanceColor is the stain's colour already faded toward that grey.
 const stainMat = new THREE.ShaderMaterial({
-  uniforms: { map: { value: null as THREE.Texture | null } },
+  uniforms: { map: { value: null as THREE.Texture | null }, uSnow: { value: 0 }, uWinter: { value: 0 } },
   vertexShader: /* glsl */ `
     attribute float aVar;
+    attribute vec3 aSnowCol;
     varying vec2 vUv;
     varying vec3 vCol;
+    varying vec3 vSnowCol;
+    varying vec2 vW;
     void main() {
       vUv = uv * 0.5 + vec2(mod(aVar, 2.0), floor(aVar / 2.0)) * 0.5;
       vCol = instanceColor;
+      vSnowCol = aSnowCol;
+      vW = (instanceMatrix * vec4(position, 1.0)).xz;
       gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D map;
     varying vec2 vUv;
+    uniform float uSnow;
+    uniform float uWinter;
     varying vec3 vCol;
+    varying vec3 vSnowCol;
+    varying vec2 vW;
+    float snowHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float snowNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), f.x), mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
     void main() {
       float m = texture2D(map, vec2(vUv.x, 1.0 - vUv.y)).r;
-      gl_FragColor = vec4(mix(vec3(0.5), vCol, m), 1.0);
+      // on snow, a darker wine red (Alex 2026-12-01): the same patches as the ground's snow cover (snowcover3d.ts)
+      float sn = snowNoise(vW * 0.33) * 0.65 + snowNoise(vW * 1.7) * 0.35;
+      float sc = max(uWinter, smoothstep(sn - 0.07, sn + 0.07, uSnow * 1.3 - 0.15));
+      gl_FragColor = vec4(mix(vec3(0.5), mix(vCol, vSnowCol, sc), m), 1.0);
     }`,
   transparent: true,
   depthWrite: false,
@@ -146,6 +164,8 @@ const stainMat = new THREE.ShaderMaterial({
 const stainGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 const aVar = new THREE.InstancedBufferAttribute(new Float32Array(STAINS), 1);
 stainGeo.setAttribute('aVar', aVar);
+const aSnowCol = new THREE.InstancedBufferAttribute(new Float32Array(STAINS * 3), 3);
+stainGeo.setAttribute('aSnowCol', aSnowCol);
 const stainMesh = new THREE.InstancedMesh(stainGeo, stainMat, STAINS);
 stainMesh.frustumCulled = false;
 stainMesh.count = 0;
@@ -158,6 +178,12 @@ const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vecto
 const FRESH = new THREE.Color(0.5, 0.0, 0.0), OILC = new THREE.Color(0.06, 0.06, 0.07);
 /** stain colours for the 2x multiply: fresh blood reddens, dried goes brown, oil blackens */
 const S_FRESH = new THREE.Color(1.0, 0.04, 0.03), S_DRIED = new THREE.Color(0.42, 0.08, 0.05), S_OIL = new THREE.Color(0.05, 0.05, 0.06), GREY = new THREE.Color(0.5, 0.5, 0.5);
+/**
+ * on snow (Alex 2026-12-01: "Blood in snow should be darker wine red"): the 2x multiply over white
+ * would glare bright red, so these are about half the wine red wanted, fresh and dried
+ */
+const W_FRESH = new THREE.Color(0.34, 0.012, 0.07), W_DRIED = new THREE.Color(0.23, 0.02, 0.05), WINE_DROP = new THREE.Color(0.5, 0.0, 0.1);
+const wcol = new THREE.Color();
 
 /** Lay a stain at (x, z) tiles, radius r; it spreads out over `grow` seconds and lasts `life`. None on water. */
 function stain(kind: number, x: number, z: number, r: number, life: number, grow: number, variant: number, rot = Math.random() * 6.28): void {
@@ -309,13 +335,14 @@ function stepDrops(dt: number): void {
 }
 
 function drawDrops(): void {
+  const snowy = G.snow || (G.weather?.snow ?? 0) > 0.5;
   for (let i = 0; i < nDrops; i++) {
     const s = dSize[i];
     // stretched along its flight, like a falling drop
     const sp = Math.hypot(vx[i], vy[i], vz[i]) || 1;
     q.setFromUnitVectors(up, nrm.set(vx[i] / sp, vy[i] / sp, vz[i] / sp));
     dropMesh.setMatrixAt(i, m4.compose(pos.set(dx[i], dy[i], dz[i]), q, scl.set(s * 0.8, s * (1 + Math.min(2, sp * 0.25)), s * 0.8)));
-    dropMesh.setColorAt(i, dKind[i] === OIL ? OILC : FRESH);
+    dropMesh.setColorAt(i, dKind[i] === OIL ? OILC : snowy ? WINE_DROP : FRESH);
   }
   dropMesh.count = nDrops;
   dropMesh.instanceMatrix.needsUpdate = true;
@@ -332,12 +359,15 @@ function drawStains(): void {
     q.set(sTilt[i * 4], sTilt[i * 4 + 1], sTilt[i * 4 + 2], sTilt[i * 4 + 3]);
     stainMesh.setMatrixAt(i, m4.compose(pos.set(sX[i], sY[i] + 0.03, sZ[i]), q, scl.set(r, 1, r)));
     const fade = Math.min(1, (1 - k) / 0.35);
-    if (sKind[i] === OIL) col.copy(S_OIL);
-    else col.copy(S_FRESH).lerp(S_DRIED, Math.min(1, age / 30));
-    col.lerp(GREY, 1 - fade * (sKind[i] === OIL ? 0.8 : 0.92));
+    const dried = Math.min(1, age / 30), show = 1 - fade * (sKind[i] === OIL ? 0.8 : 0.92);
+    if (sKind[i] === OIL) { col.copy(S_OIL); wcol.copy(S_OIL); } else { col.copy(S_FRESH).lerp(S_DRIED, dried); wcol.copy(W_FRESH).lerp(W_DRIED, dried); }
+    col.lerp(GREY, show);
+    wcol.lerp(GREY, show);
     stainMesh.setColorAt(i, col);
+    aSnowCol.setXYZ(i, wcol.r, wcol.g, wcol.b);
   }
   stainMesh.count = nStains;
+  aSnowCol.needsUpdate = true;
   stainMesh.instanceMatrix.needsUpdate = true;
   if (stainMesh.instanceColor) stainMesh.instanceColor.needsUpdate = true;
 }
@@ -348,6 +378,8 @@ export function updateBlood3d(): void {
   if (!V.blood) { if (nDrops || nStains || primed) clearBlood(); return; }
   const dt = Math.min(0.1, Math.max(0, G.gameT - lastT));
   lastT = G.gameT;
+  stainMat.uniforms.uSnow.value = G.weather?.snow ?? 0;
+  stainMat.uniforms.uWinter.value = G.snow ? 1 : 0;
   watch();
   if (dt > 0) stepDrops(dt);
   drawDrops();

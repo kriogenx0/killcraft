@@ -144,8 +144,15 @@ function recoil(p: THREE.Object3D | undefined, amount: number): void {
 const STRIKE = MELEE_LAND / 0.25;
 
 /** Worker's pick-axe cycle (arm angle): raised, a quick blow down, a pause at impact, then a slow lift. */
-/** The Guardian's arm angle at rest: its giant axe carried on the shoulder. */
+/** The Guardian's arm angle with its giant axe up on the shoulder, ready to swing (fighting or closing in). */
 const GUARDIAN_REST = 2.3;
+/** ...and at ease (Alex, 2026-12-01): the axe hangs low at its side, head down. */
+const GUARDIAN_EASE = 0.18;
+/** Is this unit fighting or on its way to a fight: an attack order, a foe it stopped for, or a blow in progress. */
+function readied(e: Ent): boolean {
+  const o = e.order;
+  return e.atkT > 0 || o?.t === 'attack' || ((o?.t === 'move' || o?.t === 'escort') && o.sub != null);
+}
 const PICK_CYCLE = 0.9, PICK_UP = 2.3, PICK_DOWN = 0.15;
 export function pickSwing(t: number): number {
   const p = (t / PICK_CYCLE) % 1;
@@ -158,6 +165,17 @@ export function pickSwing(t: number): number {
 /** What a Worker's basket looks like holding each resource (shared, cached materials). */
 // wood a deep reddish brown so it stands out against the wicker; oil glossy black
 const CARGO_MAT: Record<Cargo, () => THREE.Material> = { ore: M.ore, wood: () => mat('#6b3414', { rough: 0.9, tex: 'wood', flat: true }), oil: () => mat('#0c0b0a', { rough: 0.12, metal: 0.4 }) };
+
+/** Seconds a unit keeps its walking pose after its last step, bridging the stop-start of marching at a slower pace. */
+const STRIDE_HOLD = 0.2;
+
+/** Is this unit walking, as the eye sees it: it has covered ground in the last STRIDE_HOLD seconds. */
+function striding(m: Model, e: Ent, dt: number): boolean {
+  const d = m.root.userData as { walkAt?: number; still?: number };
+  if (e.walk !== d.walkAt) { d.walkAt = e.walk; d.still = 0; }
+  else d.still = (d.still ?? STRIDE_HOLD) + dt;
+  return e.moving || d.still < STRIDE_HOLD;
+}
 
 function animateUnit(m: Model, e: Ent, dt: number): void {
   const P = m.parts, w = e.walk * Math.PI * 2, swing = e.moving ? Math.sin(w) * 0.6 : 0;
@@ -172,7 +190,10 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
       // (halfway), then hauls the axe back up onto its shoulder
       const sw = WEAPON.greataxe.swing ?? 0.7, p = e.atkT > 0 ? 1 - Math.min(1, e.atkT / sw) : 0;
       const ease = (t: number) => t * t * (3 - 2 * t);
-      if (p <= 0) { P.armR.rotation.z = GUARDIAN_REST + swing * 0.08; P.body.rotation.y = 0; }
+      // at ease the axe hangs low; it comes up onto the shoulder over about half a second once there's a fight
+      const d = m.root.userData as { ready?: number };
+      const ready = d.ready = clamp((d.ready ?? 0) + (readied(e) ? dt * 2.2 : -dt * 1.2), 0, 1), up = ease(ready);
+      if (p <= 0) { P.armR.rotation.z = lerp(GUARDIAN_EASE - swing * 0.12, GUARDIAN_REST + swing * 0.08, up); P.body.rotation.y = 0; }
       else if (p < 0.4) { const k = Math.sin((p / 0.4) * Math.PI / 2); P.armR.rotation.z = lerp(GUARDIAN_REST, 3.0, k); P.body.rotation.y = 0.5 * k; }
       else if (p < 0.55) { const k = ((p - 0.4) / 0.15) ** 2; P.armR.rotation.z = lerp(3.0, 0.15, k); P.body.rotation.y = lerp(0.5, -0.35, k); }
       else { const k = ease((p - 0.55) / 0.45); P.armR.rotation.z = lerp(0.15, GUARDIAN_REST, k); P.body.rotation.y = lerp(-0.35, 0, k); }
@@ -584,7 +605,12 @@ export function syncEntities(dt: number): void {
       drawn.push(e);
       r.position.set(x, 0, z);
       r.rotation.set(0, -e.face, 0, 'YXZ');
+      // a unit in formation stops and starts every tick to keep its place: keep its stride going
+      // through those pauses (the cycle still runs off ground covered, so it just steps slower)
+      const moving = e.moving;
+      e.moving = striding(o.model, e, dt);
       animateUnit(o.model, e, dt);
+      e.moving = moving;
       hitFlash(o.model, e);
       statusFx(o.model, e, dt);
       stoneLook(o.model, e);

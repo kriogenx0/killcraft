@@ -28,8 +28,8 @@ export const STANCES = ['engage', 'skirmish', 'passive', 'tend'] as const;
 export type Stance = (typeof STANCES)[number];
 
 /**
- * The stance a new unit starts on: Workers fix, then harvest; a person's troops move & attack
- * (Alex, 2026-11-24); the computer's troops engage, which its attacks and wall-breaching rely on.
+ * The stance a new unit starts on: Workers fix, then harvest; everyone else Attack & Pursue (engage),
+ * a person's troops as well as the computer's (Alex, 2026-12-01; before, a person's troops started on Move & attack).
  */
 /**
  * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
@@ -56,7 +56,8 @@ export function reactOf(u: Ent): React {
   return u.stance === 'engage' && u.kind === 'unit' && unitDef(u).weapon ? 'pursue' : 'hold';
 }
 
-export const defaultStance = (type: string, team: number): Stance => (type === 'worker' ? 'tend' : G.human[team] ? 'skirmish' : 'engage');
+// (Alex, 2026-12-01: "the default is Attack & Pursue for armed units", for people's troops too; was Move & attack)
+export const defaultStance = (type: string, _team: number): Stance => (type === 'worker' ? 'tend' : 'engage');
 
 /** A move to a tile; `sub` is the enemy an engaging unit has stopped to fight on the way. */
 /** `pat`: on patrol, the other end of the beat; on arriving the unit turns back toward it. */
@@ -379,7 +380,7 @@ export interface Portal { a: Tile; b: Tile }
 /** A campaign mission goal: 'derrick' = build an Oil Derrick, 'industrial' = research the Industrial Age at the Town Hall (Black Gold) */
 /** Early raids: how many, the seconds before the first and between them, and the most troops in each */
 export interface Rush { count: number; every: number; size: number }
-export type Goal = 'derrick' | 'industrial';
+export type Goal = 'derrick' | 'industrial' | 'shipyard' | 'oilrig';
 /** A linked pair of Waygates: like a portal, but only its team may use it. */
 export interface Waygate extends Portal { team: number }
 

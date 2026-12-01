@@ -158,9 +158,14 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
     const far = nearestFree(fx, fy) ?? [tx, ty];
     const field = walkField(far[0], far[1]);
     const left = (u: Ent) => {
-      // tiles still to walk: from the tile it's on, less how far into that tile toward the goal it already is
+      // tiles still to walk: by way of whichever tile round it is best, from exactly where it stands
       const x = Math.floor(u.x / TS), y = Math.floor(u.y / TS);
-      return field[y * MW + x];
+      let best = Infinity;
+      for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) {
+        if (i < 0 || j < 0 || i >= MW || j >= MH) continue;
+        best = Math.min(best, field[j * MW + i] + Math.hypot(u.x / TS - i - 0.5, u.y / TS - j - 0.5));
+      }
+      return best;
     };
     const rep: LegReport = { leg: l + 1, to: [tx, ty], samples: 0, ahead: {}, worst: {}, secs: 0 };
     const next = LEGS[l + 1]?.[2] ?? Infinity, start = G.gameT;
@@ -181,19 +186,29 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
     };
     const goals = new Map(us.map((u) => [u, u.order?.t === 'move' ? [u.order.gx, u.order.gy] : null]));
     // how far each walks away from where it's going (tiles): turning round to its place behind it
-    const prev = new Map(live.map((u) => [u, left(u)])), backed = new Map<Ent, number>();
+    const prev = new Map(live.map((u) => [u, left(u)])), backed = new Map<Ent, number>(), best = new Map<Ent, number>();
     for (let i = 0; G.gameT - start < Math.min(next, 90); i++) {
       const had = us.filter((u) => u.order);
+      // (the spot it was last going to: a block draws up a little past the goal when need be)
+      for (const u of had) if (u.order?.t === 'move' && !u.order.sub && goals.get(u)) goals.set(u, [u.order.gx, u.order.gy]);
       tick();
+      if (process.env.ZZ_FIGHT && i % 30 === 0) console.log(`   FIGHT t=${(G.gameT - T0).toFixed(0)} ${us.filter((u) => !u.dead && u.order?.t === 'move' && u.order.sub).map((u) => { const t = G.byId.get(u.order!.t === 'move' ? (u.order as { sub: number }).sub : 0); return `${u.type}#${u.id}@${(u.x / TS).toFixed(0)},${(u.y / TS).toFixed(0)}->${t?.type}@${t ? (t.x / TS).toFixed(0) + ',' + (t.y / TS).toFixed(0) : ''} hp${t?.hp.toFixed(0)}`; }).join(' ')}`);
       for (const u of live) {
         if (u.dead || !u.order || u.atkT > 0) continue;
         const now = left(u), was = prev.get(u) as number;
-        if (Number.isFinite(now) && Number.isFinite(was) && now !== was) { if (now > was) backed.set(u, (backed.get(u) ?? 0) + now - was); prev.set(u, now); }
+        if (Number.isFinite(now) && Number.isFinite(was) && now !== was) {
+          // (the furthest it ever got back from the nearest it had come: shuffling to and fro in a crowd doesn't add up)
+          best.set(u, Math.min(best.get(u) ?? was, now));
+          if (now > was) backed.set(u, Math.max(backed.get(u) ?? 0, now - (best.get(u) as number)));
+          if (now > was && process.env.ZZ_TRACE && u.id === Number(process.env.ZZ_TRACE)) console.log(`   BACK leg ${l + 1} t+${(G.gameT - start).toFixed(1)} #${u.id} ${(u.x / TS).toFixed(1)},${(u.y / TS).toFixed(1)} left ${was.toFixed(1)}->${now.toFixed(1)} order=${JSON.stringify(u.order)} path=${JSON.stringify(u.path)} moving=${u.moving}`);
+          prev.set(u, now);
+        }
       }
       // anyone who gave up the march well short of its spot
       for (const u of had) {
-        const g = goals.get(u);
-        if (u.order || u.dead || !g || Math.hypot((g[0] + 0.5) * TS - u.x, (g[1] + 0.5) * TS - u.y) <= 3 * TS) continue;
+        // (or the spot it was given on the tick it finished: the block drawing up beyond the goal)
+        const g = goals.get(u), off = (p: number[] | null | undefined) => (p ? Math.hypot((p[0] + 0.5) * TS - u.x, (p[1] + 0.5) * TS - u.y) : Infinity);
+        if (u.order || u.dead || !g || Math.min(off(g), off(u.goal)) <= 3 * TS) continue;
         strays++;
         if (process.env.ZZ_WHO) console.log(`   t+${(G.gameT - start).toFixed(1)} ${u.type}#${u.id} stopped at ${(u.x / TS).toFixed(1)},${(u.y / TS).toFixed(1)}, its spot ${g}`);
       }
@@ -207,6 +222,7 @@ export function zigzag(seed: number, foes = false, group = 'mixed', map = 'open'
     if (G.gameT - start > 3) {
       // (a tile's step back and forth while jostling isn't walking back)
       const b = live.map((u) => Math.max(0, (backed.get(u) ?? 0) - 1));
+      if (process.env.ZZ_BACKS) for (const [u, v] of backed) if (v > 1) console.log(`   backed leg ${l + 1} ${u.type}#${u.id} ${v.toFixed(1)}`);
       back += b.reduce((a, c) => a + c, 0) / live.length; legsN++;
       worstBack = Math.max(worstBack, ...b);
       if (process.env.ZZ_BACK) console.log(`   leg ${l + 1}: back ${live.map((u, i) => b[i] > 1 ? `${u.type}#${u.id} ${b[i].toFixed(1)}` : '').filter(Boolean).join(', ')}`);

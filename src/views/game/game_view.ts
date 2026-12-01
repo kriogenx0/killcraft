@@ -12,7 +12,7 @@ import { SEASON_LEN, SEASON_NAMES, SEASON_SAY, WINTER, seasonName } from '../../
 import type { LockedMap } from '../../game/map_lock.ts';
 import { teamColors } from '../../data/team.ts';
 import { LAST_ERA } from '../../data/era.ts';
-import { GOAL_TEXT, foesLeft, initWorld, outReasons, update } from '../../game/world.ts';
+import { GOAL_TEXT, SEA_BANS, foesLeft, initWorld, outReasons, update } from '../../game/world.ts';
 import { aiLogText, ais, setAiLevel } from '../../game/ai.ts';
 import { noUpgrades } from '../../game/upgrade.ts';
 import { mapLayout, rebuildBlk } from '../../game/map.ts';
@@ -320,7 +320,13 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   /** The winning side's names: one team, or every team allied with it ("Blue and Green"). */
   const winners = (team: number): string => Array.from({ length: G.teams }, (_, t) => t)
     .filter((t) => !G.absent?.[t] && allied(t, team)).map((t) => watchingNames?.[t] || onlineNames?.[t] || teamColors(t).name).join(' and ');
-  const home = (team: number) => { const [x, y] = mapLayout().yards[team]; centerCam((x + 1.5) * TS, (y + 1.5) * TS); };
+  const home = (team: number) => {
+    // no Town Hall (an army mission): look at the army, which may float off the shore (Fleet Command)
+    const own = G.ents.some((e) => !e.dead && e.team === team && e.kind === 'bld') ? [] : G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit');
+    if (own.length) { centerCam(own.reduce((a, e) => a + e.x, 0) / own.length, own.reduce((a, e) => a + e.y, 0) / own.length); return; }
+    const [x, y] = mapLayout().yards[team];
+    centerCam((x + 1.5) * TS, (y + 1.5) * TS);
+  };
   home(V.team);
 
   // ---- solo and AI vs AI ----
@@ -390,7 +396,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     // a campaign game saved under older rules plays on under the mission's rules now
     const mission = missionById(G.mission);
     if (mission) {
-      G.banned = bannedIn(mission);
+      G.banned = [...bannedIn(mission), ...(mission.sea ? [] : SEA_BANS)];
       G.wild = !!mission.wild;
       // and anything the mission doesn't allow yet goes (a game from before the unlock rules)
       const banned = G.ents.filter((e) => G.banned.includes(e.type));
