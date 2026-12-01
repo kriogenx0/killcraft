@@ -3,6 +3,7 @@ import type { Command } from '../game/command.ts';
 import type { EntRow, FxEvent } from './snapshot.ts';
 import type { Production } from '../game/state.ts';
 import type { UpgradeTrack } from '../data/era.ts';
+import type { SpellType } from '../data/spells.ts';
 import type { SideSummary } from '../game/stats.ts';
 import type { Difficulty, FogMode, LandPick, MapKind, MapPick, SeasonsMode, Mode, SeatPick, TerrainMode, WeatherMode } from '../data/setup.ts';
 import type { WeatherSnap } from '../game/weather.ts';
@@ -173,6 +174,8 @@ export interface SnapMsg {
   ward: boolean;
   /** the team has researched Field Mechanics */
   mech?: boolean;
+  /** the advanced spells the team has researched */
+  spells?: SpellType[];
   /** creature kinds the team has captured, and so can train */
   tamed: string[];
   /** the army rally point (world px), if set */
@@ -204,6 +207,8 @@ export interface SideStock {
   ward: boolean;
   /** the team has researched Field Mechanics */
   mech?: boolean;
+  /** the advanced spells the team has researched */
+  spells?: SpellType[];
   tamed: string[];
   /** the army rally point (world px), if set */
   rally?: { x: number; y: number } | null;

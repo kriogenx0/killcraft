@@ -13,6 +13,7 @@ import { kneeling } from './creatures.ts';
 import { dealDamage } from './combat.ts';
 import { UNIT } from '../data/unit.ts';
 import { WEAPON } from '../data/weapon.ts';
+import { ADVANCED_SPELLS } from '../data/era.ts';
 import {
   BURN_COOL, BURN_DPS, BURN_MAX, BURN_REACH, BURN_REST, MEDIC_DOUSE, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
   SHIELD_HP, SLOW_ATTACK, SLUDGE_FIRE, SLUDGE_RELOAD, WATER_VS_FIRE, SLUDGE_SPEED, SLUDGE_TIME, SPELL, WET_SHOCK, WET_TIME, type Element, type SpellType,
@@ -273,8 +274,12 @@ export function cast(u: Ent, s: SpellType, t: Ent): void {
   }
 }
 
+/** Has the team learned this spell? Basic spells are always known; advanced ones are researched at the Arcane Temple. */
+export const knowsSpell = (team: number, s: SpellType): boolean => !ADVANCED_SPELLS.includes(s) || !!G.spells[team]?.includes(s);
+
 /**
- * A caster regains mana, and now and then looks for something worth a spell. One that knows Freeze
+ * A caster regains mana, and now and then looks for something worth a spell. Advanced spells wait on
+ * the side's research. One that knows Freeze
  * keeps enough mana for it, spending only what's above that on its other spells.
  */
 export function updCaster(u: Ent, dt: number): void {
@@ -284,9 +289,10 @@ export function updCaster(u: Ent, dt: number): void {
   if (G.visualOnly) return;
   // a cheap clock: look every CAST_SCAN seconds, staggered by id
   if (Math.floor((G.gameT + u.id * 0.13) / CAST_SCAN) === Math.floor((G.gameT - dt + u.id * 0.13) / CAST_SCAN)) return;
-  const reserve = spells.includes('freeze') ? SPELL.freeze.mana : 0;
+  // advanced spells (Shield, Freeze) only once the side has researched them at its Arcane Temple
+  const reserve = spells.includes('freeze') && knowsSpell(u.team, 'freeze') ? SPELL.freeze.mana : 0;
   for (const s of spells) {
-    if (!ready(u, s)) continue;
+    if (!ready(u, s) || !knowsSpell(u.team, s)) continue;
     if (s !== 'freeze' && s !== 'douse' && (u.mana ?? 0) - SPELL[s].mana < reserve) continue;
     if (SPELL[s].on === 'enemy' && u.stance === 'passive') continue;
     const t = spellTarget(u, s);

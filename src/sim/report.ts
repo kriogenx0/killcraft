@@ -59,6 +59,9 @@ export function report(results: MatchResult[]): string {
   })));
   const heal = [1, 2, 3].map((h) => sides.flatMap((s) => (s.healAt[h] == null ? [] : [s.healAt[h] as number])));
   out.push('', `Healing research: level 1 by ${pct(heal[0].length, sides.length)} of sides (median ${mmss(quantile(heal[0], 0.5))}), level 2 by ${pct(heal[1].length, sides.length)}, level 3 by ${pct(heal[2].length, sides.length)}.`);
+  const spell = (sp: string) => sides.flatMap((s) => (s.spellAt?.[sp] == null ? [] : [s.spellAt[sp]]));
+  const temples = sides.filter((s) => (s.built.magetower ?? 0) > 0).length;
+  out.push('', `Spell research (Arcane Temple built by ${pct(temples, sides.length)} of sides): Shield by ${pct(spell('shield').length, sides.length)} (median ${mmss(quantile(spell('shield'), 0.5))}), Freeze by ${pct(spell('freeze').length, sides.length)} (median ${mmss(quantile(spell('freeze'), 0.5))}).`);
 
   out.push('', '## Economy (per side)', '');
   const minsAlive = sides.map((s) => Math.max(1, (s.outAt ?? results.find((r) => r.stats.includes(s))?.length ?? 1) / 60));

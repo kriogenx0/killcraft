@@ -2,8 +2,10 @@
 // on a well lets a side build the Engine Works, which lets it research the Industrial age at the
 // Town Hall, and the Modern age is then researched there for oil alone. Each age unlocks newer units and
 // structures, and older ones stay available.
-// The Hospital researches faster healing for organic units, and the Armory weapon and armor upgrades.
+// The Hospital researches faster healing for organic units, the Armory weapon and armor upgrades, and
+// the Arcane Temple the advanced spells (Shield, Freeze) that spellcasters can't cast until it has.
 import type { BldType } from './building.ts';
+import type { SpellType } from './spells.ts';
 
 export interface EraDef {
   name: string;
@@ -19,7 +21,7 @@ export const ERA: EraDef[] = [
 export const START_ERA = 0;
 export const LAST_ERA = ERA.length - 1;
 
-export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward'
+export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward' | 'shield' | 'freeze'
   | 'infWeapon1' | 'infWeapon2' | 'infWeapon3' | 'infArmor1' | 'infArmor2' | 'infArmor3'
   | 'vehWeapon1' | 'vehWeapon2' | 'vehWeapon3' | 'vehArmor1' | 'vehArmor2' | 'vehArmor3';
 
@@ -47,8 +49,10 @@ export interface TechDef {
   ward?: boolean;
   /** an Armory upgrade: the track and the level it reaches */
   upg?: { track: UpgradeTrack; level: number };
+  /** an advanced spell (Alex 2026-12-01): spellcasters that know it can't cast it until this is researched */
+  spell?: SpellType;
   /** the building that researches it, if not the Town Hall */
-  at?: 'hospital' | 'armory';
+  at?: 'hospital' | 'armory' | 'arcane';
   /** ore */
   cost: number;
   wood?: number;
@@ -102,10 +106,17 @@ export const TECH: Record<TechType, TechDef> = {
   vehArmor1: { name: 'Iron Banding', era: 0, upg: { track: 'vehArmor', level: 1 }, at: 'armory', cost: 350, wood: 200, t: 25, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage.' },
   vehArmor2: { name: 'Riveted Plate', era: 1, upg: { track: 'vehArmor', level: 2 }, at: 'armory', cost: 800, oil: 150, t: 40, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-20%).' },
   vehArmor3: { name: 'Composite Armor', era: 2, upg: { track: 'vehArmor', level: 3 }, at: 'armory', cost: 1400, oil: 300, t: 50, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-30%).' },
+  // advanced spells, at the Arcane Temple (Alex 2026-12-01: "Advanced spells require research"). Bloodlust,
+  // Slow and Douse are basic and always known; Freeze needs the Temple upgraded to Industrial
+  shield: { name: 'Warding Runes', era: 0, spell: 'shield', at: 'arcane', cost: 350, wood: 120, t: 30, requires: ['magetower'], desc: 'Teaches the Shield spell: Tide Callers and Archmages wrap friends under fire in a golden bubble that soaks up damage.' },
+  freeze: { name: 'Frost Lore', era: 1, spell: 'freeze', at: 'arcane', cost: 700, wood: 150, t: 45, requires: ['magetower'], desc: 'Teaches the Freeze spell: Tide Callers and Archmages lock a strong enemy in ice, so it can\'t move or fight. Needs the Arcane Temple upgraded to the Industrial age.' },
   ward: { name: 'Aether Ward', era: 0, ward: true, group: 'Aether', cost: 500, aether: 100, t: 40, requires: [], desc: 'Aether woven into the walls: your buildings take 10% less damage.' },
 };
 
 export const TECH_TYPES = Object.keys(TECH) as TechType[];
+
+/** Spells a caster can only cast once its side has researched them (the rest are always known). */
+export const ADVANCED_SPELLS = TECH_TYPES.flatMap((t) => (TECH[t].spell ? [TECH[t].spell!] : []));
 
 export const isTechType = (t: string): t is TechType => t in TECH;
 

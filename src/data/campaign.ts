@@ -39,7 +39,7 @@ export const UNLOCKS: Thing[][] = [
   // 8: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
   ['bertha'],
   // 9: magic (Alex: "Discover magic": the Arcane Temple and the spellcasters of the first two ages)
-  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch'],
+  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch', 'shield', 'freeze'],
   // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
   ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3',

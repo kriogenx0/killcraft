@@ -17,6 +17,8 @@ import { TS } from './const.ts';
 import { UNIT, UNIT_TYPES, isUnitType, type UnitType } from '../data/unit.ts';
 import { BUILDING, BLD_TYPES, isWall, type BldType } from '../data/building.ts';
 import { ERA, LAST_ERA, MAX_HEAL, TECH, TECH_TYPES, UPGRADE_TRACKS, isTechType, type TechType, type UpgradeTrack } from '../data/era.ts';
+import { SPELL } from '../data/spells.ts';
+import { knowsSpell } from './spells.ts';
 import { noUpgrades, upgradeOf } from './upgrade.ts';
 import { addUnit, bldLevel, countOf, hasBuilding, lowPower } from './entity.ts';
 import { MAX_WAYGATES } from '../data/aether.ts';
@@ -31,14 +33,14 @@ export type Buildable = UnitType | BldType | TechType;
 
 /** Most units a production line (Barracks, War Factory, Airfield...) can have queued at once, all types together. */
 export const QUEUE_MAX = 40;
-const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', naval: 'shipyard', tech: 'yard', hospital: 'hospital', armory: 'armory' };
-const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'naval', 'tech', 'hospital', 'armory'];
+const PRODUCER: Record<ProductionLine, BldType> = { structure: 'yard', infantry: 'barracks', vehicle: 'factory', air: 'airfield', naval: 'shipyard', tech: 'yard', hospital: 'hospital', armory: 'armory', arcane: 'magetower' };
+const LINES: ProductionLine[] = ['structure', 'infantry', 'vehicle', 'air', 'naval', 'tech', 'hospital', 'armory', 'arcane'];
 const FUNDS_NOTICE = 6;
 const SHORT_MSG = { ore: 'Not enough ore', wood: 'Not enough wood', oil: 'Not enough oil', aether: 'Not enough Aether' };
 const RES_NAME = { ore: 'ore', wood: 'wood', oil: 'oil', aether: 'Aether' };
 const lastFundsNotice: number[] = [];
 
-export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], naval: [], tech: [], hospital: [], armory: [] });
+export const emptyProduction = (): Production => ({ structure: [], infantry: [], vehicle: [], air: [], naval: [], tech: [], hospital: [], armory: [], arcane: [] });
 export const lineOf = (t: Buildable): ProductionLine => (isUnitType(t) ? UNIT[t].producer : isTechType(t) ? TECH[t].at ?? 'tech' : 'structure');
 const defOf = (t: Buildable) => (isUnitType(t) ? UNIT[t] : isTechType(t) ? TECH[t] : BUILDING[t]);
 /** Ore price. */
@@ -78,7 +80,7 @@ export const healOf = (team: number): number => G.heal[team] ?? 0;
 
 /** Research a team has queued (on any line), so the next level can queue behind it. */
 const queuedTech = (team: number): TechType[] =>
-  ([] as TechType[]).concat(...(['tech', 'hospital', 'armory'] as const).map((l) => (G.prod[team]?.[l] ?? []).map((it) => it.type).filter(isTechType)));
+  ([] as TechType[]).concat(...(['tech', 'hospital', 'armory', 'arcane'] as const).map((l) => (G.prod[team]?.[l] ?? []).map((it) => it.type).filter(isTechType)));
 
 /** A team's healing level once everything queued is done. */
 const plannedHeal = (team: number): number => Math.max(healOf(team), ...queuedTech(team).map((t) => TECH[t].heal ?? 0));
@@ -99,10 +101,13 @@ export function nextTech(team: number): TechType | null {
  * 2026-11-28): the second level of the Armory's and Hospital's research needs that building
  * upgraded once, the third level twice. The building that gates a research, if any.
  */
-export const techGate = (t: TechType): BldType | null => (TECH[t].era > 0 ? TECH[t].at ?? null : null);
+export const techGate = (t: TechType): BldType | null => { const at = TECH[t].at; return TECH[t].era > 0 && at ? PRODUCER[at] : null; };
 
 /** Is a research held back only because its building hasn't been upgraded far enough? */
 const techOpen = (team: number, t: TechType): boolean => { const b = techGate(t); return !b || bldLevel(team, b) >= TECH[t].era; };
+
+/** An advanced spell the side hasn't learned or queued, once its age allows it. */
+const spellNext = (team: number, t: TechType): boolean => { const s = TECH[t].spell; return !!s && !knowsSpell(team, s) && TECH[t].era <= eraOf(team) && !queuedTech(team).includes(t); };
 
 /** Is a research the next level (after any queued) of its line, as far as the team's age allows? */
 const techNext = (team: number, t: TechType): boolean => {
@@ -126,6 +131,11 @@ export function nextMech(team: number): TechType | null {
   return G.mech[team] ? null : TECH_TYPES.find((t) => TECH[t].mech && TECH[t].era <= eraOf(team) && !queuedTech(team).includes(t)) ?? null;
 }
 
+/** The advanced spells the Arcane Temple can research now: not learned or queued, and the age allows. */
+export function nextSpells(team: number): TechType[] {
+  return TECH_TYPES.filter((t) => { const s = TECH[t].spell; return !!s && !knowsSpell(team, s) && TECH[t].era <= eraOf(team) && techOpen(team, t) && !queuedTech(team).includes(t); });
+}
+
 /** The next level on each Armory track, after any queued, that the team's age and its Armory's upgrades allow. */
 export function nextUpgrades(team: number): TechType[] {
   return UPGRADE_TRACKS.flatMap((track) => TECH_TYPES.filter((t) => TECH[t].upg?.track === track && techNext(team, t) && techOpen(team, t)));
@@ -136,7 +146,7 @@ export function nextUpgrades(team: number): TechType[] {
  * in the sidebar with what it's waiting for). Only where that building stands.
  */
 export function lockedResearch(team: number): TechType[] {
-  const levels = TECH_TYPES.filter((t) => { const b = techGate(t); return !!b && hasBuilding(team, b) && techNext(team, t) && !techOpen(team, t) && revealed(team, t); });
+  const levels = TECH_TYPES.filter((t) => { const b = techGate(t); return !!b && hasBuilding(team, b) && (techNext(team, t) || spellNext(team, t)) && !techOpen(team, t) && revealed(team, t); });
   // the next age, once what it requires stands, while it waits on building upgrades
   const age = nextTech(team);
   if (age && revealed(team, age) && TECH[age].requires.every((r) => hasBuilding(team, r)) && ageNeeds(team, age).length) levels.push(age);
@@ -165,7 +175,8 @@ function prevLevel(t: TechType): TechType | null {
 
 /** Has the team finished this research? */
 function researched(team: number, t: TechType): boolean {
-  const { upg, heal, age, ward, mech } = TECH[t];
+  const { upg, heal, age, ward, mech, spell } = TECH[t];
+  if (spell) return knowsSpell(team, spell);
   return upg ? upgradeOf(team, upg.track) >= upg.level : heal != null ? healOf(team) >= heal : age != null ? eraOf(team) >= age : ward ? !!G.ward[team] : mech ? !!G.mech[team] : false;
 }
 
@@ -186,12 +197,13 @@ export function producersOf(team: number, line: ProductionLine): Ent[] {
   return at.length || line !== 'infantry' ? at : own('yard');
 }
 
-const isResearch = (line: ProductionLine): boolean => line === 'tech' || line === 'hospital' || line === 'armory';
+export const isResearch = (line: ProductionLine): boolean => line === 'tech' || line === 'hospital' || line === 'armory' || line === 'arcane';
 
 /** What can be added to a research line now: the next level of each upgrade, after any already queued. */
 function researchable(team: number, line: ProductionLine): TechType[] {
   if (!producerOf(team, line)) return [];
   if (line === 'armory') return nextUpgrades(team).filter((t) => revealed(team, t));
+  if (line === 'arcane') return nextSpells(team).filter((t) => revealed(team, t));
   if (line === 'hospital') return [nextHeal(team), nextMech(team)].filter((t): t is TechType => !!t);
   return [nextTech(team), nextWard(team)].filter((t): t is TechType => !!t && revealed(team, t) && TECH[t].requires.every((r) => hasBuilding(team, r)) && !ageNeeds(team, t).length);
 }
@@ -535,7 +547,13 @@ function deliverUnit(team: number, type: UnitType, b: Ent, announce: boolean): v
 }
 
 function advance(team: number, type: TechType): void {
-  const { age, heal, ward, mech, upg, name } = TECH[type];
+  const { age, heal, ward, mech, upg, spell, name } = TECH[type];
+  if (spell) {
+    G.spells[team] ??= [];
+    if (!G.spells[team].includes(spell)) G.spells[team].push(spell);
+    say(team, `${name} researched: spellcasters can cast ${SPELL[spell].name}`);
+    return;
+  }
   if (upg) {
     G.upg[team] ??= noUpgrades();
     G.upg[team][upg.track] = Math.max(G.upg[team][upg.track], upg.level);

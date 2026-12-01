@@ -9,7 +9,7 @@ import { BUILDING, REPAIR_SHARE, UPGRADE_BONUS, UPGRADE_HP, isUnitProducer, type
 import { power } from '../../game/entity.ts';
 import { TEND_RADIUS } from '../../game/unit.ts';
 import { GATHER, crewAt, gatherSetting, type GatherRes } from '../../game/autogather.ts';
-import { ERA, isTechType } from '../../data/era.ts';
+import { ADVANCED_SPELLS, ERA, TECH, TECH_TYPES, isTechType } from '../../data/era.ts';
 import { healRate } from '../../game/unit.ts';
 import { armorFactor, upgradeOf, weaponFactor } from '../../game/upgrade.ts';
 import { armySize, armySlow, available, healOf, isFighter, lineOf, nameOf, priceOf, timeText, unlocksAt, sitesOf, waitingFor, pendingNeeds, type Buildable } from '../../game/production.ts';
@@ -32,11 +32,11 @@ import { commandsHtml, type Command } from './components/command_button.ts';
 import { BUILDING_KEYS, COMMAND_KEYS, ESCORT_KEY, FOLLOW_KEY, FORMATION_KEY, RALLY_KEY, keyLabel } from './keyboard.ts';
 import { followable, followingSelection, toggleFollow } from './follow_cam.ts';
 import { V, canToggleFormation, ownSelected, spectating, toggleFormation, selectedUnits } from './view_state.ts';
-import { burning, cursed, frozen, lusting, poisoned, shielded, sludged, wet } from '../../game/spells.ts';
+import { knowsSpell, burning, cursed, frozen, lusting, poisoned, shielded, sludged, wet } from '../../game/spells.ts';
 import { armyShares } from '../../game/army.ts';
 import { alive } from '../../game/world.ts';
 import { REVIVE_PRICE, canPayRevive, fallenAllies } from '../../game/revive.ts';
-import { ELEMENT_DESC, ELEMENT_NAME, SPELL } from '../../data/spells.ts';
+import { ELEMENT_DESC, ELEMENT_NAME, SPELL, type SpellType } from '../../data/spells.ts';
 
 export interface HudEls {
   credits: HTMLElement;
@@ -412,7 +412,9 @@ function unitDetails(e: Ent): string {
   if (d.weapon && WEAPON[d.weapon].element) { const el = WEAPON[d.weapon].element!; rows.push(['Element', `${ELEMENT_NAME[el]}: ${ELEMENT_DESC[el]}`, true]); }
   if (d.spells?.length) {
     if (insight(e)) rows.push(['Mana', `${Math.floor(e.mana ?? 0)} / ${d.mana}`]);
-    rows.push(['Spells', d.spells.map((s) => `<b>${SPELL[s].name}</b> (${SPELL[s].mana}): ${SPELL[s].desc}`).join('<br>'), true]);
+    // advanced spells wait on the Arcane Temple's research
+    const unlearned = (s: SpellType) => { const t = TECH_TYPES.find((x) => TECH[x].spell === s); return knowsSpell(e.team, s) || !t ? '' : ` <i>(research ${TECH[t].name} at the Arcane Temple)</i>`; };
+    rows.push(['Spells', d.spells.map((s) => `<b>${SPELL[s].name}</b> (${SPELL[s].mana}): ${SPELL[s].desc}${unlearned(s)}`).join('<br>'), true]);
   }
   const fx = effectsOf(e);
   if (fx) rows.push(['Effects', fx, true]);
@@ -475,6 +477,7 @@ function buildingDetails(e: Ent): string {
     rows.push(['Troops', `Weapons ${lv('infWeapon')} · Armor ${lv('infArmor')}`, true], ['Machines', `Weapons ${lv('vehWeapon')} · Armor ${lv('vehArmor')}`, true]);
   }
   if (own && e.type === 'hospital') rows.push(['Healing', `Lvl ${healOf(e.team)}`]);
+  if (own && e.type === 'magetower') rows.push(['Spells', ADVANCED_SPELLS.map((s) => `${SPELL[s].name}${knowsSpell(e.team, s) ? ': learned' : ': not researched'}`).join(' · '), true]);
   const rallyNote = e.team === V.team && !spectating() && isUnitProducer(d.produces) ? 'Right-click or tap the ground to set this building\'s rally point. Rally point sets one for every building.' : '';
   return `<h3>${d.name}${enemy}</h3>${descHtml(d.desc, rallyNote)}${barHtml(e.hp / e.maxhp, 'health', 'Health')}${tableHtml(rows)}` +
     (own ? productionDetails(e) : '');

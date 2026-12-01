@@ -17,7 +17,8 @@ import { groupMove } from '../game/order.ts';
 import { rebuildBlk } from '../game/map.ts';
 import { UNIT, UNIT_TYPES, type UnitType } from '../data/unit.ts';
 import { BUILDING, type BldType } from '../data/building.ts';
-import { ERA } from '../data/era.ts';
+import { ADVANCED_SPELLS, ERA } from '../data/era.ts';
+import type { SpellType } from '../data/spells.ts';
 import { mulberry32 } from '../util/math.ts';
 
 /** Ore an Aether point is worth when pricing a unit for a duel (it's rare and never grows back). */
@@ -36,6 +37,9 @@ export const WARSHIPS = UNIT_TYPES.filter((t) => UNIT[t].weapon && UNIT[t].sea);
 /** Can units of this type be trained in this age? Creatures come in any age once captured. */
 export const inAge = (t: UnitType, age: number) => UNIT[t].era <= age && (UNIT[t].until ?? 99) > age;
 
+/** Advanced spells both sides know in a duel: all of them (researched), unless run with --unresearched. */
+let duelSpells: SpellType[] = ADVANCED_SPELLS;
+
 /** The open ground everyone fights on, or (`sea`) open water, with land west of `shore` when one is given. */
 function arena(seed: number, sea = false, shore = 0): void {
   for (const a of ais) a.on = false;
@@ -45,6 +49,7 @@ function arena(seed: number, sea = false, shore = 0): void {
   G.viewer = -1;
   G.human = [];
   initWorld(seed, 2);
+  G.spells = [duelSpells.slice(), duelSpells.slice()];
   G.ents = [];
   G.byId.clear();
   G.projs = [];
@@ -197,6 +202,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) args.set(argv[i].slice(2), argv[i + 1]?.startsWith('--') ? 'true' : argv[++i] ?? 'true');
   const budget = Number(args.get('budget') ?? 4000), reps = Number(args.get('reps') ?? 3);
   const only = args.get('only')?.split(',') as UnitType[] | undefined;
+  if (args.get('unresearched')) duelSpells = [];
   const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
   const scores = new Map<string, number>();
   const all: Duel[] = [];

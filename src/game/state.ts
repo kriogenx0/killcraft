@@ -87,7 +87,7 @@ export interface EscortOrder { t: 'escort'; tgt: number; sub: number | null; ang
 export interface BoardOrder { t: 'board'; tgt: number }
 export type Order = MoveOrder | AttackOrder | HarvestOrder | HealOrder | EscortOrder | BoardOrder;
 
-export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory';
+export type ProductionLine = 'structure' | 'infantry' | 'vehicle' | 'air' | 'naval' | 'tech' | 'hospital' | 'armory' | 'arcane';
 export interface ProductionItem {
   type: UnitType | BldType | TechType;
   /** 0..1 */
@@ -469,6 +469,8 @@ export const G = {
   ward: [] as boolean[],
   /** each team has researched Field Mechanics (Medics repair vehicles) */
   mech: [] as boolean[],
+  /** the advanced spells each team has researched at its Arcane Temple (data/era.ts ADVANCED_SPELLS) */
+  spells: [] as SpellType[][],
   /** each team's army rally point (world px; game/rally.ts), or null */
   rally: [] as (Point | null)[],
   /** each team's age of technology (index into ERA) */
