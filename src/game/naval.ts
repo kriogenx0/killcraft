@@ -66,14 +66,12 @@ function waterExits(tx: number, ty: number, s: number): number {
   return n;
 }
 
-/** Shipyard tiles that must be on dry land, and on the water (Alex: "Shipyards must be built on the shore"). */
-const ON_LAND = 3, ON_WATER = 3;
-
 /**
- * Can a Shipyard's footprint go here (apart from the reach and explored-ground checks)? It stands on
- * the shore: some of it on open beach and some out on the water, nothing in the way, with the beach
- * beside it for Workers to build from and open water beside it for ships to sail out on.
+ * Most Shipyard tiles that may be on dry land (Alex, 2026-12-01: "Shipyards should be built mostly
+ * in water, touching shore"): the rest of its 3x3 footprint is out on the open sea.
  */
+const MAX_LAND = 2;
+
 /** The open sea's tiles (bodies of water of SEA_BODY_MIN tiles or more), redone when the terrain is. */
 let sea: { ver: number; mw: number; open: Uint8Array } | null = null;
 export function openSeaAt(i: number): boolean {
@@ -85,6 +83,11 @@ export function openSeaAt(i: number): boolean {
   return !!sea.open[i];
 }
 
+/**
+ * Can a Shipyard's footprint go here (apart from the reach and explored-ground checks)? It stands out
+ * on the water against the shore: all or nearly all of it on open sea, nothing in the way, with the
+ * beach beside it for Workers to build from and open water beside it for ships to sail out on.
+ */
 export function shipyardFits(tx: number, ty: number, s: number): boolean {
   let land = 0, water = 0;
   for (let y = ty; y < ty + s; y++)
@@ -94,7 +97,7 @@ export function shipyardFits(tx: number, ty: number, s: number): boolean {
       else if (G.terr[i] === GRASS && !LAND_BLK[i]) land++;
       else return false;
     }
-  return land >= ON_LAND && water >= ON_WATER && shoreTiles(tx, ty, s) >= 2 && waterExits(tx, ty, s) >= 2;
+  return land <= MAX_LAND && water >= s * s - MAX_LAND && shoreTiles(tx, ty, s) >= 2 && waterExits(tx, ty, s) >= 2;
 }
 
 /** A side's finished Shipyards. */
