@@ -27,6 +27,8 @@ const ORE_PER_TILE = 5;
 const layer = new THREE.Group();
 let ore: THREE.InstancedMesh | null = null;
 let oil: THREE.InstancedMesh | null = null;
+/** Offshore oil slicks, drawn so they stand out on the water (Alex: "oil patches in the sea are hard to see"). */
+let slick: THREE.InstancedMesh | null = null;
 let fogTex: THREE.CanvasTexture | null = null;
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -142,6 +144,36 @@ export function animateWater(dt: number): void {
   ripples.offset.y = (ripples.offset.y + dt * 0.02) % 1;
 }
 
+/**
+ * An offshore oil slick: a black heart with a sheen of oily rainbow bands and a pale, ragged rim,
+ * fading out at the edge, so it reads clearly against blue water.
+ */
+function slickTexture(): THREE.CanvasTexture {
+  const N = 256, c = mkCanvas(N, N), g = ctx2d(c), img = g.createImageData(N, N), rnd = mulberry32(31);
+  const bumps = Array.from({ length: 7 }, () => [rnd() * Math.PI * 2, 0.04 + rnd() * 0.06, 2 + Math.floor(rnd() * 5)] as const);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const dx = x / N - 0.5, dy = y / N - 0.5, a = Math.atan2(dy, dx);
+      let edge = 0.44;
+      for (const [ph, amp, f] of bumps) edge += Math.sin(a * f + ph) * amp * 0.5;
+      const r = Math.hypot(dx, dy) / edge, o = (y * N + x) * 4;
+      if (r >= 1) { img.data[o + 3] = 0; continue; }
+      // rainbow sheen in bands that wobble round the heart
+      const band = Math.sin(r * 22 + Math.sin(a * 3) * 2) * 0.5 + 0.5, hue = (r * 2.2 + a / (Math.PI * 2) * 0.6) % 1;
+      const sheen = Math.max(0, r - 0.35) * band;
+      const rc = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (hue + 0)), gc = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (hue + 0.33)), bc = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (hue + 0.67));
+      let R = 14 + sheen * rc * 170, Gc = 12 + sheen * gc * 150, B = 18 + sheen * bc * 190;
+      // a pale, frothy rim
+      if (r > 0.86) { const t = (r - 0.86) / 0.14; R = R + (190 - R) * (1 - t) * 0.6; Gc = Gc + (170 - Gc) * (1 - t) * 0.6; B = B + (120 - B) * (1 - t) * 0.6; }
+      img.data[o] = R; img.data[o + 1] = Gc; img.data[o + 2] = B;
+      img.data[o + 3] = 255 * (r > 0.9 ? (1 - r) / 0.1 : 0.94);
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** An irregular, lumpy puddle (for oil seeping from a well). */
 function puddleGeometry(): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [];
@@ -188,6 +220,11 @@ export function initWorld3d(): void {
   oil.frustumCulled = false;
   oil.count = 0;
   layer.add(oil);
+  slick = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: slickTexture(), transparent: true, depthWrite: false, userData: { noSnow: true } }), 60);
+  slick.frustumCulled = false;
+  slick.renderOrder = 1.5; // over the water sheet
+  slick.count = 0;
+  layer.add(slick);
   // fog of war: the minimap's fog image stretched over the map, softly filtered
   fogTex = new THREE.CanvasTexture(fogCanvas());
   fogTex.magFilter = THREE.LinearFilter;
@@ -226,8 +263,9 @@ export function refreshOre(): void {
   ore.count = n;
   ore.instanceMatrix.needsUpdate = true;
   if (!oil) return;
-  // one dark pool at the heart of each well, shrinking as it's drained
-  let k = 0;
+  // one dark pool at the heart of each well, shrinking as it's drained; offshore slicks get their own sheen
+  let k = 0, ks = 0;
+  const sea = new Set((G.slicks ?? []).map(([x, y]) => y * MW + x));
   for (const [wx, wy] of [...mapLayout().oil, ...(G.slicks ?? [])]) {
     if (!G.vis[wy * MW + wx]) continue;
     let left = 0, n = 0;
@@ -236,10 +274,17 @@ export function refreshOre(): void {
     if (f <= 0.01) continue;
     const s = 0.6 + 2.2 * Math.sqrt(f), h = hash(wx * 3 + 1, wy * 5 - 2), px = wx + 0.5, pz = wy + 0.5;
     q.setFromAxisAngle(up, h * Math.PI * 2);
-    // an offshore slick floats on the water
+    if (sea.has(wy * MW + wx) && slick) {
+      // an offshore slick floats on the water, spread wide
+      const w = 1.6 + 2.6 * Math.sqrt(f);
+      m4.compose(v.set(px, WATER_LEVEL + 0.02, pz), q, sc.set(w * (1.1 + h * 0.3), 1, w));
+      slick.setMatrixAt(ks++, m4);
+      continue;
+    }
     m4.compose(v.set(px, Math.max(heightAt(px, pz), WATER_LEVEL + 0.005) + 0.035, pz), q, sc.set(s * (1.1 + h * 0.3), 1, s));
     oil.setMatrixAt(k++, m4);
   }
+  if (slick) { slick.count = ks; slick.instanceMatrix.needsUpdate = true; }
   oil.count = k;
   oil.instanceMatrix.needsUpdate = true;
 }

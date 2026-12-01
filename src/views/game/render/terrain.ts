@@ -95,6 +95,8 @@ function paintGround(g: CanvasRenderingContext2D): void {
       // oil-soaked earth around the wells
       const oil = clamp((oilAt(px, py) - 0.15) * 1.6 + (vnoise(px * 0.12 + 70, py * 0.12) - 0.5) * 0.7, 0, 0.9);
       if (oil > 0 && w <= 0.5) { r = lerp(r, 44, oil); gg = lerp(gg, 38, oil); b = lerp(b, 32, oil); }
+      // offshore oil: a black stain on the sea bed, so it shows on the radar too
+      else if (oil > 0) { const t = Math.min(1, oil * 1.6); r = lerp(r, 8, t); gg = lerp(gg, 8, t); b = lerp(b, 12, t); }
       if (G.snow && w <= 0.5) {
         // winter: snow over the land, thinner on steep ground and cliffs, with blue shadows in the hollows
         const drift = fbm(px * 0.01 + 17, py * 0.01 + 5), fine = vnoise(px * 0.08, py * 0.08);
