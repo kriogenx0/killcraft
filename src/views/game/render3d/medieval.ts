@@ -924,57 +924,6 @@ function blacksmith(team: number): Model {
   return { root, parts, height: 1.45 };
 }
 
-/**
- * Watchtower after the Medieval age: the same round tower with its ballista, rebuilt in the age's
- * materials. Industrial: brick with iron bands, an iron gallery and railing, lit windows. Modern: a
- * poured concrete shaft with a steel deck, railing, floodlight and antenna.
- */
-export function laterWatchtower(team: number, modern: boolean): Model {
-  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
-  const wall = modern ? M.concrete() : M.brick(), metal = modern ? M.steel() : M.iron();
-  root.add(mesh(cyl(0.44, 0.46, 0.05, 14), modern ? M.lightConcrete() : M.darkStone(), 0, 0.025, 0));
-  if (modern) root.add(mesh(cyl(0.3, 0.34, 1.05, 14), wall, 0, 0.56, 0));
-  else root.add(mesh(lathe([[0.38, 0], [0.34, 0.3], [0.3, 0.65], [0.29, 1.0]], 14), wall, 0, 0.04, 0));
-  if (!modern) for (const y of [0.35, 0.75]) root.add(mesh(cyl(0.355 - y * 0.08, 0.36 - y * 0.08, 0.035, 14), metal, 0, 0.04 + y, 0));
-  else root.add(mesh(cyl(0.315, 0.315, 0.05, 14), tm, 0, 0.75, 0));
-  // door and windows on the camera side
-  root.add(mesh(box(0.16, 0.28, 0.03), modern ? M.darkSteel() : M.darkWood(), 0, 0.2, modern ? 0.335 : 0.37));
-  for (const [a, y] of [[0.9, 0.6], [-0.9, 0.8], [Math.PI, 0.6], [Math.PI / 2, 0.95]] as const) {
-    const r = (modern ? 0.32 : 0.33 - y * 0.04) + 0.005;
-    root.add(rot(mesh(box(0.03, modern ? 0.06 : 0.12, modern ? 0.14 : 0.07), modern ? M.glass() : M.window(), Math.cos(a) * r, y, Math.sin(a) * r), 0, -a, 0));
-  }
-  // the gallery: a metal deck on brackets with a railing
-  root.add(mesh(cyl(0.4, 0.3, 0.1, 14), modern ? M.lightConcrete() : metal, 0, 1.07, 0));
-  root.add(mesh(cyl(0.42, 0.42, 0.04, 14), modern ? M.darkSteel() : metal, 0, 1.14, 0));
-  root.add(mesh(cyl(0.3, 0.3, 0.02, 14), modern ? M.metalRoof() : M.darkWood(), 0, 1.165, 0));
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    root.add(mesh(box(0.018, 0.18, 0.018), metal, Math.cos(a) * 0.4, 1.25, Math.sin(a) * 0.4));
-  }
-  root.add(mesh(torus(0.4, 0.012, Math.PI * 2, 3, 24).clone().rotateX(Math.PI / 2), metal, 0, 1.34, 0));
-  root.add(mesh(torus(0.4, 0.008, Math.PI * 2, 3, 24).clone().rotateX(Math.PI / 2), metal, 0, 1.25, 0));
-  if (!modern) for (const a of [Math.PI / 2 + 0.6, Math.PI / 2 - 0.6]) {
-    root.add(rot(mesh(box(0.12, 0.2, 0.01), tm, Math.cos(a) * 0.41, 1.2, Math.sin(a) * 0.41), 0, -a + Math.PI / 2, 0));
-  }
-  else for (const a of [Math.PI / 2 + 0.6, Math.PI / 2 - 0.6]) root.add(rot(mesh(box(0.14, 0.06, 0.01), tm, Math.cos(a) * 0.43, 1.12, Math.sin(a) * 0.43), 0, -a + Math.PI / 2, 0));
-  const { head, bolt } = ballista(team);
-  head.position.y = 1.17;
-  parts.turret = head;
-  parts.barrel = bolt;
-  root.add(head);
-  // a mast: a lantern and pennant (Industrial), a floodlight and antenna (Modern)
-  root.add(mesh(cyl(0.012, 0.012, 0.6, 5), metal, -0.28, 1.45, -0.28));
-  if (modern) {
-    root.add(rot(mesh(box(0.1, 0.07, 0.06), M.darkSteel(), -0.25, 1.6, -0.25), 0, 0, 0.3));
-    root.add(rot(mesh(box(0.08, 0.05, 0.01), M.lamp(), -0.2, 1.6, -0.22), 0, 0, 0.3));
-    root.add(mesh(cyl(0.004, 0.006, 0.4, 4), M.steel(), -0.28, 1.95, -0.28));
-  } else {
-    root.add(mesh(cyl(0.03, 0.025, 0.06, 6), M.lamp(), -0.28, 1.5, -0.24));
-    root.add(mesh(box(0.2, 0.12, 0.01), tm, -0.18, 1.68, -0.28));
-  }
-  return { root, parts, height: 1.6 };
-}
-
 export function medievalBuilding(type: Exclude<BldType, 'shipyard' | 'oilrig' | 'airfield' | 'flak' | 'hospital' | 'armory' | 'magetower' | AetherBld | 'palisade' | 'stonewall' | 'concretewall' | 'pillbox' | 'atturret' | 'bertha'>, team: number, stage: 'wood' | 'stone'): Model {
   if (stage === 'wood') {
     switch (type) {

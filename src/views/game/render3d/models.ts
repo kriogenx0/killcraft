@@ -11,7 +11,7 @@ import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { isAetherBld, type AetherBld, type BldType } from '../../../data/building.ts';
 import { aetherBuilding } from './aether3d.ts';
 import { across, along, group, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
-import { infirmary, laterWatchtower, medievalBuilding, smithy } from './medieval.ts';
+import { infirmary, medievalBuilding, smithy } from './medieval.ts';
 import { bertha, missileTurret, pillbox, wallModel } from './defenses.ts';
 import { oilRig, shipModel, shipyard } from './ships3d.ts';
 import { airfield, balloon, biplane, carrier, drone, fighter, flak, helicopter, hornet, striker } from './aircraft.ts';
@@ -1473,6 +1473,79 @@ function derrick(team: number): Model {
   return { root, parts, height: 1.75 };
 }
 
+/**
+ * Oil Derrick, Modern: not a nodding pumpjack but a drilling site. A tall orange steel lattice derrick
+ * on a raised drill floor, a crew doghouse, a wellhead "christmas tree" of valves out front, white
+ * storage tanks with team bands, and a rack of drill pipe.
+ */
+function modernDerrick(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  const orange = mat('#e06a1c', { rough: 0.5, metal: 0.4 }), red = mat('#c42a22', { rough: 0.6 });
+  root.add(pad(2));
+  kerb(root, 2);
+  // substructure and drill floor
+  const dx = -0.3, dz = -0.25, floor = 0.38;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.06, floor - 0.06, 0.06), orange, dx + sx * 0.3, 0.06 + (floor - 0.06) / 2, dz + sz * 0.3));
+  for (const s of [-1, 1]) root.add(rod([dx - 0.3, 0.08, dz + s * 0.3], [dx + 0.3, floor - 0.02, dz + s * 0.3], 0.015, orange, 4));
+  root.add(mesh(box(0.72, 0.05, 0.72), M.darkSteel(), dx, floor, dz));
+  for (const s of [-1, 1]) root.add(mesh(box(0.72, 0.012, 0.012), M.hazard(), dx, floor + 0.12, dz + s * 0.35));
+  // stairs up to the floor
+  root.add(rot(mesh(box(0.14, 0.02, 0.5), M.darkSteel(), dx + 0.45, floor / 2 + 0.04, dz + 0.5), 0.75, 0, 0));
+  // the derrick: a tapering lattice tower
+  const base = floor + 0.025, top = 2.15, wb = 0.28, wt = 0.06;
+  const at = (t: number, sx: number, sz: number): [number, number, number] => {
+    const w = wb + (wt - wb) * t;
+    return [dx + sx * w, base + (top - base) * t, dz + sz * w];
+  };
+  const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of corners) root.add(rod(at(0, sx, sz), at(1, sx, sz), 0.022, orange, 5));
+  const LV = 7;
+  for (let k = 0; k < LV; k++) {
+    const t0 = k / LV, t1 = (k + 1) / LV;
+    for (let c = 0; c < 4; c++) {
+      const [ax, az] = corners[c], [bx, bz] = corners[(c + 1) % 4];
+      root.add(rod(at(t1, ax, az), at(t1, bx, bz), 0.011, orange, 4));
+      root.add(rod(at(t0, ax, az), at(t1, bx, bz), 0.008, orange, 4));
+    }
+  }
+  root.add(mesh(box(0.2, 0.1, 0.2), M.darkSteel(), dx, top + 0.05, dz)); // crown block
+  root.add(mesh(box(0.12, 0.14, 0.1), M.hazard(), dx, base + 0.85, dz)); // travelling block / top drive
+  root.add(mesh(cyl(0.006, 0.006, top - base - 0.95, 4), M.dark(), dx, (top + base + 0.95) / 2, dz));
+  root.add(mesh(cyl(0.02, 0.02, 0.75, 6), M.steel(), dx, base + 0.4, dz));
+  root.add(mesh(sph(0.025, 6, 4), M.redLamp(), dx, top + 0.12, dz));
+  // the doghouse: a steel crew cabin by the floor
+  root.add(mesh(box(0.38, 0.26, 0.3), M.white(), dx + 0.15, 0.19, dz - 0.62));
+  root.add(mesh(box(0.39, 0.03, 0.31), tm, dx + 0.15, 0.335, dz - 0.62));
+  windows(root, dx + 0.05, dx + 0.25, 2, 0.22, dz - 0.465, 0.08, 0.07);
+  // wellhead christmas tree out front
+  const wx = -0.2, wz = 0.55;
+  root.add(mesh(cyl(0.08, 0.1, 0.08, 10), M.darkSteel(), wx, 0.1, wz));
+  for (let i = 0; i < 3; i++) {
+    root.add(mesh(box(0.08, 0.08, 0.08), red, wx, 0.18 + i * 0.1, wz));
+    root.add(rot(mesh(torus(0.04, 0.008, Math.PI * 2, 3, 10), M.darkSteel(), wx, 0.18 + i * 0.1, wz + 0.06), 0, 0, 0));
+  }
+  root.add(mesh(cyl(0.025, 0.025, 0.06, 8), M.darkSteel(), wx, 0.48, wz));
+  root.add(along(mesh(cyl(0.022, 0.022, 0.5, 8), M.steel(), wx + 0.25, 0.28, wz)));
+  root.add(rod([wx + 0.5, 0.28, wz], [0.55, 0.12, -0.1], 0.022, M.steel(), 6));
+  // white storage tanks with team bands
+  for (const [x, z] of [[0.62, -0.25], [0.62, -0.7]] as const) {
+    root.add(mesh(cyl(0.2, 0.2, 0.52, 18), M.white(), x, 0.32, z));
+    root.add(mesh(cyl(0.205, 0.205, 0.06, 18), tm, x, 0.44, z));
+    root.add(mesh(cone(0.2, 0.06, 18), M.lightConcrete(), x, 0.61, z));
+    root.add(mesh(box(0.03, 0.5, 0.012), M.darkSteel(), x - 0.2, 0.32, z));
+  }
+  // a rack of drill pipe
+  for (const s of [-1, 1]) root.add(mesh(box(0.05, 0.12, 0.3), M.darkSteel(), 0.25 + s * 0.3, 0.12, 0.62));
+  for (let i = 0; i < 4; i++) root.add(along(mesh(cyl(0.025, 0.025, 0.8, 8), M.steel(), 0.25, 0.2, 0.52 + i * 0.065)));
+  for (let i = 0; i < 3; i++) root.add(along(mesh(cyl(0.025, 0.025, 0.8, 8), M.steel(), 0.25, 0.245, 0.555 + i * 0.065)));
+  // flag on the crown
+  root.add(mesh(cyl(0.01, 0.01, 0.3, 5), M.darkSteel(), dx, top + 0.25, dz));
+  const flag = group(dx, top + 0.33, dz, mesh(box(0.24, 0.13, 0.01), tm, 0.12, 0, 0));
+  parts.flag = flag;
+  root.add(flag);
+  return { root, parts, height: 2.5 };
+}
+
 /** A Hospital is a barracks-sized ward with a red-cross sign out front. */
 function hospital(m: Model): Model {
   const red = mat('#c42a22', { rough: 0.7 }), h = Math.max(0.7, m.height * 0.8);
@@ -1547,10 +1620,10 @@ function makeBuilding(type: Exclude<BldType, 'shipyard' | 'oilrig' | 'airfield' 
     case 'barracks': return modernBarracks(team);
     case 'factory': return factory(team);
     case 'turret': return turret(team);
-    case 'tower': return laterWatchtower(team, true);
+    case 'tower': return smoothTower(team);
     case 'mill': return modernSawmill(team);
     case 'camp': return modernDepot(team);
-    case 'derrick': return derrick(team);
+    case 'derrick': return modernDerrick(team);
     case 'works': return engineWorks(team);
   }
 }
@@ -2161,6 +2234,22 @@ function modernHospital(team: number): Model {
   return { root, parts, height: 1.3 };
 }
 
+/** The Modern Watchtower: the Industrial stone tower smoothed out, poured concrete with steel trim (the ballista stays timber). */
+function smoothTower(team: number): Model {
+  const m = medievalBuilding('tower', team, 'stone');
+  const smooth = mat('#cfcbc2', { rough: 0.75 }), trim = mat('#a9a59c', { rough: 0.8 });
+  const swap = new Map<THREE.Material, THREE.Material>([
+    [M.dressedStone(), smooth], [M.stone(), smooth], [M.darkStone(), trim],
+    [M.darkWood(), M.darkSteel()], [M.timber(), M.steel()], [M.iron(), M.darkSteel()], [M.dirt(), M.lightConcrete()],
+  ]);
+  const keep = new Set<THREE.Object3D>();
+  m.parts.turret?.traverse((o) => keep.add(o));
+  m.root.traverse((o) => {
+    if (o instanceof THREE.Mesh && !keep.has(o)) o.material = swap.get(o.material as THREE.Material) ?? o.material;
+  });
+  return m;
+}
+
 /** Industrial-age surfaces: the modern layouts in brick, cast iron and slate, before concrete. */
 function industrial(m: Model): Model {
   const swap = new Map<THREE.Material, THREE.Material>([
@@ -2215,8 +2304,9 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
     return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team))) : modernHospital(team)));
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
-  // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is concrete and steel
-  if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? laterWatchtower(team, true) : medievalBuilding('tower', team, 'stone')));
+  // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  if (type === 'derrick' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => industrial(derrick(team)));
+  if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? smoothTower(team) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {
     const make = { mill: [steamSawmill, modernSawmill], camp: [brickDepot, modernDepot], barracks: [(t: number) => industrial(barracks(t)), modernBarracks] }[type][lk - 2];
     return cached(`b:${type}:${team}:${lk}`, () => make(team));
