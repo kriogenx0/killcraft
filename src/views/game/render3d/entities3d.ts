@@ -3,7 +3,7 @@
 import { inHail } from '../../../game/weather.ts';
 import { updateBuildZone } from './build_zone3d.ts';
 import * as THREE from 'three';
-import { G, allied, loadOf, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
+import { G, allied, isOrganic, loadOf, unitDef, valid, type Cargo, type Decal, type Ent } from '../../../game/state.ts';
 import { WOOD_LOAD } from '../../../data/economy.ts';
 import { MH, MW, TS, floatable } from '../../../game/const.ts';
 import { BUILDING, isWall, type BldType } from '../../../data/building.ts';
@@ -676,7 +676,8 @@ export function syncEntities(dt: number): void {
 
 // ---- a subtle red flash on a unit when it's struck ----
 
-const HIT_RED = new THREE.Color('#ff2010'), HIT_GLOW = 0.3, HIT_FADE = 280; // peak share of red; fade in ms
+// machines (tanks, aircraft, ships, cyborgs) flash a hot metal glow, never blood red (Alex 2026-12-01)
+const HIT_RED = new THREE.Color('#ff2010'), HIT_METAL = new THREE.Color('#ffd9a0'), HIT_GLOW = 0.3, HIT_FADE = 280; // peak share of red; fade in ms
 type Lit = THREE.Material & { emissive: THREE.Color; emissiveIntensity: number };
 interface HitState { mats: { m: Lit; e: THREE.Color; i: number }[]; at: number; on: boolean; orig: [THREE.Mesh, THREE.Material | THREE.Material[]][] }
 
@@ -701,6 +702,9 @@ function hitState(m: Model): HitState {
   return h;
 }
 
+/** soldiers, creatures and demons, as opposed to machines */
+const living = (e: Ent): boolean => e.kind === 'unit' && !unitDef(e).cyborg && (isOrganic(e) || !!unitDef(e).beast || !!unitDef(e).demon);
+
 function hitFlash(m: Model, e: Ent): void {
   let h = m.root.userData.hit as HitState | undefined;
   const now = performance.now();
@@ -718,10 +722,11 @@ function hitFlash(m: Model, e: Ent): void {
     if (!m.root.userData.stone) dropHit(m);
     return;
   }
+  const hitCol = living(e) ? HIT_RED : HIT_METAL;
   for (const { m: mt, e: e0, i } of h.mats) {
     mt.emissive.copy(e0);
     if (tint) mt.emissive.lerp(tint[0], tint[1]);
-    mt.emissive.lerp(HIT_RED, HIT_GLOW * k);
+    mt.emissive.lerp(hitCol, HIT_GLOW * k);
     mt.emissiveIntensity = lerp(i, Math.max(i, 1), Math.max(k, tint ? tint[1] : 0));
   }
   h.on = k > 0 || !!tint;
