@@ -75,7 +75,7 @@ describe('when attacked', () => {
   it('from the attack mode: Move & attack follows orders, Attack & Pursue pursues, Don\'t attack evades; Workers and Harvesters evade, Medics carry on', () => {
     openField();
     const unitOn = (type: Parameters<typeof addUnit>[0], stance: Stance) => { const u = addUnit(type, 0, 20 * TS, 20 * TS); applyCommand(0, { c: 'stance', ids: [u.id], stance }); return u; };
-    expect(reactOf(addUnit('rifleman', 0, 20 * TS, 20 * TS))).toBe('hold'); // a person's troops start on Move & attack
+    expect(reactOf(addUnit('rifleman', 0, 20 * TS, 20 * TS))).toBe('pursue'); // a person's troops start on Attack & Pursue too (Alex, 2026-12-01)
     expect(reactOf(addUnit('rifleman', 1, 20 * TS, 22 * TS))).toBe('pursue'); // the computer's on Attack & Pursue
     expect(reactOf(unitOn('rifleman', 'skirmish'))).toBe('hold');
     expect(reactOf(unitOn('rifleman', 'engage'))).toBe('pursue');
@@ -94,7 +94,7 @@ describe('when attacked', () => {
     expect(restoreWorld(structuredClone(captureWorld()))).toBe(true);
     const w = G.byId.get(v.id)!;
     expect(w.react).toBeUndefined();
-    expect(reactOf(w)).toBe('hold');
+    expect(reactOf(w)).toBe('pursue');
   });
 
   it('Attack & Pursue: goes after the attacker', () => {
@@ -137,6 +137,7 @@ describe('when attacked', () => {
   it('Move & attack: on its way somewhere, it never turns aside to chase an enemy it sees', () => {
     openField();
     const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 30.5 * TS, 35.5 * TS);
+    u.stance = 'skirmish';
     foe.react = 'hold';
     const { off } = sendPast(u, 60);
     expect(off).toBeLessThan(1);
@@ -146,6 +147,7 @@ describe('when attacked', () => {
   it('Move & attack: sent somewhere, it keeps going while shot at and fires on the way', () => {
     openField();
     const u = addUnit('rifleman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('rifleman', 1, 26.5 * TS, 32.5 * TS);
+    u.stance = 'skirmish';
     foe.react = 'hold';
     const { fought } = sendPast(u, 60);
     expect(u.dead).toBe(false);
@@ -157,6 +159,7 @@ describe('when attacked', () => {
   it('Move & attack: a melee unit sent somewhere and hit on the way never stops to fight its attacker', () => {
     openField();
     const u = addUnit('swordsman', 0, 20.5 * TS, 30.5 * TS), foe = addUnit('swordsman', 1, 22.5 * TS, 30.5 * TS);
+    u.stance = 'skirmish';
     foe.react = 'hold';
     const { fought } = sendPast(u);
     expect(fought).toBe(false);

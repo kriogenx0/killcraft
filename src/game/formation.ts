@@ -9,7 +9,8 @@
 // and drop back behind it, so the block files through and spreads out again beyond. A unit far from
 // its place, or with no straight way to it, finds its own path there. Once the centre reaches the
 // goal, everyone walks to their spot in the final block (order.ts formationSlots).
-import { G, blkAt, isAir, tileOf, unitDef, type Ent, type Tile } from './state.ts';
+import { G, blkAt, isAir, tileOf, unitDef, valid, type Ent, type Tile } from './state.ts';
+import { canAttack } from './combat.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { findPath, los, nearestFree, pathFor } from './path.ts';
 
@@ -35,6 +36,13 @@ interface Form {
   /** everyone's place this tick, and the tick it was worked out */
   lay?: Map<number, Spot>;
   layT: number;
+  /** how far (px) the block draws up beyond its spots at the goal, so nobody there walks back to theirs */
+  shift?: number;
+  /** the way the block faces at the goal */
+  hx: number;
+  hy: number;
+  /** some of it was fighting last tick (it forms up afresh once that's over) */
+  fought?: boolean;
   /** set by layout when the block had to file (a row split for narrow ground, or the tail held) */
   narrowed?: boolean;
 }
@@ -58,6 +66,12 @@ const MARCH = 0.9;
  * standing still and the march sets off in shape, instead of chasing places that walk away from them.
  */
 const FORMED = 0.15, FORM_CREEP = 0.15, FORM_MAX = 4;
+/** The most (tiles) a block draws up beyond its spots at the goal, so nobody walks back to theirs. */
+const SHIFT_MAX = 4;
+/** How near (tiles) an enemy the block is fighting must be for the rest of it on Attack & Pursue to join in. */
+const JOIN = 10;
+/** The furthest (tiles) the block moves on to form up again after a fight. */
+const REFORM_MAX = 6;
 
 /** Start a formation march: the route from the group's middle to (gx, gy), and each unit's place. */
 export function startForm(fid: number, us: Ent[], slots: [number, number][], gx: number, gy: number, pace: number, heading: number): void {
@@ -113,11 +127,10 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   // whoever is furthest ahead of theirs is level with them, so the rest hurry forward to theirs.
   // (Never more than the block's depth on, nor past the goal.)
   const lx = pts[1][0] - pts[0][0], ly = pts[1][1] - pts[0][1], ll = Math.hypot(lx, ly) || 1;
-  const depth = Math.max(...[...at.values()].map((p) => p.back)) - Math.min(...[...at.values()].map((p) => p.back));
   let s0 = 0;
   for (const u of ground) s0 = Math.max(s0, ((u.x - pts[0][0]) * lx + (u.y - pts[0][1]) * ly) / ll + (at.get(u.id) as Place).back * TS);
-  s0 = Math.min(s0, (depth + 1) * TS, cum[cum.length - 1] * 0.5, jump.findIndex((j) => j) > 0 ? cum[jump.findIndex((j) => j)] : Infinity);
-  forms.set(fid, { pts, cum, jump, s: s0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1 });
+  s0 = Math.min(s0, cum[cum.length - 1] * 0.5, jump.findIndex((j) => j) > 0 ? cum[jump.findIndex((j) => j)] : Infinity);
+  forms.set(fid, { pts, cum, jump, s: s0, t: G.gameT, pace: pace * MARCH * TS, at, rows: [...rows.values()].sort((a, b) => a.back - b.back), half, t0: G.gameT, formed: false, layT: -1, hx: fx, hy: fy });
   // starting in narrow ground (strung out through a gap, a canyon, a bridge): there's no room to
   // draw up here, so it doesn't wait to form up: it files on in order and draws up beyond
   const f = forms.get(fid) as Form;
@@ -222,21 +235,12 @@ function settled(f: Form, u: Ent, p: Spot): boolean {
   if (unitLeg(f, u) !== p.leg) return false;
   const d = Math.hypot(p.x - u.x, p.y - u.y);
   if (d <= IN_PLACE * TS) return true;
-  // standing further along the route than its place, and not far off it: let the place come to it
-  // (only for a while: one that the place never reaches, shoved on by the ranks behind, goes back to it)
+  // standing further along the route than its place, and not off to one side of it: let the place
+  // come to it. Never back to it (Alex, 2026-12-01: "the most awkward part of formations is units
+  // moving away from target destination")
   const ahead = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy, side = Math.abs((u.x - p.x) * -p.dy + (u.y - p.y) * p.dx);
-  if (!(ahead > 0 && side <= IN_PLACE * TS && d < AHEAD_FAR * TS)) { aheadSince.delete(u); return false; }
-  const w = aheadSince.get(u);
-  if (!w || w.t > G.gameT || G.gameT - w.t > AHEAD_MAX + 1) { aheadSince.set(u, { t: G.gameT, d }); return true; }
-  // the place is coming: keep waiting (restarting the clock); not getting nearer: go back to it
-  if (d < w.d - TS * 0.5) { aheadSince.set(u, { t: G.gameT, d }); return true; }
-  return G.gameT - w.t <= AHEAD_MAX;
+  return ahead > 0 && side <= IN_PLACE * TS;
 }
-/** when each unit began waiting ahead of its place for it to come by and how far off it was, and how long (s) it waits for it to come nearer */
-const aheadSince = new WeakMap<Ent, { t: number; d: number }>();
-const AHEAD_MAX = 2;
-/** A unit up to this many tiles ahead of its place waits for it rather than walking back. */
-const AHEAD_FAR = 6;
 
 /** Members still marching: alive, and on this formation's move order (not off fighting something). */
 const marching = (fid: number) => G.ents.filter((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !e.order.sub);
@@ -247,7 +251,39 @@ function advance(fid: number, f: Form): void {
   f.t = G.gameT;
   if (dt <= 0) return;
   const us = marching(fid).filter((u) => f.at.has(u.id));
-  if (!us.length) { forms.delete(fid); return; }
+  // members stopped to fight something on the way (Attack & Pursue)
+  const fighting = G.ents.some((e) => !e.dead && e.order?.t === 'move' && e.order.fid === fid && !!e.order.sub && f.at.has(e.id));
+  if (!us.length && !fighting) { forms.delete(fid); return; }
+  // the block halts while any of it is fighting (Alex, 2026-12-01: "formations are still behaving oddly,
+  // especially when attacked"): the rest don't march off and leave them, the enemy comes within reach
+  // of more of them, and once it's dealt with they fall back in and the march goes on
+  if (fighting) {
+    f.lay = undefined;
+    // and the rest of it on Attack & Pursue joins in: each takes on the nearest enemy that one of the
+    // block is fighting, if it's near (so the whole block fights it, not one or two while the rest wait)
+    const foes: Ent[] = [];
+    for (const e of G.ents) {
+      const t = !e.dead && e.order?.t === 'move' && e.order.fid === fid && e.order.sub ? valid(e.order.sub) : null;
+      if (t && !foes.includes(t)) foes.push(t);
+    }
+    for (const u of us) {
+      if (u.stance !== 'engage' || !unitDef(u).weapon) continue;
+      let best: Ent | null = null, bd = JOIN * TS;
+      for (const t of foes) { const d = Math.hypot(t.x - u.x, t.y - u.y); if (d < bd && canAttack(u, t)) { best = t; bd = d; } }
+      if (best && u.order?.t === 'move') { u.order.sub = best.id; u.path = null; }
+    }
+    f.fought = true;
+    return;
+  }
+  if (f.fought) {
+    // the fight's over: the block forms up again where nobody has to turn back for their place, the
+    // same way it does setting off (whoever ended up furthest on along the way is level with theirs)
+    f.fought = false; f.formed = false; f.t0 = G.gameT;
+    const a = along(f, f.s), j = f.jump.findIndex((x, i) => x && f.cum[i] > f.s);
+    let ds = 0;
+    for (const u of us) if (unitLeg(f, u) === a.leg) ds = Math.max(ds, (u.x - a.x) * a.dx + (u.y - a.y) * a.dy + (f.at.get(u.id) as Place).back * TS);
+    f.s = Math.min(f.s + Math.min(ds, REFORM_MAX * TS), j > 0 ? f.cum[j] : Infinity, f.cum[f.cum.length - 1]);
+  }
   const lay = spots(fid, f);
   const out = us.filter((u) => { const p = lay.get(u.id); return p && !settled(f, u, p); }).length;
   f.lay = undefined;
@@ -281,9 +317,33 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   if (!f || !p) return null;
   if (f.t !== G.gameT) advance(o.fid, f);
   if (!forms.has(o.fid)) return null;
+  // just sent to join the block's fight: it takes it on from next tick
+  if (o.sub) return false;
   // the centre is at the goal: on to its spot in the final block
   if (f.s >= f.cum[f.cum.length - 1]) {
-    if (released.get(u) !== o.fid) { released.set(u, o.fid); u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy); }
+    if (released.get(u) !== o.fid) {
+      released.set(u, o.fid);
+      // the block draws up as far on past the goal as whoever is furthest beyond their spot (up to
+      // SHIFT_MAX tiles), so nobody turns back to reach theirs: everyone else steps forward to theirs
+      const dx = f.hx, dy = f.hy, l = 1;
+      if (f.shift == null) {
+        let sh = 0;
+        for (const e of G.ents) {
+          const eo = e.order;
+          if (e.dead || eo?.t !== 'move' || eo.fid !== o.fid || isAir(e)) continue;
+          sh = Math.max(sh, ((e.x - (eo.gx + 0.5) * TS) * dx + (e.y - (eo.gy + 0.5) * TS) * dy) / l);
+        }
+        // (in whole tiles: one a little past its spot is in place)
+        f.shift = Math.min(Math.round(sh / TS), SHIFT_MAX) * TS;
+      }
+      if (f.shift > TS * 0.5) {
+        let tx = tileOf((o.gx + 0.5) * TS + (dx / l) * f.shift), ty = tileOf((o.gy + 0.5) * TS + (dy / l) * f.shift);
+        tx = Math.max(0, Math.min(MW - 1, tx)); ty = Math.max(0, Math.min(MH - 1, ty));
+        // (only onto open ground it can walk straight to: a spot the block can't draw up on stays put)
+        if (!G.blk[ty * MW + tx] && walkable(G.terr[ty * MW + tx]) && los(u.x, u.y, (tx + 0.5) * TS, (ty + 0.5) * TS, 4)) { o.gx = tx; o.gy = ty; }
+      }
+      u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy);
+    }
     return null;
   }
   const sp = spots(o.fid, f).get(u.id);
@@ -297,12 +357,17 @@ export function formStep(u: Ent, dt: number, step: number, steer: (tx: number, t
   // left behind somewhere the tail can't stand (over a river, through a gate): make for where the march began
   let [x, y] = sp.hold ? f.pts[0] : [sp.x, sp.y];
   if (!sp.hold && unitLeg(f, u) === sp.leg) {
-    // its place is behind it but off to one side (the block narrowing for a gap): step across into
-    // line with it, not back to it, and wait there for it to come by
-    const ahead = (u.x - x) * sp.dx + (u.y - y) * sp.dy;
-    if (ahead > IN_PLACE * TS && ahead < AHEAD_FAR * TS) {
-      const lx = x + sp.dx * ahead, ly = y + sp.dy * ahead;
-      if (open(lx, ly) && los(u.x, u.y, lx, ly, 4)) [x, y] = [lx, ly];
+    // never a step away from where it's going: a place behind it (the block narrowing for a gap, or
+    // turned) it only steps across into line with, and waits there for it to come by
+    const along = (x - u.x) * sp.dx + (y - u.y) * sp.dy;
+    if (along < -0.25 * TS) {
+      const lx = x - sp.dx * along, ly = y - sp.dy * along;
+      if (Math.hypot(lx - u.x, ly - u.y) <= IN_PLACE * TS || !open(lx, ly) || !los(u.x, u.y, lx, ly, 4)) {
+        u.moving = false;
+        u.face = turnTo(u.face, Math.atan2(sp.dy, sp.dx), unitDef(u).turn * dt);
+        return false;
+      }
+      [x, y] = [lx, ly];
     }
   }
   const d = Math.hypot(x - u.x, y - u.y);

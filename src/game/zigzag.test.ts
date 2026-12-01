@@ -22,7 +22,7 @@ const check = (group: string, map: string, foes = false, seed = 1, inChoke = fal
   expect(r.stuck).toBe(0);
   expect(r.secs).toBeLessThan(LIMIT[map]);
   // and nobody turns back far for their place (Alex, 2026-11-30: "units go too far back when in formation")
-  expect(r.back).toBeLessThan(map === 'open' ? 0.4 : 1.5);
+  expect(r.back).toBeLessThan(map === 'open' && !foes ? 0.05 : 0.25); // (with foes, turning to fight one is Attack & Pursue, not walking back)
 };
 
 describe('zig-zag in formation', () => {
