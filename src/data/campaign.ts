@@ -109,6 +109,8 @@ export interface Mission {
    * for it instead of a mission layout: the only missions with a Shipyard and ships
    */
   sea?: MapKind;
+  /** no Airfield or aircraft for anyone (Alex: Shipwrights "should not have airfield") */
+  noAir?: boolean;
   /** the player starts with every weapon and armor upgrade (Alex: Fleet Command is "fully upgraded") */
   upgraded?: boolean;
   /** the game it plays (fixed map, so a mission is the same each time) */
@@ -164,9 +166,11 @@ export const MISSIONS: Mission[] = [
   },
   {
     // Alex (2026-12-01): "Add two sea levels to campaign. One introducing shipyards after playing the
-    // airfield map": a coast, oil out at sea, and one Easy computer far down the shore
-    id: 'shipwrights', name: 'Shipwrights', maxEra: 1, sea: 'coast', goals: ['shipyard', 'oilrig'], calm: 900,
-    brief: 'Your town stands on a long coast with open sea beyond it and oil out on the water. Build a Shipyard on the shore, send a Work Boat to put an Oil Rig on the offshore oil, and launch warships: Longships, Speed Boats, Ironclads and Submarines. One Easy computer holds the far end of the coast.',
+    // airfield map": each side on its own island so land troops can't reach the enemy, no Airfield
+    // (Alex: "Both ship missions should be a sea map that land units cant get to. The first mission
+    // should not have airfield"), oil out at sea, and one Easy computer far across the water
+    id: 'shipwrights', name: 'Shipwrights', maxEra: 1, sea: 'islands', noAir: true, goals: ['shipyard', 'oilrig'], calm: 900,
+    brief: 'Your town stands on an island, with open sea all round and oil out on the water. No troops can walk to the enemy and there is no Airfield here: everything goes by sea. Build a Shipyard on the shore, send a Work Boat to put an Oil Rig on the offshore oil, then sink the enemy fleet with Longships, Speed Boats, Ironclads and Submarines and carry your troops over in Galleys and Landing Craft. One Easy computer holds an island far across the water.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 6161 }),
   },
   {
@@ -200,11 +204,11 @@ export const MISSIONS: Mission[] = [
   },
   {
     // Alex (2026-12-01): "The other with only ships but fully upgraded": no town and no troops, just a
-    // fleet with every weapon and armor upgrade, against enemy ships spread over a wide inland sea
-    id: 'fleet-command', name: 'Fleet Command', maxEra: 2, sea: 'inland', upgraded: true,
+    // fleet with every weapon and armor upgrade, against enemy ships spread over a sea of islands
+    id: 'fleet-command', name: 'Fleet Command', maxEra: 2, sea: 'islands', upgraded: true,
     army: [...rep('cruiser', 2), ...rep('destroyer', 3), ...rep('ironclad', 3), ...rep('submarine', 2), ...rep('speedboat', 2)],
     scatter: [...rep('speedboat', 6), ...rep('longship', 4), ...rep('ironclad', 6), ...rep('submarine', 3), ...rep('destroyer', 4)], camps: 10, patches: 7,
-    brief: 'No town and no soldiers: you command a fleet of 12 warships with every weapon and armor upgrade already researched, Destroyers and Missile Cruisers among them. Enemy squadrons lie at anchor all over a wide inland sea, nearly twice as many ships as yours but none of them upgraded, and a squadron close by comes to help when it hears a fight. Sink them all.',
+    brief: 'No town and no soldiers: you command a fleet of 12 warships with every weapon and armor upgrade already researched, Destroyers and Missile Cruisers among them. Enemy squadrons lie at anchor all over a sea of islands, nearly twice as many ships as yours but none of them upgraded, and a squadron close by comes to help when it hears a fight. Sink them all.',
     setup: game({ mode: '1v1', seats: vs('normal'), resources: 'standard', army: 'workers', seed: 1212 }),
   },
   {
@@ -302,13 +306,16 @@ export function missionLayout(m: Mission): MapLayout {
 }
 
 export const missionWorld = (m: Mission) => ({
-  maxEra: m.maxEra, ban: bannedIn(m), snow: !!m.snow, small: m.small ?? 0, scatter: m.scatter, layout: m.sea ? null : missionLayout(m), map: m.sea ?? 'classic', upgraded: !!m.upgraded, islands: !!m.islands, goals: m.goals ?? [], raiders: m.raids, rush: m.rush, guard: m.guard, calm: m.calm, patches: m.patches, camps: m.camps, oneWood: !!m.oneWood, guards: m.guards,
+  maxEra: m.maxEra, ban: bannedIn(m), snow: !!m.snow, small: m.small ?? 0, scatter: m.scatter, layout: m.sea ? null : missionLayout(m), map: m.sea ?? 'classic', upgraded: !!m.upgraded, cutOff: !!m.sea, islands: !!m.islands, goals: m.goals ?? [], raiders: m.raids, rush: m.rush, guard: m.guard, calm: m.calm, patches: m.patches, camps: m.camps, oneWood: !!m.oneWood, guards: m.guards,
   ...(m.army ? { units: m.army, noTown: true } : {}),
   wild: !!m.wild, aether: !!m.wild, gate: false,
 });
 
+/** What a mission with no air power leaves out. */
+const NO_AIR = ['airfield', 'balloon', 'biplane', 'flak'];
+
 /** What nobody may build, train or research in a mission: everything a later mission unlocks. */
-export const bannedIn = (m: Mission): string[] => UNLOCKS.slice(MISSIONS.indexOf(m) + 1).flat();
+export const bannedIn = (m: Mission): string[] => [...UNLOCKS.slice(MISSIONS.indexOf(m) + 1).flat(), ...(m.noAir ? NO_AIR : [])];
 
 /** The names of what a mission unlocks, for the mission list ("Knight, Watchtower, ...") */
 export const newIn = (m: Mission): string[] => (UNLOCKS[MISSIONS.indexOf(m)] ?? [])
