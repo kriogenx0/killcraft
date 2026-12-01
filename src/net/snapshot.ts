@@ -240,7 +240,8 @@ export function interpolate(dt: number): void {
       e.x = t.x; e.y = t.y;
     }
     else { e.x = lerp(e.x, t.x, k); e.y = lerp(e.y, t.y, k); }
-    if (e.moving) e.walk += (dist * k) / 24 + dt * 2;
+    // the walk cycle goes by ground covered only, so a slowed unit steps slower (see steer in move.ts)
+    if (e.moving) e.walk += (dist * k) / 24;
     e.face = turn(e.face, t.face, k);
     e.tface = turn(e.tface, t.tface, k);
     e.atkT = Math.max(0, e.atkT - dt);

@@ -63,8 +63,8 @@ export function steer(u: Ent, tx: number, ty: number, max: number, dt: number, a
     return 'moving';
   }
   const step = max * Math.max(0.35, Math.cos(off));
-  u.walk += Math.min(step, dist) / 24;
   if (dist <= step) {
+    u.walk += dist / 24;
     u.x = tx; u.y = ty;
     return 'arrived';
   }
@@ -84,6 +84,9 @@ export function steer(u: Ent, tx: number, ty: number, max: number, dt: number, a
     // heading straight into a wall: "sliding" along the other axis goes nowhere
     if (nx === u.x && ny === u.y) return 'blocked';
   }
+  // the walk cycle goes by the ground actually covered, so a unit held back (formation pace, a crowd
+  // in the way, snow, a ford) steps slower rather than sliding its feet
+  u.walk += Math.hypot(nx - u.x, ny - u.y) / 24;
   u.x = nx; u.y = ny;
   return 'moving';
 }

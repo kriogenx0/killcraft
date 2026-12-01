@@ -159,6 +159,17 @@ export function pickSwing(t: number): number {
 // wood a deep reddish brown so it stands out against the wicker; oil glossy black
 const CARGO_MAT: Record<Cargo, () => THREE.Material> = { ore: M.ore, wood: () => mat('#6b3414', { rough: 0.9, tex: 'wood', flat: true }), oil: () => mat('#0c0b0a', { rough: 0.12, metal: 0.4 }) };
 
+/** Seconds a unit keeps its walking pose after its last step, bridging the stop-start of marching at a slower pace. */
+const STRIDE_HOLD = 0.2;
+
+/** Is this unit walking, as the eye sees it: it has covered ground in the last STRIDE_HOLD seconds. */
+function striding(m: Model, e: Ent, dt: number): boolean {
+  const d = m.root.userData as { walkAt?: number; still?: number };
+  if (e.walk !== d.walkAt) { d.walkAt = e.walk; d.still = 0; }
+  else d.still = (d.still ?? STRIDE_HOLD) + dt;
+  return e.moving || d.still < STRIDE_HOLD;
+}
+
 function animateUnit(m: Model, e: Ent, dt: number): void {
   const P = m.parts, w = e.walk * Math.PI * 2, swing = e.moving ? Math.sin(w) * 0.6 : 0;
   const atk = e.atkT > 0 ? 1 - e.atkT / 0.25 : 0;
@@ -584,7 +595,12 @@ export function syncEntities(dt: number): void {
       drawn.push(e);
       r.position.set(x, 0, z);
       r.rotation.set(0, -e.face, 0, 'YXZ');
+      // a unit in formation stops and starts every tick to keep its place: keep its stride going
+      // through those pauses (the cycle still runs off ground covered, so it just steps slower)
+      const moving = e.moving;
+      e.moving = striding(o.model, e, dt);
       animateUnit(o.model, e, dt);
+      e.moving = moving;
       hitFlash(o.model, e);
       statusFx(o.model, e, dt);
       stoneLook(o.model, e);
