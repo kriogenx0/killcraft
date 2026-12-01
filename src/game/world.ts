@@ -4,7 +4,8 @@ import { isWall } from '../data/building.ts';
 import { placeSeaCatch, waterBodies } from './sea_map.ts';
 import { G, allied, hooks, isShip, isSpy, say, setMapSize, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
-import { GRASS, MW, MH, TS, WATER } from './const.ts';
+import { GRASS, MW, MH, SHALLOW, TS, WATER, floatable } from './const.ts';
+import { WATER_LEVEL } from '../data/map.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS, hasSea, mapSizeFor } from '../data/map.ts';
 import { START_ERA } from '../data/era.ts';
 import { generateMap, mapLayout, rebuildBlk } from './map.ts';
@@ -101,10 +102,32 @@ export interface StartOptions {
   goals?: readonly Goal[];
   /** no Town Halls at all: the player starts with `units` only (campaign mission 6) */
   noTown?: boolean;
+  /** no wading between islands: only ships (and flyers) cross (campaign sea missions, Alex) */
+  cutOff?: boolean;
   /** the player's side starts with every weapon and armor upgrade researched (campaign: Fleet Command) */
   upgraded?: boolean;
   /** a campaign mission's saved map (game/map_lock.ts): used instead of what the generator makes */
   locked?: LockedMap | null;
+}
+
+/**
+ * Deepen the shallows away from the beaches, so troops can't wade from one island to the next
+ * (Alex: "Both ship missions should be a sea map that land units cant get to"). The strip of shallows
+ * along each shore stays, for landings.
+ */
+function cutOff(): void {
+  const deep: number[] = [];
+  for (let i = 0; i < MW * MH; i++) {
+    if (G.terr[i] !== SHALLOW) continue;
+    const x = i % MW, y = (i / MW) | 0;
+    let shore = false;
+    for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && !floatable(G.terr[ny * MW + nx])) { shore = true; break; }
+    }
+    if (!shore) deep.push(i);
+  }
+  for (const i of deep) { G.terr[i] = WATER; G.elev[i] = Math.min(G.elev[i], WATER_LEVEL - 0.35); }
 }
 
 /** Everything for the sea: banned on maps with no sea to sail. */
@@ -132,6 +155,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   resetAi(n);
   hadTown.clear();
   generateMap(seed);
+  if (start.cutOff) cutOff();
   const locked = start.locked && applyGround(start.locked) ? start.locked : null;
   // no Gate of Hell on the Islands map: its demons could never reach anyone
   const wild = start.wild ?? true, gate = start.gate ?? (wild && G.map !== 'islands' && G.map !== 'inland');
@@ -217,7 +241,7 @@ function patchSpots(n: number, yard: Tile, sea = false): Tile[] {
     let best: Tile | null = null, bd = -1;
     for (let y = 2; y < MH - 2; y += 2)
       for (let x = 2; x < MW - 2; x += 2) {
-        if (!(open ? open(y * MW + x) : G.terr[y * MW + x] === GRASS) || Math.hypot(x - px - 1, y - py - 1) < (sea ? SEA_PATCH_CLEAR : PATCH_CLEAR)) continue;
+        if (!(open ? open(y * MW + x) && Math.min(x, y, MW - x, MH - y) > 10 : G.terr[y * MW + x] === GRASS) || Math.hypot(x - px - 1, y - py - 1) < (sea ? SEA_PATCH_CLEAR : PATCH_CLEAR)) continue;
         const d = Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - y)));
         if (d > bd) { bd = d; best = [x, y]; }
       }
@@ -262,14 +286,17 @@ function scatterUnits(team: number, units: readonly UnitType[], spots: Tile[]): 
     const [sx, sy] = spots[k % spots.length];
     let best = -1, bd = Infinity;
     // the nearest open grass to the spot that nobody stands on, a little away from ore rocks
-    for (let y = Math.max(1, sy - 8); y < Math.min(MH - 1, sy + 9); y++)
-      for (let x = Math.max(1, sx - 8); x < Math.min(MW - 1, sx + 9); x++) {
+    const R = open ? 12 : 8; // ships need more room
+    for (let y = Math.max(1, sy - R); y < Math.min(MH - 1, sy + R + 1); y++)
+      for (let x = Math.max(1, sx - R); x < Math.min(MW - 1, sx + R + 1); x++) {
         const i = y * MW + x, d = Math.hypot(x - sx, y - sy);
-        if (d < 2 || taken.has(i) || !(open ? open(i) && (x + y) % 2 === 0 : G.terr[i] === GRASS)) continue;
+        if (d < 2 || taken.has(i) || !(open ? open(i) : G.terr[i] === GRASS)) continue;
         if (d < bd) { bd = d; best = i; }
       }
     if (best < 0) return;
     taken.add(best);
+    // a ship takes the tiles round it too
+    if (open) for (const d of [1, -1, MW, -MW, MW + 1, MW - 1, -MW + 1, -MW - 1]) taken.add(best + d);
     const u = addUnit(type, team, (best % MW + 0.5) * TS, (Math.floor(best / MW) + 0.5) * TS);
     u.face = u.tface = Math.random() * Math.PI * 2;
   });
