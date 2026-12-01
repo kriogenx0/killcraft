@@ -14,6 +14,7 @@ import { berth, orderBoard, orderLand, roomOn, seaCatchLeft, seaFree, seaOilAt, 
 import { oilLeft, seaOilNear } from './economy.ts';
 import { withGrid } from './state.ts';
 import { pathFor } from './path.ts';
+import { cloakedFrom } from './aether.ts';
 
 /** Seconds between looks for a Shipyard site (scanning the shore is not free). */
 const SITE_LOOK = 20;
@@ -39,7 +40,12 @@ const LOAD_WAIT = 30;
 /** Troops within this many tiles of the Town Hall count as at home, to be ferried. */
 const HOME_R = 32;
 
+/** Seconds a side keeps a Submarine it has seen in mind (where it was, and that the enemy has them). */
+const SUB_MEMORY = 120;
+
 const lookT: number[] = [];
+/** Enemy Submarines each side has seen (or been torpedoed by): id -> where and when. */
+const subsSeen: Map<number, { x: number; y: number; t: number }>[] = [];
 /** When each transport (by id) started taking a party aboard. */
 const loadT = new Map<number, number>();
 
@@ -50,7 +56,9 @@ const foeShips = (team: number): Ent[] => G.ents.filter((e) => !e.dead && e.kind
 /** Whether this side wants a Shipyard at all: something out on the water worth having, or ships to answer. */
 function wantsYard(team: number): boolean {
   if (G.banned.includes('shipyard')) return false;
-  return cutOff() || seaCatchLeft('ore') || seaCatchLeft('oil') || foeShips(team).length > 0;
+  // an enemy Shipyard means a navy is coming: a lost yard is put back up to answer it
+  const foeYard = G.ents.some((e) => !e.dead && e.type === 'shipyard' && hostile(e.team, team));
+  return cutOff() || seaCatchLeft('ore') || seaCatchLeft('oil') || foeShips(team).length > 0 || foeYard;
 }
 
 /** On the Islands map nobody walks to anyone: the army crosses by transport. */
@@ -87,17 +95,82 @@ function yardBuild(team: number): void {
   if (site) startSite(team, 'shipyard', site[0], site[1]);
 }
 
-/** A warship to train, weighted by what's on offer in this age and what the enemy has at sea. */
-function pickWarship(team: number, can: readonly string[]): UnitType | null {
-  const foe = foeShips(team), subs = foe.filter((e) => unitDef(e).submerged).length;
-  const opts: [UnitType, number][] = [['longship', 3], ['speedboat', 2], ['ironclad', 3], ['submarine', foe.length ? 2 : 0.5], ['destroyer', subs ? 5 : 3], ['cruiser', G.credits[team] > 3000 ? 2 : 0.5]];
-  const ok = opts.filter(([t, w]) => w > 0 && can.includes(t) && canAfford(team, t) && (priceOf(t).oil <= 0 || G.oil[team] >= priceOf(t).oil));
+/** Big warships (Ironclads, Cruisers), the Submarine's prey. */
+const BIG: readonly UnitType[] = ['ironclad', 'cruiser'];
+/** Ships whose depth charges find and sink Submarines. */
+const HUNTERS: readonly UnitType[] = ['speedboat', 'destroyer'];
+/** Small, fast warships (Longships, Speed Boats, Destroyers), the big warships' prey. */
+const LIGHT: readonly UnitType[] = ['longship', 'speedboat', 'destroyer'];
+const isType = (e: Ent, ts: readonly UnitType[]): boolean => ts.includes(e.type as UnitType);
+
+/**
+ * Note the enemy Submarines this side can see right now (close to a ship that spots them, or showing
+ * themselves as they fire), and forget old sightings. Nobody knows about a Submarine it never saw.
+ */
+function watchSubs(team: number): Map<number, { x: number; y: number; t: number }> {
+  const seen = (subsSeen[team] ??= new Map());
+  for (const e of G.ents) {
+    if (e.dead || e.kind !== 'unit' || !unitDef(e).submerged || !hostile(e.team, team)) continue;
+    if (!cloakedFrom(e, team)) seen.set(e.id, { x: e.x, y: e.y, t: G.gameT });
+  }
+  for (const [id, s] of seen) {
+    const e = G.ents.find((o) => o.id === id);
+    if (!e || e.dead || G.gameT - s.t > SUB_MEMORY) seen.delete(id);
+  }
+  return seen;
+}
+
+/**
+ * A warship to train, by the sea's counters: Submarines against the enemy's Ironclads and Cruisers,
+ * Destroyers and Speed Boats against its Submarines, Ironclads and Cruisers against its Destroyers,
+ * Speed Boats and Longships. With nothing to answer, an even fleet that always has a ship or two
+ * able to find Submarines once the Industrial age brings them.
+ */
+export function pickWarship(team: number, can: readonly string[]): UnitType | null {
+  const foe = foeShips(team).filter((e) => !!unitDef(e).weapon && !unitDef(e).submerged);
+  const subs = watchSubs(team).size, big = foe.filter((e) => isType(e, BIG)).length, light = foe.filter((e) => isType(e, LIGHT)).length;
+  const own = warships(team), hunters = own.filter((e) => isType(e, HUNTERS)).length, mySubs = own.filter((e) => unitDef(e).submerged).length;
+  const rich = G.credits[team] > 3000;
+  const opts: [UnitType, number][] = [
+    ['longship', 3],
+    ['speedboat', 1.5 + 3 * subs],
+    ['destroyer', 2 + 5 * subs + light],
+    ['ironclad', 2.5 + 1.5 * light],
+    ['cruiser', (rich ? 2 : 0.5) + light],
+    // Submarines only pay against big warships: one for every big ship the enemy floats, a spare few otherwise
+    ['submarine', big ? 4 * Math.max(0, big - mySubs) + 1 : mySubs < 1 ? 0.6 : 0.2],
+  ];
+  // choose among what the yard can build, not only what's affordable right now, so the dearer ships
+  // the counters call for are saved up for instead of always buying another cheap one
+  const ok = opts.filter(([t, w]) => w > 0 && can.includes(t));
+  if (!ok.length) return null;
   // older ships drop out once the yard builds better ones
   const top = Math.max(...ok.map(([t]) => UNIT[t].era ?? 0));
-  const fresh = ok.filter(([t]) => (UNIT[t].era ?? 0) >= top - 1);
+  let fresh = ok.filter(([t]) => (UNIT[t].era ?? 0) >= top - 1);
+  // the enemy has Submarines and nothing here can find them: a hunter first; and from the Industrial
+  // age, one hunter for every four warships so a Submarine never catches the fleet blind
+  const needHunter = (subs > 0 && hunters < Math.ceil(subs * 0.75)) || (own.length >= 3 && hunters * 4 < own.length);
+  const pickHunters = fresh.filter(([t]) => HUNTERS.includes(t));
+  if (needHunter && pickHunters.length) fresh = pickHunters;
   let r = Math.random() * fresh.reduce((s, [, w]) => s + w, 0);
   for (const [t, w] of fresh) if ((r -= w) < 0) return t;
   return fresh[0]?.[0] ?? null;
+}
+
+/** Seconds the yard saves up for the warship it picked before it settles for something cheaper. */
+const SAVE_FOR = 60;
+/** The warship each side is saving for, and since when. */
+const wanted: ({ t: UnitType; since: number } | undefined)[] = [];
+
+/** The warship to train next, saving up for the one picked (for a while) when it costs more than the bank holds. */
+function nextWarship(team: number, can: readonly string[]): UnitType | null {
+  let w = wanted[team];
+  if (!w || !can.includes(w.t)) w = wanted[team] = (() => { const t = pickWarship(team, can); return t ? { t, since: G.gameT } : undefined; })();
+  if (!w) return null;
+  const affordable = (t: UnitType) => canAfford(team, t) && (priceOf(t).oil <= 0 || G.oil[team] >= priceOf(t).oil) && G.credits[team] - costOf(t) >= NAVY_KEEP + (ais[team].reserve ?? 0);
+  if (affordable(w.t)) { wanted[team] = undefined; return w.t; }
+  if (G.gameT - w.since > SAVE_FOR) wanted[team] = undefined; // waited long enough: pick again next time
+  return null;
 }
 
 /** Work Boats while there's catch, then warships up to the fleet size for this age. */
@@ -113,48 +186,66 @@ function yardTrain(team: number): void {
     const have = ownShips(team).filter((e) => !!unitDef(e).hold).length;
     if (kind && have < (G.era[team] >= 1 ? TRANSPORTS + 1 : TRANSPORTS) && canAfford(team, kind) && G.credits[team] - costOf(kind) >= NAVY_KEEP) { enqueue(team, kind); return; }
   }
-  const fleet = warships(team).length, foes = foeShips(team).length, cap = FLEET_BASE + FLEET_PER_AGE * G.era[team] + Math.min(4, foes);
+  // ships from an age gone by count half, so a yard full of Longships still makes room for the new age's warships
+  const fleet = warships(team).reduce((n, e) => n + ((UNIT[e.type as UnitType].era ?? 0) < G.era[team] ? 0.5 : 1), 0), foes = foeShips(team).length, cap = FLEET_BASE + FLEET_PER_AGE * G.era[team] + Math.min(4, foes);
   const land = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && !isShip(e) && !!unitDef(e).weapon && e.type !== 'worker').length;
   if (fleet >= cap || (!foes && !cutOff() && fleet > 1 && fleet * LAND_PER_SHIP > land)) return;
-  const t = pickWarship(team, can);
-  if (t && G.credits[team] - costOf(t) >= NAVY_KEEP + (ais[team].reserve ?? 0)) enqueue(team, t);
+  const t = nextWarship(team, can);
+  if (t) enqueue(team, t);
 }
 
 /** Whether a ship can sail to (somewhere next to) this spot. */
 const sailable = (u: Ent, tx: number, ty: number): boolean => withGrid(true, () => !!pathFor(u, tx, ty));
 
-/** Drive off ships in home waters; a big enough fleet sails against the enemy's ships, then its coast. */
+/** A seen enemy Submarine this far (tiles) from the fleet or home is worth sending the hunters after. */
+const HUNT_R = 28;
+
+/**
+ * Drive off ships in home waters; a big enough fleet sails against the enemy's ships, then its coast.
+ * Each kind goes where it counts: Submarines after the enemy's big warships (they can't hit land, so
+ * they keep the home waters while the fleet shells the coast), and the Destroyers and Speed Boats
+ * after any Submarine that has shown itself.
+ */
 function fleetOrders(team: number): void {
   const ships = warships(team).filter((e) => !unitDef(e).hold);
   if (!ships.length) return;
   const home = shipyardsOf(team)[0] ?? G.ents.find((e) => !e.dead && e.team === team && e.type === 'yard');
   if (!home) return;
-  const foes = foeShips(team).filter((e) => !unitDef(e).submerged || ships.some((s) => (unitDef(s).detect ?? 0) > 0));
-  const near = (e: Ent, r: number) => Math.hypot(e.x - home.x, e.y - home.y) < r * TS;
-  const raider = foes.find((e) => near(e, HOME_WATERS));
-  let to: Ent | undefined = raider;
-  if (!to && ships.length >= FLEET_WAVE) {
-    const lead = ships[0];
-    // the nearest enemy ship, or else an enemy building by the water
-    to = foes.sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y)).find((e) => sailable(lead, tileOf(e.x), tileOf(e.y)));
-    if (!to) {
-      const coast = G.ents.filter((e) => !e.dead && e.kind === 'bld' && hostile(e.team, team) && byWater(e));
-      coast.sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y));
-      to = coast.find((e) => sailable(lead, tileOf(e.x), tileOf(e.y)));
+  const seen = watchSubs(team);
+  const foes = foeShips(team).filter((e) => !unitDef(e).submerged);
+  const near = (e: { x: number; y: number }, r: number) => Math.hypot(e.x - home.x, e.y - home.y) < r * TS;
+  const subs = ships.filter((e) => unitDef(e).submerged), hunters = ships.filter((e) => isType(e, HUNTERS));
+  const rest = ships.filter((e) => !subs.includes(e) && !hunters.includes(e));
+  const send = (group: Ent[], tx: number, ty: number) => {
+    for (const s of group) {
+      const o = s.order;
+      if (o?.t === 'move' && Math.max(Math.abs(o.gx - tx), Math.abs(o.gy - ty)) <= 3) continue;
+      if (o && o.t !== 'move') continue; // already fighting something
+      orderMove(s, tx, ty);
     }
-  }
-  if (!to) {
-    // nothing to do: back to the Shipyard, out of the way
-    for (const s of ships) if (!s.order && Math.hypot(s.x - home.x, s.y - home.y) > 8 * TS) orderMove(s, tileOf(home.x), tileOf(home.y));
-    return;
-  }
-  const tx = tileOf(to.x), ty = tileOf(to.y);
-  for (const s of ships) {
-    const o = s.order;
-    if (o?.t === 'move' && Math.max(Math.abs(o.gx - tx), Math.abs(o.gy - ty)) <= 3) continue;
-    if (o && o.t !== 'move') continue; // already fighting something
-    orderMove(s, tx, ty);
-  }
+  };
+  const goHome = (group: Ent[]) => { for (const s of group) if (!s.order && Math.hypot(s.x - home.x, s.y - home.y) > 8 * TS) orderMove(s, tileOf(home.x), tileOf(home.y)); };
+  const byDist = <T extends { x: number; y: number }>(list: T[], from: Ent): T[] => list.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+
+  // Submarine hunt: the nearest one seen by home or by the fleet, while it's fresh in mind
+  const hunted = hunters.length ? byDist([...seen.values()], hunters[0]).find((s) => near(s, HOME_WATERS + 6) || hunters.some((h) => Math.hypot(h.x - s.x, h.y - s.y) < HUNT_R * TS)) : undefined;
+  const raider = foes.find((e) => near(e, HOME_WATERS));
+  const wave = ships.length >= FLEET_WAVE;
+  const lead = rest[0] ?? hunters[0] ?? subs[0];
+  // the enemy's ships to go after: a raider by home, or (with a wave) the nearest one that can be reached
+  const ship = raider ?? (wave ? byDist(foes, lead).find((e) => sailable(lead, tileOf(e.x), tileOf(e.y))) : undefined);
+  // with no ships to fight, a wave shells an enemy building by the water
+  let coast: Ent | undefined;
+  if (!ship && wave) coast = byDist(G.ents.filter((e) => !e.dead && e.kind === 'bld' && hostile(e.team, team) && byWater(e)), lead).find((e) => sailable(lead, tileOf(e.x), tileOf(e.y)));
+  const to = ship ?? coast;
+
+  if (hunted) send(hunters, tileOf(hunted.x), tileOf(hunted.y));
+  else if (to) send(hunters, tileOf(to.x), tileOf(to.y));
+  else goHome(hunters);
+  if (to) send(rest, tileOf(to.x), tileOf(to.y)); else goHome(rest);
+  // Submarines go for the big warships first, then any ship; never the coast
+  const prey = ship && subs.length ? byDist(foes.filter((e) => isType(e, BIG) && (near(e, HOME_WATERS) || wave)), subs[0])[0] ?? ship : undefined;
+  if (prey) send(subs, tileOf(prey.x), tileOf(prey.y)); else goHome(subs);
 }
 
 /** A building with open water within a few tiles of it, so warships can shell it from the sea. */
@@ -252,6 +343,8 @@ function rigBuild(team: number): void {
 
 /** Forget the last game's timers (from resetAi). */
 export function resetNaval(): void {
+  subsSeen.length = 0;
+  wanted.length = 0;
   lookT.length = 0;
   rigLookT.length = 0;
   loadT.clear();

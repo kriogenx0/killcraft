@@ -160,14 +160,14 @@ describe('mission 1', () => {
 
 describe('Aether and creatures', () => {
   it('stay out of the campaign until mission 9 (Alex)', () => {
-    MISSIONS.forEach((m, i) => expect(!!m.wild, m.id).toBe(i >= 10));
+    MISSIONS.forEach((m, i) => expect(!!m.wild, m.id).toBe(i >= 12));
     for (const m of MISSIONS.slice(0, 8)) for (const t of bannedIn(m).length ? ['shrine', 'wraith', 'giant', 'mystery', 'waygate'] : []) expect(bannedIn(m), `${m.id} ${t}`).toContain(t);
     // each mission as the game starts it
     MISSIONS.forEach((m, i) => {
       initWorld(m.setup.seed ?? 1, 2, missionWorld(m));
       expect(G.hell.gate, m.id).toBe(false);
-      expect(G.ents.some((e) => e.type === 'aether'), m.id).toBe(i >= 10);
-      expect(G.ents.some((e) => !!e.wild), m.id).toBe(i >= 10 || !!m.guards);
+      expect(G.ents.some((e) => e.type === 'aether'), m.id).toBe(i >= 12);
+      expect(G.ents.some((e) => !!e.wild), m.id).toBe(i >= 12 || !!m.guards);
     });
     initWorld(2202, 2, { wild: false, gate: false, aether: false });
     expect(G.ents.filter((e) => e.type === 'aether' || !!e.wild)).toEqual([]);
@@ -244,7 +244,7 @@ describe('mission layouts', () => {
 
 describe('early raids (Alex: missions 3, 4, 5 and 7)', () => {
   it('missions 3, 4, 5 and 7 give the enemy raiders and raid early; the others do not', () => {
-    MISSIONS.forEach((m, i) => expect(!!m.raids, m.id).toBe([2, 3, 4, 6, 7].includes(i)));
+    MISSIONS.forEach((m, i) => expect(!!m.raids, m.id).toBe([2, 3, 4, 7, 8].includes(i)));
     const m = MISSIONS[4];
     G.headless = true;
     initWorld(m.setup.seed ?? 1, 2, { units: ['worker', 'worker'], ...missionWorld(m) });
@@ -311,7 +311,7 @@ describe('mission 6 camps (Alex: too easy)', () => {
 describe('The Last Grove (Alex: scarce wood, a small patch in the centre)', () => {
   it('has trees only in one small grove in the middle', () => {
     const m = MISSIONS.find((x) => x.oneWood)!;
-    expect(MISSIONS.indexOf(m)).toBe(6);
+    expect(MISSIONS.indexOf(m)).toBe(7);
     G.headless = true;
     initWorld(m.setup.seed ?? 1, 2, { ...missionWorld(m), locked: JSON.parse(readFileSync(`public/campaign/${m.id}.json`, 'utf8')) as LockedMap });
     const [[cx, cy]] = G.layout!.forests, trees: number[] = [];
@@ -354,7 +354,7 @@ describe('Black Gold goals', () => {
 
 describe('campaign progress', () => {
   it('has only rain for weather until mission 8, and none on a snow map (Alex)', () => {
-    MISSIONS.forEach((m, i) => expect(m.setup.weather, m.id).toBe(i >= 10 ? 'storms' : m.snow ? 'off' : 'rain'));
+    MISSIONS.forEach((m, i) => expect(m.setup.weather, m.id).toBe(i >= 12 ? 'storms' : m.snow ? 'off' : 'rain'));
   });
 
   it('every mission uses the Regrow fog of war (Alex)', () => {
@@ -374,8 +374,8 @@ describe('campaign progress', () => {
     expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length);
   });
 
-  it('opens the Industrial age on mission 4 and the Modern age on mission 9 (Alex)', () => {
-    expect(MISSIONS.map((m) => m.maxEra)).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
+  it('opens the Industrial age on mission 4 and the Modern age on mission 10 (Alex)', () => {
+    expect(MISSIONS.map((m) => m.maxEra)).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
   });
 
   it('unlocks every building, unit and research exactly once, never before its age (Alex: each level unlocks more)', () => {
@@ -390,5 +390,77 @@ describe('campaign progress', () => {
     });
     expect(bannedIn(MISSIONS[MISSIONS.length - 1])).toEqual([]);
     expect(bannedIn(MISSIONS[0])).toContain('knight');
+  });
+});
+
+describe('sea missions (Alex, 2026-12-01: "Add two sea levels to campaign")', () => {
+  const play = (id: string) => {
+    const m = MISSIONS.find((x) => x.id === id)!;
+    const { teams, ally, absent } = matchOf(m.setup, false);
+    G.headless = true;
+    initWorld(m.setup.seed ?? 1, teams, { ally, absent, units: ['worker', 'worker'], ...missionWorld(m), locked: JSON.parse(readFileSync(`public/campaign/${m.id}.json`, 'utf8')) as LockedMap });
+    return m;
+  };
+
+  it('Shipwrights comes right after the Airfield mission and opens the Shipyard on a coast', () => {
+    const i = MISSIONS.findIndex((m) => m.id === 'shipwrights');
+    expect(UNLOCKS[i - 1]).toContain('airfield');
+    expect(UNLOCKS[i]).toContain('shipyard');
+    const m = play('shipwrights');
+    expect(m.goals).toEqual(['shipyard', 'oilrig']);
+    expect(G.banned).not.toContain('shipyard');
+    expect(G.banned).not.toContain('ironclad');
+    expect(G.banned).toContain('destroyer');
+    expect(G.ents.filter((e) => e.type === 'yard').length).toBe(2);
+    // oil out at sea for the Work Boats' rigs
+    expect(G.oilField.some((v, k) => v > 0 && (G.terr[k] === WATER || G.terr[k] === SHALLOW))).toBe(true);
+    // missions before it have no ships, even on islands
+    expect(bannedIn(MISSIONS[i - 1])).toContain('shipyard');
+  });
+
+  it('Fleet Command: only a fully upgraded fleet, afloat, against enemy ships far off', () => {
+    const m = play('fleet-command');
+    const mine = G.ents.filter((e) => e.team === 0 && !e.dead);
+    expect(mine.length).toBe(m.army!.length);
+    expect(mine.every((e) => e.kind === 'unit' && UNIT[e.type as keyof typeof UNIT].sea)).toBe(true);
+    const wet = (e: { x: number; y: number }) => G.terr[Math.floor(e.y / TS) * MW + Math.floor(e.x / TS)] === WATER;
+    expect(mine.every(wet)).toBe(true);
+    const foes = G.ents.filter((e) => e.team === 1 && !e.dead);
+    expect(foes.length).toBe(m.scatter!.length);
+    expect(foes.every(wet)).toBe(true);
+    const nearest = Math.min(...foes.map((f) => Math.min(...mine.map((u) => Math.hypot(u.x - f.x, u.y - f.y)))));
+    expect(nearest / TS).toBeGreaterThan(14);
+    expect(G.upg[0]).toEqual({ infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3 });
+    expect(G.upg[1].vehWeapon).toBe(0);
+  });
+
+  it('dry missions after the sea ones still have no Shipyard', () => {
+    play('iron-and-steam');
+    expect(G.banned).toContain('shipyard');
+  });
+});
+
+describe('last hidden units (campaign)', () => {
+  it('an enemy whose town is gone loses its last hidden Submarines, so the mission can end', () => {
+    G.headless = true;
+    initWorld(1101, 2, { wild: false, gate: false });
+    G.mission = 'shipwrights';
+    const sub = addUnit('submarine', 1, 20 * TS, 20 * TS);
+    for (let i = 0; i < 2 / STEP; i++) update(STEP);
+    expect(sub.dead).toBe(false);
+    G.ents.filter((e) => e.team === 1 && e !== sub).forEach((e) => { e.dead = true; });
+    for (let i = 0; i < 2 / STEP; i++) update(STEP);
+    expect(sub.dead).toBe(true);
+  });
+
+  it('a scattered fleet that never had a town only has its last Submarines surface', () => {
+    G.headless = true;
+    initWorld(1101, 2, { wild: false, gate: false });
+    G.mission = 'fleet-command';
+    G.ents.filter((e) => e.team === 1).forEach((e) => { e.dead = true; });
+    const sub = addUnit('submarine', 1, 20 * TS, 20 * TS);
+    for (let i = 0; i < 2 / STEP; i++) update(STEP);
+    expect(sub.dead).toBe(false);
+    expect((sub.shownT ?? 0) > G.gameT).toBe(true);
   });
 });

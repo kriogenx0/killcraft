@@ -754,7 +754,7 @@ function research(team: number): void {
 
 /** Which buildings the computer upgrades to its age first: the base's heart, the buildings that open new troops and research, then its defenses. */
 // the Barracks, War Factory, Airfield, Armory and Arcane Circle come early: their upgrades open the age's troops and research
-const REFIT_FIRST: BldType[] = ['yard', 'refinery', 'barracks', 'factory', 'power', 'armory', 'airfield', 'magetower', 'tower', 'turret', 'flak', 'hospital', 'derrick'];
+const REFIT_FIRST: BldType[] = ['yard', 'refinery', 'barracks', 'factory', 'power', 'armory', 'airfield', 'shipyard', 'magetower', 'tower', 'turret', 'flak', 'hospital', 'derrick'];
 const refitRank = (b: Ent): number => { const i = REFIT_FIRST.indexOf(b.type as BldType); return i < 0 ? REFIT_FIRST.length : i; };
 
 /** Buildings the next age waits on being upgraded (Modern: Barracks, War Factory, Armory): they go first. */

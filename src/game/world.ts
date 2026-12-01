@@ -1,10 +1,10 @@
 // Setting up a match and advancing the simulation by one fixed step.
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
-import { placeSeaCatch } from './sea_map.ts';
+import { placeSeaCatch, waterBodies } from './sea_map.ts';
 import { G, allied, hooks, isShip, isSpy, say, setMapSize, unitDef, withGrid, type Goal, type Rush, type Tile } from './state.ts';
 import { markStartStock, resetStats, sampleStats } from './stats.ts';
-import { GRASS, MW, MH, TS } from './const.ts';
+import { GRASS, MW, MH, TS, WATER } from './const.ts';
 import { type MapLayout, START_CREDITS, START_WOOD, START_OIL, START_UNITS, hasSea, mapSizeFor } from '../data/map.ts';
 import { START_ERA } from '../data/era.ts';
 import { generateMap, mapLayout, rebuildBlk } from './map.ts';
@@ -101,21 +101,26 @@ export interface StartOptions {
   goals?: readonly Goal[];
   /** no Town Halls at all: the player starts with `units` only (campaign mission 6) */
   noTown?: boolean;
+  /** the player's side starts with every weapon and armor upgrade researched (campaign: Fleet Command) */
+  upgraded?: boolean;
   /** a campaign mission's saved map (game/map_lock.ts): used instead of what the generator makes */
   locked?: LockedMap | null;
 }
+
+/** Everything for the sea: banned on maps with no sea to sail. */
+export const SEA_BANS: readonly string[] = ['shipyard', 'oilrig', ...UNIT_TYPES.filter((t) => UNIT[t].sea)];
 
 /** Start a match on a seeded map. `teams` is 2 (one against one) or 4 (one base per corner: a free-for-all, or two sides of two with `ally`). */
 export function initWorld(seed: number, teams = 2, start: StartOptions = {}): void {
   const share = start.share ?? 1, units = start.units ?? START_UNITS;
   const n = teams > 2 ? 4 : 2, each = <T>(f: () => T): T[] => Array.from({ length: n }, f);
   // the water maps are bigger (data/map.ts): every grid is remade at the size before anything goes on it
-  setMapSize(mapSizeFor(start.map ?? 'classic', start.small ?? 0, !!start.layout || !!start.locked));
+  setMapSize(mapSizeFor(start.map ?? 'classic', start.small ?? 0, !!start.layout));
   // ships only where there's a sea to sail (Alex: "some maps simply don't need sea buildings and units")
   const dry = !hasSea(start.map ?? 'classic') || !!start.layout || !!start.small;
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? ['shipyard', 'oilrig', ...UNIT_TYPES.filter((t) => UNIT[t].sea)] : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });
@@ -125,6 +130,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   resetStats();
   for (const s of G.sight) s.fill(0);
   resetAi(n);
+  hadTown.clear();
   generateMap(seed);
   const locked = start.locked && applyGround(start.locked) ? start.locked : null;
   // no Gate of Hell on the Islands map: its demons could never reach anyone
@@ -138,12 +144,15 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const scattered = (team: number) => !!start.scatter?.length && G.ally[team] !== G.ally[0];
   yards.forEach(([x, y], team) => {
     if (G.absent[team]) return;
-    if (scattered(team)) { scatterUnits(team, start.scatter ?? [], start.patches ? patchSpots(start.patches, yards[0]) : [[x + 1, y + 1], ...ore.slice(2)]); return; }
+    if (scattered(team)) { scatterUnits(team, start.scatter ?? [], start.patches ? patchSpots(start.patches, yards[0], seaFleet(start.scatter ?? [])) : [[x + 1, y + 1], ...ore.slice(2)]); return; }
     if (!start.noTown) addBuilding('yard', team, x, y, false);
     // the starting Workers face the middle of the map (an army with no town stands where the Town Hall would, five abreast)
     const face = Math.atan2(MH / 2 - y, MW / 2 - x), cols = start.noTown ? 5 : 2, x0 = start.noTown ? x - 1 : x + 3.5;
+    // a fleet (campaign: Fleet Command) floats on the open sea nearest the base instead
+    const fleet = start.noTown && seaFleet(units) ? fleetSpots([x + 1, y + 1], units.length) : null;
     units.forEach((type, i) => {
-      const u = addUnit(type, team, (x0 + (i % cols)) * TS, (y + 1 + Math.floor(i / cols)) * TS);
+      const [ux, uy] = fleet?.[i] ?? [x0 + (i % cols), y + 1 + Math.floor(i / cols)];
+      const u = addUnit(type, team, ux * TS, uy * TS);
       u.face = u.tface = face;
     });
     if (team === 0) (start.guard ?? []).forEach((type, i) => {
@@ -155,6 +164,8 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
       u.face = u.tface = face;
     });
   });
+  // a fully upgraded side (campaign: Fleet Command): every weapon and armor track at its top level
+  if (start.upgraded) G.upg[0] = { infWeapon: 3, infArmor: 3, vehWeapon: 3, vehArmor: 3 };
   rebuildBlk();
   placeAether(G.seed, start.aether ?? true);
   rebuildBlk();
@@ -191,18 +202,22 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
 /** Put a side's units in small groups at these spots (round-robin), each on open ground by its spot. */
 /** Tiles from the player's start that no patch of scattered enemies stands within. */
 const PATCH_CLEAR = 16;
+/** The same out at sea (the water maps are bigger and ships see and shoot farther) */
+const SEA_PATCH_CLEAR = 32;
 
 /**
  * `n` spots spread as far apart as the land allows, none within PATCH_CLEAR of the player's start:
  * each the open grass farthest from the start and every spot already picked.
  */
-function patchSpots(n: number, [px, py]: Tile): Tile[] {
-  const spots: Tile[] = [[px + 1, py + 1]], out: Tile[] = [];
+function patchSpots(n: number, yard: Tile, sea = false): Tile[] {
+  // at sea, clear of where the player's fleet floats (the open water nearest the base)
+  const [px, py] = sea ? fleetSpots([yard[0] + 1, yard[1] + 1], 1).map(([x, y]): Tile => [x - 1, y - 1])[0] ?? yard : yard;
+  const spots: Tile[] = [[px + 1, py + 1]], out: Tile[] = [], open = sea ? mainSea() : null;
   for (let k = 0; k < n; k++) {
     let best: Tile | null = null, bd = -1;
     for (let y = 2; y < MH - 2; y += 2)
       for (let x = 2; x < MW - 2; x += 2) {
-        if (G.terr[y * MW + x] !== GRASS || Math.hypot(x - px - 1, y - py - 1) < PATCH_CLEAR) continue;
+        if (!(open ? open(y * MW + x) : G.terr[y * MW + x] === GRASS) || Math.hypot(x - px - 1, y - py - 1) < (sea ? SEA_PATCH_CLEAR : PATCH_CLEAR)) continue;
         const d = Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - y)));
         if (d > bd) { bd = d; best = [x, y]; }
       }
@@ -213,8 +228,36 @@ function patchSpots(n: number, [px, py]: Tile): Tile[] {
   return out.length ? out : [[px + 1, py + 1]];
 }
 
+/** Are these all ships (a fleet)? */
+const seaFleet = (units: readonly UnitType[]): boolean => units.length > 0 && units.every((t) => !!UNIT[t].sea);
+
+/**
+ * The biggest body of water on the map: where a mission's fleets float, so every ship can reach every
+ * other. Tiles a ship can't sit on (shallows by the beach) and the edge of the map are left out.
+ */
+function mainSea(): (i: number) => boolean {
+  const { label, size } = waterBodies();
+  let big = 0;
+  size.forEach((n, id) => { if (n > (size[big] ?? 0)) big = id; });
+  return (i: number) => {
+    const x = i % MW, y = (i / MW) | 0;
+    if (label[i] !== big || G.terr[i] !== WATER || x < 3 || y < 3 || x >= MW - 3 || y >= MH - 3) return false;
+    // a ship's berth: open deep water all round
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (G.terr[i + dy * MW + dx] !== WATER) return false;
+    return true;
+  };
+}
+
+/** `n` berths on the open sea nearest a spot (tile centres), two tiles apart. */
+function fleetSpots([sx, sy]: Tile, n: number): Tile[] {
+  const open = mainSea(), all: [number, number, number][] = [];
+  for (let y = 2; y < MH - 2; y += 2) for (let x = 2; x < MW - 2; x += 2) if (open(y * MW + x)) all.push([x, y, Math.hypot(x - sx, y - sy)]);
+  all.sort((a, b) => a[2] - b[2]);
+  return all.slice(0, n).map(([x, y]) => [x + 0.5, y + 0.5]);
+}
+
 function scatterUnits(team: number, units: readonly UnitType[], spots: Tile[]): void {
-  const taken = new Set<number>();
+  const taken = new Set<number>(), open = seaFleet(units) ? mainSea() : null;
   units.forEach((type, k) => {
     const [sx, sy] = spots[k % spots.length];
     let best = -1, bd = Infinity;
@@ -222,7 +265,7 @@ function scatterUnits(team: number, units: readonly UnitType[], spots: Tile[]): 
     for (let y = Math.max(1, sy - 8); y < Math.min(MH - 1, sy + 9); y++)
       for (let x = Math.max(1, sx - 8); x < Math.min(MW - 1, sx + 9); x++) {
         const i = y * MW + x, d = Math.hypot(x - sx, y - sy);
-        if (d < 2 || taken.has(i) || G.terr[i] !== GRASS) continue;
+        if (d < 2 || taken.has(i) || !(open ? open(i) && (x + y) % 2 === 0 : G.terr[i] === GRASS)) continue;
         if (d < bd) { bd = d; best = i; }
       }
     if (best < 0) return;
@@ -232,8 +275,30 @@ function scatterUnits(team: number, units: readonly UnitType[], spots: Tile[]): 
   });
 }
 
-export const GOAL_TEXT: Record<Goal, string> = { derrick: 'Build an Oil Derrick', industrial: 'Upgrade the Town Hall to the Industrial age' };
-const goalMet = (g: Goal): boolean => g === 'industrial' ? G.era[0] >= 1 : G.ents.some((e) => !e.dead && e.team === 0 && e.type === 'derrick' && e.done);
+/**
+ * A campaign enemy down to its cloaked units (no buildings, nothing else armed) can't hide them
+ * (Shipwrights sims stalled for an hour on one lone enemy Submarine nobody could find).
+ */
+const hadTown = new Set<number>();
+function surfaceStragglers(): void {
+  if (!G.mission) return;
+  // sides with a building or an armed unit out in the open aren't down to their hidden ones
+  const open = new Set<number>();
+  for (const e of G.ents) {
+    if (!e.dead && ((e.kind === 'bld' && !isWall(e.type)) || (e.kind === 'unit' && !!unitDef(e).weapon && !unitDef(e).cloak))) open.add(e.team);
+    if (!e.dead && e.type === 'yard') hadTown.add(e.team);
+  }
+  // with a town gone, its last hidden Submarines have no port to come back to: they're scuttled
+  // (a scattered fleet that never had a town, Fleet Command, only has them surface)
+  for (const e of G.ents) {
+    if (e.dead || e.kind !== 'unit' || e.team < 0 || allied(e.team, 0) || open.has(e.team) || !unitDef(e).cloak) continue;
+    if (hadTown.has(e.team) && unitDef(e).sea) kill(e);
+    else e.shownT = G.gameT + 3;
+  }
+}
+
+export const GOAL_TEXT: Record<Goal, string> = { derrick: 'Build an Oil Derrick', industrial: 'Upgrade the Town Hall to the Industrial age', shipyard: 'Build a Shipyard on the shore', oilrig: 'Build an Oil Rig out on the sea' };
+const goalMet = (g: Goal): boolean => g === 'industrial' ? G.era[0] >= 1 : G.ents.some((e) => !e.dead && e.team === 0 && e.type === g && e.done);
 
 /** How many of the enemy's buildings and fighting units are left (for the mission goals). */
 export const foesLeft = (): number => G.ents.filter((e) => !e.dead && e.team >= 0 && !allied(e.team, 0) && ((e.kind === 'bld' && !isWall(e.type)) || (e.kind === 'unit' && !!unitDef(e).weapon))).length;
@@ -328,7 +393,7 @@ export function update(dt: number): void {
     });
   }
   G.oreT -= dt;
-  if (G.oreT <= 0) { G.oreT = ORE_INTERVAL; regrowOre(); updLeader(); sampleStats(); collect(ORE_INTERVAL); drawAether(ORE_INTERVAL); regrowAether(ORE_INTERVAL); bankAether(); bankLoot(); shrineHeal(ORE_INTERVAL); syncWaygates(); captureBeasts(ORE_INTERVAL); respawnBeasts(); satyrSong(ORE_INTERVAL); updHell(); campAlarm(); powerAlarm(); }
+  if (G.oreT <= 0) { G.oreT = ORE_INTERVAL; regrowOre(); updLeader(); sampleStats(); collect(ORE_INTERVAL); drawAether(ORE_INTERVAL); regrowAether(ORE_INTERVAL); bankAether(); bankLoot(); shrineHeal(ORE_INTERVAL); syncWaygates(); captureBeasts(ORE_INTERVAL); respawnBeasts(); satyrSong(ORE_INTERVAL); updHell(); campAlarm(); surfaceStragglers(); powerAlarm(); }
   G.fogT -= dt;
   if (G.fogT <= 0) { G.fogT = FOG_INTERVAL; updFog(); }
   // each computer player thinks as often as its difficulty allows
