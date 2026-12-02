@@ -131,8 +131,13 @@ function seaward(e: { tx: number; ty: number; w: number; h: number }): number {
   return best;
 }
 
+/** The age a Worker is dressed for: its side's (online, a side we can't see the age of shows Medieval). */
+function dressAge(e: Ent): number {
+  return e.type === 'worker' ? G.era[e.team] ?? 0 : 0;
+}
+
 function create(e: Ent, wallMask: number): Model {
-  const m = e.kind === 'unit' ? unitModel(e.type as UnitType, e.team) : e.type === 'aether' ? aetherModel() : e.type === 'shard' ? shardModel() : e.kind === 'source' ? sourceModel() : buildingModel(e.type as BldType, e.team, e.lvl ?? 0, wallMask);
+  const m = e.kind === 'unit' ? unitModel(e.type as UnitType, e.team, dressAge(e)) : e.type === 'aether' ? aetherModel() : e.type === 'shard' ? shardModel() : e.kind === 'source' ? sourceModel() : buildingModel(e.type as BldType, e.team, e.lvl ?? 0, wallMask);
   m.root.userData.id = e.id;
   if (e.kind === 'unit') {
     const kit = armorKit(e.type as UnitType, e.team, armorLevel(e.type as UnitType, e.team));
@@ -629,7 +634,7 @@ export function syncEntities(dt: number): void {
     let o = objs.get(e.id);
     const mask = walls.size && e.kind === 'bld' && isWall(e.type) ? wallMask(e, walls) : 0;
     // each structure takes on a newer age's look once it's upgraded (game/refit.ts)
-    const key = e.kind === 'bld' ? `${e.type}|${e.team}|${bldLook(e.type as BldType, e.lvl ?? 0)}|${mask}` : `${e.type}|${e.team}|a${e.kind === 'unit' ? armorLevel(e.type as UnitType, e.team) : 0}`;
+    const key = e.kind === 'bld' ? `${e.type}|${e.team}|${bldLook(e.type as BldType, e.lvl ?? 0)}|${mask}` : `${e.type}|${e.team}|a${e.kind === 'unit' ? armorLevel(e.type as UnitType, e.team) : 0}|e${dressAge(e)}`;
     if (o && o.key !== key) { holder.remove(o.model.root); dropHit(o.model); o = undefined; }
     if (!o) { o = { model: create(e, mask), key }; objs.set(e.id, o); }
     const r = o.model.root;

@@ -768,50 +768,71 @@ function artillery(team: number): Model {
 }
 
 /**
- * A Worker in a work shirt with rolled sleeves, team-coloured overalls and a hard hat with a lamp,
- * a tool belt with a hammer, a short beard, a pick, and a basket on the back that fills with ore.
+ * A Worker, dressed for its side's age (Alex, 2026-12-02: the hard hat looked wrong in Medieval
+ * times): Medieval a team-coloured hooded cowl over a wool tunic and hose; Industrial a flat cap,
+ * waistcoat and neckerchief over a rolled-sleeve shirt; Modern a hard hat with a lamp, overalls
+ * and gloves. All of them carry a pick (mining), a hammer (building and repairing: it hangs on the
+ * belt until then), a pouch, and a wicker basket on the back that fills with what they gather.
  */
-function worker(team: number): Model {
-  const shirt = mat('#cdb890', { rough: 0.95 }), glove = mat('#8e6438', { rough: 0.9 }), boot = mat('#4a3020', { rough: 0.85 });
+function worker(team: number, age = 0): Model {
   const tm = teamMat(team), td = teamMat(team, 'd');
-  const m = soldier({ torso: shirt, legs: td, arms: M.skin(), boots: boot, hands: glove });
+  const linen = mat('#d9ccae', { rough: 0.95 }), shirt = mat('#cdb890', { rough: 0.95 });
+  const m = age >= 2 ? soldier({ torso: shirt, legs: td, arms: M.skin(), boots: mat('#4a3020', { rough: 0.85 }), hands: mat('#8e6438', { rough: 0.9 }) })
+    : age === 1 ? soldier({ torso: shirt, legs: mat('#4d4238', { rough: 0.95 }), arms: M.skin(), boots: mat('#2e2620', { rough: 0.8 }) })
+      : soldier({ torso: td, legs: mat('#6b5a44', { rough: 0.95 }), arms: M.skin(), boots: mat('#5a3a22', { rough: 0.9 }) });
   const r = m.root;
-  // overalls: team-coloured trousers up to the waist and a bib on the chest, held by two straps
-  r.add(mesh(shell(0.19, 0.27, 0.007), td));
-  r.add(rot(mesh(slab([[-0.052, 0], [0.052, 0], [0.048, 0.1], [-0.048, 0.1]], 0.012, 0.003), td, chest(0.31, 0.004), 0.265, 0), 0, -Math.PI / 2, 0)); // bib
-  r.add(mesh(box(0.006, 0.03, 0.04), tm, chest(0.34, 0.012), 0.33, 0.016)); // bib pocket
-  for (const z of [-0.042, 0.042]) {
-    r.add(rod([chest(0.36, 0.006), 0.36, z], [0.0, 0.415, z * 1.45], 0.007, td, 4)); // straps over the shoulders
-    r.add(rod([0.0, 0.415, z * 1.45], [-chest(0.33, 0.006), 0.27, z * 0.5], 0.007, td, 4));
-    r.add(mesh(gem(0.009), M.brass(), chest(0.36, 0.01), 0.36, z)); // strap buttons
-  }
-  // tool belt: a wide leather belt slung low, a buckle, pouches on both hips and a hammer
-  r.add(mesh(shell(0.205, 0.235, 0.016), M.leather()));
-  r.add(mesh(box(0.008, 0.026, 0.032), M.brass(), chest(0.22, 0.02), 0.22, 0));
-  for (const side of [-1, 1]) {
-    r.add(mesh(loft([[0.14, 0.05, 0.03], [0.21, 0.056, 0.036], [0.225, 0.05, 0.034]], 6, 2.4), M.leather(), 0.03, 0, side * 0.094)); // pouch
-    r.add(mesh(box(0.054, 0.014, 0.008), mat('#4a2c14'), 0.03, 0.205, side * 0.112)); // its flap
-  }
-  // the hammer hangs from the belt, and goes in hand while building or repairing
-  const belted = group(0, 0, 0,
-    mesh(box(0.012, 0.12, 0.012), M.wood(), -0.03, 0.17, 0.118), // hammer handle
-    mesh(box(0.06, 0.024, 0.024), M.iron(), -0.03, 0.235, 0.118)); // hammer head
-  m.parts.beltHammer = belted;
-  r.add(belted);
-  // rolled sleeves: the shirt covers the upper arm, then a cuff
+  // sleeves rolled up to the elbow: the Medieval tunic's undyed linen shirt, otherwise the work shirt
   for (const k of ['armL', 'armR']) {
-    m.parts[k].add(mesh(taper(0.085, 0.066, 0.06, 6), shirt));
-    m.parts[k].add(mesh(loft([[-0.096, 0.064, 0.064], [-0.078, 0.07, 0.07]], 6), shirt));
-    m.parts[k].add(mesh(gem(0.034, 1.1, 0.7, 1.1), glove, 0, -0.165, 0)); // glove cuff
+    const sl = age === 0 ? linen : shirt;
+    m.parts[k].add(mesh(taper(0.085, 0.066, 0.06, 6), sl));
+    m.parts[k].add(mesh(loft([[-0.096, 0.064, 0.064], [-0.078, 0.07, 0.07]], 6), sl));
+    if (age >= 2) m.parts[k].add(mesh(gem(0.034, 1.1, 0.7, 1.1), mat('#8e6438', { rough: 0.9 }), 0, -0.165, 0)); // glove cuff
   }
-  // a short beard and sideburns
+  // a short beard
   r.add(mesh(loft([[0.43, 0.06, 0.06], [0.45, 0.098, 0.1], [0.47, 0.096, 0.104]], 8), M.hair(), 0.012, 0, 0));
   r.add(mesh(box(0.012, 0.01, 0.05), M.hair(), 0.058, 0.468, 0)); // moustache
-  // hard hat in team colour: a dome, a brim all round, a ridge over the crown and a lamp on the front
-  r.add(mesh(turned([[0, 0], [0.098, 0], [0.098, 0.008], [0.076, 0.016], [0.074, 0.045], [0.06, 0.07], [0.034, 0.084], [0, 0.088]], 10), tm, -0.004, 0.488, 0));
-  r.add(mesh(slab([[-0.07, 0.04], [-0.05, 0.07], [0, 0.088], [0.05, 0.07], [0.07, 0.04], [0.07, 0.05], [0.05, 0.078], [0, 0.098], [-0.05, 0.078], [-0.07, 0.05]], 0.022, 0.003), td, -0.004, 0.488, 0)); // ridge
-  r.add(mesh(box(0.024, 0.03, 0.03), M.brass(), 0.078, 0.52, 0)); // lamp
-  r.add(along(mesh(cyl(0.012, 0.012, 0.006, 8), M.lamp(), 0.092, 0.52, 0)));
+  if (age === 0) {
+    // a knee-length tunic belted at the waist
+    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td));
+    // a hooded cowl in the team colour: a short cape over the shoulders and the hood up, the face open
+    r.add(mesh(loft([[0.33, 0.15, 0.24], [0.37, 0.15, 0.236], [0.405, 0.13, 0.2], [0.43, 0.09, 0.11]], 10, 2.2), tm));
+    r.add(mesh(loft([[0.43, 0.08, 0.08, -0.01], [0.45, 0.124, 0.122, -0.016], [0.48, 0.136, 0.132, -0.018], [0.51, 0.13, 0.128, -0.02], [0.535, 0.1, 0.1, -0.024], [0.552, 0.05, 0.05, -0.03]], 8), tm));
+    r.add(rot(mesh(taper(0.1, 0.022, 0.006, 5), tm, -0.075, 0.53, 0), 0, 0, -0.9)); // the hood's tail (liripipe)
+    // a cloth purse hanging off the belt
+    r.add(mesh(loft([[0.15, 0.03, 0.03], [0.19, 0.05, 0.05], [0.215, 0.03, 0.036]], 6), M.leather(), 0.02, 0, -0.1));
+  } else if (age === 1) {
+    // a team-coloured waistcoat with brass buttons, a neckerchief, and a flat cap
+    r.add(mesh(shell(0.235, 0.405, 0.007), td));
+    for (const y of [0.27, 0.31, 0.35]) r.add(mesh(gem(0.008), M.brass(), chest(y, 0.012), y, 0));
+    r.add(mesh(loft([[0.41, 0.115, 0.12], [0.43, 0.075, 0.075]], 8), tm)); // neckerchief
+    r.add(rot(mesh(slab([[-0.015, 0], [0.015, 0], [0, -0.045]], 0.014), tm, chest(0.4, 0.004), 0.405, 0), 0, -Math.PI / 2, 0)); // its knot
+    r.add(mesh(loft([[0.5, 0.124, 0.122, 0.002], [0.52, 0.13, 0.126, 0.006], [0.545, 0.112, 0.11, 0.004], [0.556, 0.06, 0.06, 0]], 8), mat('#5b5048', { rough: 0.95 })));
+    r.add(mesh(slab([[0.03, 0.502], [0.1, 0.502], [0.104, 0.51], [0.04, 0.522]], 0.11, 0.004), mat('#5b5048', { rough: 0.95 }))); // the cap's peak
+    r.add(mesh(shell(0.222, 0.25, 0.008), td)); // a band of team colour on the belt line
+  } else {
+    // overalls: team-coloured trousers up to the waist and a bib on the chest, held by two straps
+    r.add(mesh(shell(0.19, 0.27, 0.007), td));
+    r.add(rot(mesh(slab([[-0.052, 0], [0.052, 0], [0.048, 0.1], [-0.048, 0.1]], 0.012, 0.003), td, chest(0.31, 0.004), 0.265, 0), 0, -Math.PI / 2, 0)); // bib
+    r.add(mesh(box(0.006, 0.03, 0.04), tm, chest(0.34, 0.012), 0.33, 0.016)); // bib pocket
+    for (const z of [-0.042, 0.042]) {
+      r.add(rod([chest(0.36, 0.006), 0.36, z], [0.0, 0.415, z * 1.45], 0.007, td, 4)); // straps over the shoulders
+      r.add(rod([0.0, 0.415, z * 1.45], [-chest(0.33, 0.006), 0.27, z * 0.5], 0.007, td, 4));
+      r.add(mesh(gem(0.009), M.brass(), chest(0.36, 0.01), 0.36, z)); // strap buttons
+    }
+    // hard hat in team colour: a dome, a brim all round, a ridge over the crown and a lamp on the front
+    r.add(mesh(turned([[0, 0], [0.098, 0], [0.098, 0.008], [0.076, 0.016], [0.074, 0.045], [0.06, 0.07], [0.034, 0.084], [0, 0.088]], 10), tm, -0.004, 0.488, 0));
+    r.add(mesh(slab([[-0.07, 0.04], [-0.05, 0.07], [0, 0.088], [0.05, 0.07], [0.07, 0.04], [0.07, 0.05], [0.05, 0.078], [0, 0.098], [-0.05, 0.078], [-0.07, 0.05]], 0.022, 0.003), td, -0.004, 0.488, 0)); // ridge
+    r.add(mesh(box(0.024, 0.03, 0.03), M.brass(), 0.078, 0.52, 0)); // lamp
+    r.add(along(mesh(cyl(0.012, 0.012, 0.006, 8), M.lamp(), 0.092, 0.52, 0)));
+  }
+  // tool belt: a wide leather belt slung low, a pouch on the right hip and the hammer on the left
+  if (age >= 1) r.add(mesh(shell(0.205, 0.235, 0.016), M.leather()));
+  r.add(mesh(loft([[0.14, 0.05, 0.03], [0.21, 0.056, 0.036], [0.225, 0.05, 0.034]], 6, 2.4), M.leather(), 0.03, 0, 0.094)); // pouch
+  const belted = group(-0.01, 0.17, -0.116,
+    mesh(box(0.014, 0.12, 0.014), M.wood(), 0, 0, 0), // handle, head up
+    mesh(box(0.05, 0.026, 0.026), M.iron(), 0, 0.068, 0)); // head
+  m.parts.beltHammer = belted;
+  r.add(belted);
   // wicker basket on the back with leather straps, heaped with ore as it fills
   r.add(mesh(turned([[0, 0], [0.055, 0], [0.07, 0.14], [0.064, 0.14], [0, 0.1]], 8), M.wattle(), -0.11, 0.29, 0));
   r.add(mesh(turned([[0.07, 0.13], [0.075, 0.13], [0.075, 0.145], [0.068, 0.145]], 8), M.leather(), -0.11, 0.29, 0)); // rim
@@ -830,13 +851,13 @@ function worker(team: number): Model {
     mesh(box(0.028, 0.008, 0.026), M.steel(), 0.221, 0.1, 0)); // the chisel's bright edge
   m.parts.gun = pick;
   m.parts.armR.add(pick);
-  // a claw hammer for building and repairing (Alex, 2026-12-02): a shorter haft, a squared iron
-  // head across its end with the flat face leading the downswing (-y) and a split claw behind
+  // the hammer, for building and repairing: a plain wooden handle and a small square iron head
+  // across its end, the same both sides, so it reads as a hammer and not a second pick
   const hammer = group(0, -0.175, 0,
-    mesh(loftX([[-0.06, 0.024, 0.024], [-0.045, 0.028, 0.028], [-0.03, 0.02, 0.02], [0.2, 0.018, 0.018]], 6), M.wood()), // haft
-    mesh(box(0.046, 0.072, 0.046), M.iron(), 0.19, -0.02, 0), // head
-    mesh(box(0.054, 0.016, 0.054), M.steel(), 0.19, -0.062, 0), // the striking face
-    ...[-0.011, 0.011].map((z) => mesh(slab([[0.17, 0.014], [0.21, 0.014], [0.222, 0.036], [0.226, 0.066], [0.21, 0.05], [0.186, 0.03]], 0.014, 0.002), M.iron(), 0, 0, z))); // split claw
+    mesh(loftX([[-0.05, 0.024, 0.024], [-0.036, 0.026, 0.026], [-0.02, 0.019, 0.019], [0.16, 0.017, 0.017]], 6), M.wood()), // handle
+    mesh(box(0.03, 0.07, 0.03), M.iron(), 0.15, -0.004, 0), // head
+    mesh(box(0.034, 0.008, 0.034), M.steel(), 0.15, -0.041, 0), // the striking face
+    mesh(box(0.034, 0.008, 0.034), M.steel(), 0.15, 0.033, 0)); // and the other
   hammer.visible = false;
   m.parts.hammer = hammer;
   m.parts.armR.add(hammer);
@@ -973,8 +994,8 @@ function aetherUnit(type: UnitType, team: number): Model {
 /** Units built on soldier(): they get realistic proportions once dressed (model_kit.ts FRAME). */
 export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
 
-function makeUnit(type: UnitType, team: number): Model {
-  const m = buildUnit(type, team);
+function makeUnit(type: UnitType, team: number, age = 0): Model {
+  const m = buildUnit(type, team, age);
   if (FOOT_SOLDIERS.has(type)) {
     const body = type === 'guardian' ? m.parts.body : m.root, k = body === m.root ? 1 : GUARDIAN_SCALE;
     m.height += proportion(body, [m.parts.legL, m.parts.legR]) * k;
@@ -982,7 +1003,7 @@ function makeUnit(type: UnitType, team: number): Model {
   return m;
 }
 
-function buildUnit(type: UnitType, team: number): Model {
+function buildUnit(type: UnitType, team: number, age = 0): Model {
   if (UNIT[type].beast) return creatureModel(type, team) ?? rifleman(team);
   if (UNIT[type].demon) return demonModel(type) ?? rifleman(team);
   if (UNIT[type].magic || UNIT[type].cyborg) return arcaneModel(type, team) ?? rifleman(team);
@@ -1005,7 +1026,7 @@ function buildUnit(type: UnitType, team: number): Model {
     case 'tank': return tank(team, false);
     case 'heavy': return tank(team, true);
     case 'harvester': return harvester(team);
-    case 'worker': return worker(team);
+    case 'worker': return worker(team, age);
     case 'catapult': return catapult(team);
     case 'artillery': return artillery(team);
     case 'balloon': return balloon(team);
@@ -1020,8 +1041,10 @@ function buildUnit(type: UnitType, team: number): Model {
   }
 }
 
-export function unitModel(type: UnitType, team: number): Model {
-  return cached(`u:${type}:${team}`, () => makeUnit(type, team));
+/** A unit's model; `age` (the side's age) only changes how a Worker is dressed. */
+export function unitModel(type: UnitType, team: number, age = 0): Model {
+  const a = type === 'worker' ? age : 0;
+  return cached(`u:${type}:${team}:${a}`, () => makeUnit(type, team, a));
 }
 
 // ---------------------------------------------------------------- buildings
