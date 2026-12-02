@@ -114,7 +114,8 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   quake: { dmg: 95, range: 2.4, cd: 2.6, proj: 'melee', speed: 0, splash: 0, swing: 1.1, sweep: 1.6, heads: 3, vs: { none: 0.9, light: 1, heavy: 1, building: 1.5, air: 0 } },
   // creatures of Greek myth
   centaurbow: { dmg: 17, range: 4.5, cd: 1.1, proj: 'bolt', speed: 540, splash: 0, vs: { none: 1.1, light: 0.8, heavy: 0.3, building: 0.3, air: 1.3 } },
-  axe: { dmg: 34, range: 0.8, cd: 1.5, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.9, heavy: 0.6, building: 1.3, air: 0 } },
+  // the Minotaur's double axe: a heavy overhead chop, the blow landing halfway through the swing
+  axe: { dmg: 34, range: 0.8, cd: 1.5, proj: 'melee', speed: 0, splash: 0, swing: 0.6, vs: { none: 1, light: 0.9, heavy: 0.6, building: 1.3, air: 0 } },
   hurl: { dmg: 55, range: 6, cd: 3.2, proj: 'boulder', speed: 260, splash: 16, vs: { none: 0.6, light: 0.9, heavy: 1.1, building: 1.4, air: 0 } },
   hydrabite: { element: 'poison', dmg: 13, range: 1.1, cd: 0.9, proj: 'melee', speed: 0, splash: 0, heads: 3, vs: { none: 1, light: 0.85, heavy: 0.5, building: 0.5, air: 0.5 } },
   hellfire: { element: 'fire', dmg: 26, range: 1.8, cd: 1.4, proj: 'shell', speed: 300, splash: 22, vs: { none: 1.2, light: 0.8, heavy: 0.4, building: 0.6, air: 0 } },

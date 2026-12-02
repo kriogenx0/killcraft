@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { G, type Ent } from '../../../game/state.ts';
 import type { UnitType } from '../../../data/unit.ts';
 import { UNIT } from '../../../data/unit.ts';
+import { WEAPON } from '../../../data/weapon.ts';
 import { lerp } from '../../../util/math.ts';
 import { group, limb, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { batWings, beastLeg, claws, featherWings, fourBeastLegs, horn, spike, spikeGeo, spines, tube, type V3 } from './beast_kit.ts';
@@ -454,17 +455,53 @@ function minotaur(team: number): Model {
     root.add(mesh(horn([[0.03, top + 0.13, z * 0.07], [0.04, top + 0.15, z * 0.17], [0.08, top + 0.22, z * 0.24], [0.14, top + 0.3, z * 0.22], [0.17, top + 0.33, z * 0.18]], 0.03, 6), horn_));
     root.add(spike(hide, [0.0, top + 0.1, z * 0.08], [0, 0.3, z], 0.02, 0.05, 4)); // ears
   }
-  // great double axe in the right hand: two crescent blades and a spike on top
+  // great double axe gripped at the foot of its haft in the right fist: two crescent blades and a
+  // spike at the far end. `axe` is the wrist: animateCreature turns it against the arm so the head
+  // swings wide of the body (see minotaurChop)
   const blade = slab([[0, -0.08], [0.06, -0.1], [0.12, -0.12], [0.1, -0.04], [0.09, 0], [0.1, 0.04], [0.12, 0.12], [0.06, 0.1], [0, 0.08]], 0.02, 0.004);
-  const axe = group(0, -0.32, 0,
-    mesh(cyl(0.018, 0.018, 0.6, 6), M.darkWood(), 0, 0.05, 0),
-    rot(mesh(blade, M.steel(), 0.015, 0.3, 0), 0, 0, 0),
-    rot(mesh(blade, M.steel(), -0.015, 0.3, 0), 0, Math.PI, 0),
-    mesh(spikeGeo(0.02, 0.1, 4), iron, 0, 0.35, 0),
-    mesh(box(0.04, 0.1, 0.03), iron, 0, 0.3, 0));
+  const head = 0.5;
+  const axe = group(0.03 * k, -0.3 * k, 0,
+    mesh(cyl(0.018, 0.02, 0.64, 6), M.darkWood(), 0, 0.25, 0),
+    mesh(gem(0.026), iron, 0, -0.075, 0), // pommel
+    rot(mesh(box(0.034, 0.09, 0.034), M.leather(), 0, 0.0, 0), 0, 0.4, 0), // grip wrap under the fist
+    scl(mesh(blade, M.steel(), 0.015, head, 0), 1.15, 1.15, 1),
+    rot(scl(mesh(blade, M.steel(), -0.015, head, 0), 1.15, 1.15, 1), 0, Math.PI, 0),
+    mesh(spikeGeo(0.02, 0.1, 4), iron, 0, head + 0.06, 0),
+    mesh(box(0.04, 0.1, 0.03), iron, 0, head, 0));
+  parts.axe = axe;
   parts.armR.add(axe);
-  parts.armR.rotation.z = 0.4;
+  minotaurChop(parts, 0, 0, false);
   return { root, parts, height: top + 0.3 };
+}
+
+const ease = (t: number): number => t * t * (3 - 2 * t);
+/** how far through its swing the Minotaur's blow lands: halfway, like every slow melee swing (combat.ts) */
+const MINOTAUR_LAND = 0.5;
+
+/**
+ * The Minotaur's chop, `p` 0..1 through the swing (0 at rest). Arm and wrist angles are about z, in
+ * the arm's plane: arm 0 hangs straight down, pi points straight up; wrist 0 folds the haft back
+ * along the arm, -pi holds it straight out past the fist. It hefts the axe high over its head with
+ * the blades hanging down its back and leans back (to 45%), then whips it over and down in front as
+ * it leans in, the haft snapping out in line with its arm as the blow lands (MINOTAUR_LAND), bites
+ * into the ground and hauls the axe back up to the ready.
+ */
+function minotaurChop(P: Parts, p: number, walk: number, moving: boolean): number {
+  // at the ready: arm a little forward, the axe slanting up in front of it
+  const rest = [0.35 + (moving ? Math.sin(walk) * 0.18 : 0), -0.85];
+  const keys: [number, number, number, number][] = [ // p, arm, wrist, lean
+    [0, rest[0], rest[1], 0], [0.42, 3.05, -0.3, 0.12], [MINOTAUR_LAND, 1.35, -3.35, -0.1], [0.64, 1.2, -3.35, -0.12], [1, rest[0], rest[1], 0]];
+  let i = 0;
+  while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
+  const [p0, a0, w0, l0] = keys[i], [p1, a1, w1, l1] = keys[i + 1];
+  const u = Math.min(1, Math.max(0, (p - p0) / (p1 - p0)));
+  // the heave up eases out, the chop accelerates into the blow, the rest ease in and out
+  const k = i === 0 ? Math.sin(u * Math.PI / 2) : i === 1 ? u * u : ease(u);
+  P.armR.rotation.set(-0.18, 0, lerp(a0, a1, k)); // splayed a little out from the horns
+  P.axe.rotation.z = lerp(w0, w1, k);
+  // the off arm swings up for balance as it heaves, and back as it chops
+  P.armL.rotation.z = p > 0 ? (p < 0.42 ? lerp(0.2, 0.9, k) : p < 0.64 ? lerp(0.9, -0.4, Math.min(1, (p - 0.42) / 0.08)) : lerp(-0.4, 0.2, k)) : (moving ? Math.sin(walk) * 0.5 : 0.2);
+  return lerp(l0, l1, k);
 }
 
 /**
@@ -856,11 +893,13 @@ export function animateCreature(m: Model, e: Ent, w: number, atk: number): void 
   const gait = e.moving ? Math.sin(w * 1.3) * 0.7 : 0;
   for (const [k, s] of [['legFL', 1], ['legBR', 1], ['legFR', -1], ['legBL', -1]] as const) if (P[k]) P[k].rotation.z = gait * s;
   const strike = atk > 0 ? Math.sin(atk * Math.PI) : 0;
+  let lean = 0;
   switch (e.type) {
-    case 'minotaur':
-      P.armR.rotation.z = atk > 0 ? lerp(2.6, -0.2, atk) : 0.4;
-      P.armL.rotation.z = (e.moving ? Math.sin(w) * 0.5 : 0.2);
+    case 'minotaur': {
+      const sw = WEAPON.axe.swing ?? 0.25;
+      lean = minotaurChop(P, e.atkT > 0 ? 1 - Math.min(1, e.atkT / sw) : 0, w, e.moving);
       break;
+    }
     case 'cyclops':
       P.armR.rotation.z = atk > 0 ? lerp(2.8, -0.4, atk) : 0.5;
       P.armL.rotation.z = e.moving ? Math.sin(w) * 0.4 : 0.1;
@@ -929,5 +968,5 @@ export function animateCreature(m: Model, e: Ent, w: number, atk: number): void 
     m.root.position.y = alt ? 0.05 : -0.08;
     m.root.rotation.z = -0.25;
     for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) if (P[k]) P[k].rotation.z = k.includes('F') ? 1.2 : -1.2;
-  } else m.root.rotation.z = 0;
+  } else m.root.rotation.z = lean;
 }

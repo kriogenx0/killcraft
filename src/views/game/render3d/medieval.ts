@@ -388,14 +388,15 @@ function ballista(team: number): { head: THREE.Group; bolt: THREE.Group } {
   return { head, bolt };
 }
 
-/** Watchtower: a round stone tower with a ballista on its battlements. */
+/** Watchtower: a round stone tower with a ballista on its flat-topped parapet. */
 function watchtower(L: Look): Model {
   const root = new THREE.Group(), parts: Parts = {}, team = L.team, W = L.wall;
   root.add(mesh(cyl(0.44, 0.46, 0.05, 14), M.dirt(), 0, 0.025, 0));
   root.add(mesh(lathe([[0.4, 0], [0.36, 0.25], [0.31, 0.6], [0.3, 1.0]], 14), W, 0, 0.04, 0));
   root.add(mesh(cyl(0.36, 0.3, 0.1, 14), M.darkStone(), 0, 1.07, 0)); // corbels
   root.add(mesh(cyl(0.36, 0.36, 0.16, 14), W, 0, 1.2, 0));
-  ringMerlons(root, 0, 0, 0.33, 1.28, 10, W);
+  // a flat parapet top (no merlons): a coping lip around the rim
+  root.add(mesh(cyl(0.375, 0.375, 0.03, 14), M.darkStone(), 0, 1.275, 0));
   root.add(mesh(cyl(0.3, 0.3, 0.02, 14), M.darkWood(), 0, 1.285, 0));
   for (const y of [0.35, 0.75]) root.add(mesh(lathe([[0.385 - y * 0.1, 0], [0.38 - y * 0.1, 0.03]], 14), M.darkStone(), 0, 0.04 + y, 0));
   door(root, 0, 0.04, 0.395, 0.16, 0.3);
@@ -614,28 +615,29 @@ function bloomery(team: number): Model {
   return { root, parts, height: 1.2 };
 }
 
-/** Barracks: a tall round wattle hall with a steep conical thatched roof and a training ground. */
+/** Barracks: a tall, wide round wattle hall with a steep conical thatched roof and a training ground. */
 function roundhouse(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 2, 91);
-  const hz = -0.2, wh = 0.8, top = 0.045 + wh; // walls stand 0.8 high (Alex: make the Barracks taller)
-  root.add(mesh(cyl(0.5, 0.52, wh, 14), M.wattle(), 0, 0.045 + wh / 2, hz));
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    root.add(mesh(cyl(0.02, 0.02, wh + 0.01, 4), M.timber(), Math.cos(a) * 0.51, 0.045 + wh / 2, hz + Math.sin(a) * 0.51));
+  // Alex: the Medieval Barracks should be taller and wider (walls 0.8 high, 0.66 across the radius)
+  const hz = -0.25, r = 0.66, wh = 0.8, top = 0.045 + wh, n = 18;
+  root.add(mesh(cyl(r, r + 0.02, wh, n), M.wattle(), 0, 0.045 + wh / 2, hz));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    root.add(mesh(cyl(0.022, 0.022, wh + 0.01, 4), M.timber(), Math.cos(a) * (r + 0.01), 0.045 + wh / 2, hz + Math.sin(a) * (r + 0.01)));
   }
-  for (const y of [0.15, 0.42, 0.7]) root.add(mesh(torus(0.515, 0.015, Math.PI * 2, 3, 14), M.timber(), 0, y, hz).rotateX(Math.PI / 2));
+  for (const y of [0.15, 0.42, 0.7]) root.add(mesh(torus(r + 0.015, 0.015, Math.PI * 2, 3, n), M.timber(), 0, y, hz).rotateX(Math.PI / 2));
   // a steep thatch cone with a timber ridge cap
-  root.add(mesh(cone(0.7, 0.85, 14), M.thatch(), 0, top + 0.425 - 0.01, hz));
-  root.add(mesh(cyl(0.03, 0.03, 0.18, 5), M.timber(), 0, top + 0.86, hz));
-  hideDoor(root, 0, 0.05, hz + 0.5, 0.22, 0.42);
+  root.add(mesh(cone(r + 0.22, 0.95, n), M.thatch(), 0, top + 0.475 - 0.01, hz));
+  root.add(mesh(cyl(0.03, 0.03, 0.18, 5), M.timber(), 0, top + 0.96, hz));
+  hideDoor(root, 0, 0.05, hz + r, 0.26, 0.44);
   // shuttered loft windows under the eaves
-  for (const a of [0.55, Math.PI - 0.55]) {
-    const x = Math.cos(a) * 0.5, z = hz + Math.sin(a) * 0.5;
-    root.add(rot(mesh(box(0.12, 0.1, 0.03), M.dark(), x, 0.62, z), 0, Math.PI / 2 - a, 0));
-    root.add(rot(mesh(box(0.15, 0.025, 0.05), M.timber(), x, 0.685, z), 0, Math.PI / 2 - a, 0));
+  for (const a of [0.6, Math.PI - 0.6]) {
+    const x = Math.cos(a) * r, z = hz + Math.sin(a) * r;
+    root.add(rot(mesh(box(0.13, 0.11, 0.03), M.dark(), x, 0.62, z), 0, Math.PI / 2 - a, 0));
+    root.add(rot(mesh(box(0.16, 0.025, 0.05), M.timber(), x, 0.69, z), 0, Math.PI / 2 - a, 0));
   }
-  banner(root, team, 0.28, 0.4, hz + 0.43, 0.12, 0.22);
+  banner(root, team, 0.3, 0.4, hz + r - 0.04, 0.12, 0.22);
   // training ground: a straw dummy, spears stuck in the earth, a log bench
   root.add(mesh(cyl(0.02, 0.02, 0.45, 6), M.timber(), -0.55, 0.27, 0.55));
   root.add(mesh(box(0.03, 0.03, 0.3), M.timber(), -0.55, 0.4, 0.55));
@@ -646,9 +648,9 @@ function roundhouse(team: number): Model {
     root.add(rot(mesh(cone(0.016, 0.06, 4), M.iron(), 0.5 + i * 0.07 + 0.028, 0.59, 0.55 + (i % 2) * 0.05 + 0.04 * (i - 1.5)), 0.1 * (i - 1.5), 0, 0.1));
   }
   root.add(along(mesh(cyl(0.05, 0.05, 0.5, 6), M.log(), 0.1, 0.1, 0.8)));
-  campfire(root, -0.6, -0.65);
-  flagpole(root, parts, team, 0.8, 0.05, -0.75, 1.4);
-  return { root, parts, height: 1.75 };
+  campfire(root, -0.8, -0.82);
+  flagpole(root, parts, team, 0.85, 0.05, -0.85, 1.5);
+  return { root, parts, height: 1.85 };
 }
 
 /** War Factory: an open shelter of poles and thatch with a siege engine half built. */
