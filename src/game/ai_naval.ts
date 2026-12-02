@@ -268,7 +268,12 @@ function ferry(team: number): void {
   const A = ais[team], home = G.ents.find((e) => !e.dead && e.team === team && e.type === 'yard');
   const dock = shipyardsOf(team)[0];
   if (!home || !dock) return;
-  const foeBlds = G.ents.filter((e) => !e.dead && e.kind === 'bld' && (A.foe >= 0 ? e.team === A.foe : hostile(e.team, team)) && !isWall(e.type));
+  const foeAll = G.ents.filter((e) => !e.dead && e.kind === 'bld' && (A.foe >= 0 ? e.team === A.foe : hostile(e.team, team)) && !isWall(e.type) && e.type !== 'oilrig');
+  // land by the enemy's town, not by an outlying Oil Well on an islet (on the mostly-water sea missions
+  // those lie nearer than the town, and the parties kept landing there)
+  const foeHalls = foeAll.filter((e) => e.type === 'yard');
+  const inTown = foeAll.filter((e) => foeHalls.some((h) => Math.hypot(e.x - h.x, e.y - h.y) < HOME_R * TS));
+  const foeBlds = inTown.length ? inTown : foeAll;
   const boarding = (t: Ent) => G.ents.filter((e) => !e.dead && e.order?.t === 'board' && e.order.tgt === t.id);
   for (const t of ownShips(team).filter((e) => !!unitDef(e).hold)) {
     if (t.order) continue;
