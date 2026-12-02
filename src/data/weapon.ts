@@ -8,7 +8,7 @@ export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 
   | 'centaurbow' | 'axe' | 'hurl' | 'hydrabite' | 'hellfire' | 'talons' | 'hoof' | 'griffclaw' | 'pick'
   | 'gaze' | 'lionclaw' | 'sphinxclaw' | 'thyrsus' | 'chimerafire' | 'phoenixfire' | 'dragonfire' | 'peck' | 'sting' | 'beesting'
   | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire'
-  | 'shipbow' | 'boatgun' | 'navalcannon' | 'torpedo' | 'navalgun' | 'cruisemissile';
+  | 'shipbow' | 'boatgun' | 'navalcannon' | 'torpedo' | 'navalgun' | 'cruisemissile' | 'chainspell';
 /** melee and bullets hit at once; the rest fly as projectiles */
 export type ProjectileKind = 'melee' | 'bullet' | 'shell' | 'rocket' | 'bolt' | 'boulder' | 'orb';
 
@@ -40,6 +40,9 @@ export interface WeaponDef {
   element?: Element;
   /** bullets: the hit leaps on to this many more foes, each within CHAIN_REACH of the last, at CHAIN_FALLOFF of the damage */
   chain?: number;
+  /** a chain's own leap (px) and falloff, in place of CHAIN_REACH and CHAIN_FALLOFF */
+  chainReach?: number;
+  chainFalloff?: number;
   /** seconds the target is turned to stone: it can't move or fight (the Medusa's gaze; see PETRIFY_IMMUNE in data/creatures.ts) */
   petrify?: number;
   /**
@@ -150,6 +153,9 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   navalcannon: { dmg: 62, range: 6, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.35, light: 1, heavy: 0.85, building: 1.2, air: 0 } },
   torpedo: { dmg: 120, range: 4.5, cd: 3.6, proj: 'rocket', speed: 170, splash: 0, deep: true, naval: true, vs: { none: 0, light: 1.2, heavy: 1.3, building: 0, air: 0 } },
   navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, depth: 1.6, vs: { none: 0.4, light: 1.4, heavy: 0.5, building: 0.5, air: 1.4 } },
+  // the Chain Lightning spell (cast with mana, never fired as a unit's weapon): a bolt that leaps
+  // through a packed crowd, losing a little at each jump: 60, 48, 38, 31, 25, 20
+  chainspell: { element: 'electric', dmg: 60, range: 6, cd: 9, proj: 'bullet', speed: 0, splash: 0, chain: 5, chainReach: 84, chainFalloff: 0.8, vs: { none: 1, light: 1, heavy: 0.7, building: 0, air: 1.1 } },
   cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.35, light: 0.7, heavy: 1, building: 1.6, air: 0 } },
 };
 

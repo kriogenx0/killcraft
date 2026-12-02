@@ -212,6 +212,7 @@ export function dropStone(x: number, y: number, s?: { vx: number; vy: number }):
   const lead = 3 * TS, sx = x - ux * lead, sy = y - uy * lead;
   G.projs.push({ kind: 'orb', weapon: 'meteor', sky: true, x: sx, y: sy, z: 14 * TS, z0: 14 * TS, gx: x, gy: y, tid: -1, dmg: METEOR_DMG, src: -1, team: -2, sp: lead / METEOR_FALL, d0: lead, tr: 0, a: 0, dead: false });
   if (!G.visualOnly) hooks.skyfall(x, y);
+  hooks.sfx('meteor', x, y);
 }
 
 /** A falling stone lands: a fiery blast that hurts everything on the ground near it, any side's. */
