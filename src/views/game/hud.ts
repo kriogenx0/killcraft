@@ -37,6 +37,7 @@ import { armyShares } from '../../game/army.ts';
 import { alive } from '../../game/world.ts';
 import { REVIVE_PRICE, canPayRevive, fallenAllies } from '../../game/revive.ts';
 import { ELEMENT_DESC, ELEMENT_NAME, SPELL, type SpellType } from '../../data/spells.ts';
+import { uiSound } from './sound/sound.ts';
 
 export interface HudEls {
   credits: HTMLElement;
@@ -111,6 +112,7 @@ const CARGO = { ore: 'Ore', wood: 'Wood', oil: 'Oil' } as const;
 export const formatTime = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function setSelection(list: Ent[]): void {
+  if (list.length && list[0].team === V.team && list.some((e) => !V.sel.includes(e))) uiSound('select', 0.8);
   V.sel = list;
   scrapAsk = null;
   V.keyGroup = null;

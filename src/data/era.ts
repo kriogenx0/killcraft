@@ -22,7 +22,7 @@ export const ERA: EraDef[] = [
 export const START_ERA = 0;
 export const LAST_ERA = ERA.length - 1;
 
-export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward' | 'shield' | 'freeze'
+export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward' | 'shield' | 'freeze' | 'chain'
   | 'infWeapon1' | 'infWeapon2' | 'infWeapon3' | 'infArmor1' | 'infArmor2' | 'infArmor3'
   | 'vehWeapon1' | 'vehWeapon2' | 'vehWeapon3' | 'vehArmor1' | 'vehArmor2' | 'vehArmor3'
   | 'engine1' | 'engine2' | 'engine3' | 'powder1' | 'powder2' | 'powder3';
@@ -121,9 +121,10 @@ export const TECH: Record<TechType, TechDef> = {
   powder2: { name: 'Cordite', era: 1, upg: { track: 'powder', level: 2 }, at: 'works', cost: 500, oil: 250, t: 35, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+20%).' },
   powder3: { name: 'Thermobaric Charges', era: 2, upg: { track: 'powder', level: 3 }, at: 'works', cost: 700, oil: 400, t: 45, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+30%).' },
   // advanced spells, at the Arcane Temple (Alex 2026-12-01: "Advanced spells require research"). Bloodlust,
-  // Slow and Douse are basic and always known; Freeze needs the Temple upgraded to Industrial
+  // Slow and Douse are basic and always known; Freeze and Chain Lightning need the Temple upgraded to Industrial
   shield: { name: 'Warding Runes', era: 0, spell: 'shield', at: 'arcane', cost: 350, wood: 120, t: 30, requires: ['magetower'], desc: 'Teaches the Shield spell: Tide Callers and Archmages wrap friends under fire in a golden bubble that soaks up damage.' },
   freeze: { name: 'Frost Lore', era: 1, spell: 'freeze', at: 'arcane', cost: 700, wood: 150, t: 45, requires: ['magetower'], desc: 'Teaches the Freeze spell: Tide Callers and Archmages lock a strong enemy in ice, so it can\'t move or fight. Needs the Arcane Temple upgraded to the Industrial age.' },
+  chain: { name: 'Storm Lore', era: 1, spell: 'chain', at: 'arcane', cost: 600, wood: 150, t: 40, requires: ['magetower'], desc: 'Teaches Chain Lightning: Storm Callers hurl a bolt that leaps through up to six enemies packed together, weaker with each jump. Needs the Arcane Temple upgraded to the Industrial age.' },
   ward: { name: 'Aether Ward', era: 0, ward: true, group: 'Aether', cost: 500, aether: 100, t: 40, requires: [], desc: 'Aether woven into the walls: your buildings take 10% less damage.' },
 };
 

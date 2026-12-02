@@ -374,6 +374,23 @@ $sidebar-width: 248px;
       margin: $space-1 auto;
     }
 
+    // Sound on/off with its volume slider beside it
+    .game-paused-sound-row {
+      display: flex;
+      align-items: center;
+      gap: $space-2;
+
+      .game-paused-sound { flex: 0 0 auto; }
+    }
+
+    .game-paused-volume {
+      flex: 1 1 auto;
+      min-width: 0;
+      accent-color: #e8d8a8;
+
+      &:disabled { opacity: 0.4; }
+    }
+
     .game-id {
       font-size: $font-sm;
       color: var(--color-text-muted);

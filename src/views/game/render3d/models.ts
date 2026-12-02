@@ -23,6 +23,7 @@ import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
 import { tube } from './beast_kit.ts';
 import { XBOW } from './crossbow3d.ts';
+import { GRENADE_GUN } from './grenadier3d.ts';
 import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
@@ -299,6 +300,62 @@ function flamer(team: number): Model {
     mesh(ball(0.016), M.ember(), 0.25, -0.016, 0), // pilot light
     rod([-0.07, -0.005, 0], [-0.12, -0.07, -0.02], 0.01, M.rubber(), 5)); // the hose's end, off to the pack
   inRightHand(m, gun, [-0.06, -0.045]);
+  return m;
+}
+
+/**
+ * Industrial: the Grenadier. Khaki tunic under a team vest, a bandolier of grenade rounds across the
+ * chest, a pouch of spares on the right hip and a canvas bag of them on the back. His launcher is a
+ * stubby break-open gun: a short walnut stock, a squat steel breech and a fat barrel that hinges down to
+ * load, with a wooden fore-grip under it and a flip-up ladder sight. grenadier3d.ts poses it in both
+ * hands and runs the reload after every shot (its origin is the right hand's grip).
+ */
+function grenadier(team: number): Model {
+  const m = soldier({ torso: M.khaki(), legs: M.olive(), arms: M.khaki(), boots: M.leather() });
+  const r = m.root, round = mat('#4f5a2c', { rough: 0.6, metal: 0.2 });
+  r.add(mesh(shell(0.27, 0.39, 0.008), teamMat(team))); // vest
+  helmet(r, teamMat(team, 'd'));
+  // bandolier over the left shoulder to the right hip, a row of rounds in its loops
+  const tilt = 0.62, dy = Math.cos(tilt), dz = Math.sin(tilt);
+  r.add(rot(mesh(box(0.012, 0.25, 0.03), M.leather(), chest(0.32, 0.013), 0.32, 0), tilt, 0, 0));
+  for (const t of [-0.075, -0.04, -0.005, 0.03, 0.065]) {
+    const y = 0.32 + t * dy, z = t * dz, x = chest(y, 0.022);
+    r.add(along(mesh(cyl(0.011, 0.011, 0.02, 7), round, x, y, z)));
+    r.add(along(mesh(cyl(0.0115, 0.0115, 0.008, 7), M.brass(), x - 0.012, y, z)));
+  }
+  r.add(mesh(box(0.03, 0.042, 0.046), M.leather(), chest(0.245, 0.016), 0.245, 0.07)); // hip pouch of spares
+  r.add(mesh(box(0.008, 0.012, 0.048), M.brass(), chest(0.245, 0.032), 0.262, 0.07)); // its buckle
+  r.add(mesh(box(0.07, 0.12, 0.13), mat('#6b6a4a', { rough: 0.95, tex: 'canvas' }), -0.1, 0.33, 0)); // bag of rounds
+  r.add(mesh(box(0.074, 0.03, 0.134), M.leather(), -0.1, 0.36, 0)); // its flap
+  // the launcher, x along the barrel, origin at the pistol grip
+  const barrel = group(GRENADE_GUN.hinge[0], GRENADE_GUN.hinge[1], 0,
+    along(mesh(cyl(0.021, 0.021, 0.15, 10), M.darkSteel(), 0.085, 0.016, 0)),
+    along(mesh(cyl(0.024, 0.024, 0.014, 10), M.gun(), 0.155, 0.016, 0)), // muzzle ring
+    along(mesh(cyl(0.015, 0.015, 0.003, 10), M.dark(), 0.163, 0.016, 0)), // the bore
+    along(mesh(cyl(0.0235, 0.0235, 0.012, 10), M.gun(), 0.02, 0.016, 0)), // breech ring
+    mesh(box(0.075, 0.02, 0.028), M.wood(), GRENADE_GUN.fore[0] - GRENADE_GUN.hinge[0], -0.009, 0), // fore-grip
+    mesh(box(0.005, 0.03, 0.016), M.gun(), 0.04, 0.048, 0), // ladder sight
+    mesh(box(0.012, 0.004, 0.016), M.gun(), 0.04, 0.063, 0),
+    mesh(box(0.006, 0.012, 0.006), M.gun(), 0.15, 0.042, 0)); // front blade
+  m.parts.barrel = barrel;
+  const gun = group(0, 0, 0,
+    rot(mesh(box(0.022, 0.05, 0.024), M.wood(), -0.004, -0.008, 0), 0, 0, 0.3), // pistol grip
+    mesh(box(0.075, 0.036, 0.032), M.gun(), 0.008, 0.026, 0), // breech block
+    mesh(slab([[-0.075, -0.012], [-0.075, 0.05], [-0.06, 0.054], [-0.02, 0.042], [-0.02, 0.012], [-0.04, 0.008]], 0.026, 0.004), M.wood()), // short stock
+    mesh(box(0.008, 0.064, 0.03), M.rubber(), -0.079, 0.02, 0), // butt pad
+    rod([0.012, 0.006, 0], [0.02, -0.022, 0], 0.003, M.gun(), 4), // trigger guard
+    rod([-0.012, -0.024, 0], [0.02, -0.022, 0], 0.003, M.gun(), 4),
+    barrel);
+  m.parts.gun = gun;
+  r.add(gun);
+  // a fresh round, fetched from the hip pouch and pushed into the breech on each reload
+  const fresh = group(0, 0, 0,
+    along(mesh(cyl(0.017, 0.017, 0.03, 8), round, 0.012, 0, 0)),
+    along(mesh(cyl(0.0175, 0.0175, 0.02, 8), M.brass(), -0.013, 0, 0)),
+    rot(mesh(cap(0.017, 8), M.brass(), 0.027, 0, 0), 0, 0, -Math.PI / 2));
+  fresh.visible = false;
+  m.parts.round = fresh;
+  r.add(fresh);
   return m;
 }
 
@@ -1073,7 +1130,7 @@ function aetherUnit(type: UnitType, team: number): Model {
 }
 
 /** Units built on soldier(): they get realistic proportions once dressed (model_kit.ts FRAME). */
-export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
+export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'grenadier', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
 
 function makeUnit(type: UnitType, team: number, age = 0): Model {
   const m = buildUnit(type, team, age);
@@ -1099,6 +1156,7 @@ function buildUnit(type: UnitType, team: number, age = 0): Model {
     case 'swordsman': return swordsman(team);
     case 'guardian': return guardian(team);
     case 'flamer': return flamer(team);
+    case 'grenadier': return grenadier(team);
     case 'crossbowman': return crossbowman(team);
     case 'knight': return knight(team);
     case 'medic': return medic(team);

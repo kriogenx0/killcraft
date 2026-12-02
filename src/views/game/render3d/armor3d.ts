@@ -229,7 +229,7 @@ export function armorKit(type: UnitType, team: number, level: number): ArmorKit 
     switch (look) {
       case 'swordsman': pieces = onFrame(soldier(level, true)); break;
       case 'guardian': pieces = onFrame(guardian(level)); break;
-      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': pieces = onFrame(soldier(level, false, 0.565)); break;
+      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': case 'grenadier': pieces = onFrame(soldier(level, false, 0.565)); break;
       case 'crossbowman': pieces = onFrame(soldier(level, false)); break;
       case 'knight': pieces = knight(level); break;
       case 'tank': case 'heavy': ({ hull: pieces, turret } = tank(level, team)); scale = look === 'heavy' ? 1.22 : 1; break;

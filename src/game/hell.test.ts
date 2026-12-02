@@ -148,7 +148,7 @@ describe('the Gate of Hell', () => {
 
   it('raids the leader now and then, going for its base and leaving the other side be', () => {
     army(0, LEADER_TRAINED, 6, 'knight');
-    for (const u of G.ents) if (u.team === 0 && u.type === 'knight') u.stance = 'passive';
+    for (const u of G.ents) if (u.team === 0 && u.type === 'knight') u.stance = 'evade'; // they run, so the demons go on to the base
     army(1, LEADER_TRAINED, 2);
     const ds = [spawnDemon('imp'), spawnDemon('imp'), spawnDemon('fiend')];
     updHell();
