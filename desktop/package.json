@@ -1,0 +1,28 @@
+{
+  "name": "killcraft-desktop",
+  "productName": "Killcraft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Killcraft for Steam: the web game in an Electron window, with Steam achievements.",
+  "main": "main.mjs",
+  "type": "module",
+  "scripts": {
+    "web": "npm --prefix .. run build",
+    "start": "electron .",
+    "dev": "npm run web && electron .",
+    "dist:win": "npm run web && electron-builder --win --x64 --dir",
+    "dist:mac": "npm run web && npx steamworks-fetch-universal-koffi && electron-builder --mac --universal --dir",
+    "dist:linux": "npm run web && electron-builder --linux --x64 --dir",
+    "check": "node --check main.mjs && node --check steam.mjs && node --check serve.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "optionalDependencies": {
+    "steamworks-ffi-node": "0.12.0"
+  },
+  "author": "Killcraft",
+  "homepage": "https://killcraft.games",
+  "repository": "github:kriogenx0/killcraft"
+}

@@ -8,6 +8,7 @@ import { mapGridMarkup, mapPickerMarkup, mountMapPicker } from '../../components
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { copyButton } from '../../components/copy_button/copy_button.ts';
 import { gameIdFromUrl, leaveGameUrl } from '../game/resume.ts';
+import { serverOrigin } from '../../desktop/desktop.ts';
 
 type StartMsg = Extract<ServerMsg, { k: 'start' }>;
 type SpectateMsg = Extract<ServerMsg, { k: 'spectate' }>;
@@ -20,7 +21,8 @@ const HOSTING_KEY = 'killcraft.hosting';
 
 /** The invite link for a game: its own address, so opening it joins the game. */
 export function inviteUrl(game: string): string {
-  return new URL(`/game/${game}`, location.origin).href;
+  // the desktop app's own pages are app://killcraft, which nobody else can open: invite to the website
+  return new URL(`/game/${game}`, serverOrigin()).href;
 }
 
 /** The game this tab was hosting before a refresh, if any. */

@@ -1,0 +1,28 @@
+// Upload by hand with Valve's steamcmd (alternative to the GitHub workflow):
+//   1. replace 0000000 with Killcraft's app id, and the depot ids (app id + 1, + 2, + 3)
+//   2. cd desktop && npm run dist:win && npm run dist:mac && npm run dist:linux (mac must build on a Mac)
+//   3. steamcmd +login <build account> +run_app_build "$PWD/steam/app_build.vdf" +quit
+// SetLive is left empty: push the build live yourself in Steamworks > SteamPipe > Builds.
+"AppBuild"
+{
+	"AppID" "0000000"
+	"Desc" "Killcraft desktop build"
+	"ContentRoot" "../release/"
+	"BuildOutput" "output/"
+	"SetLive" ""
+	"Depots"
+	{
+		"0000001"
+		{
+			"FileMapping" { "LocalPath" "win-unpacked/*" "DepotPath" "." "recursive" "1" }
+		}
+		"0000002"
+		{
+			"FileMapping" { "LocalPath" "mac-universal/*" "DepotPath" "." "recursive" "1" }
+		}
+		"0000003"
+		{
+			"FileMapping" { "LocalPath" "linux-unpacked/*" "DepotPath" "." "recursive" "1" }
+		}
+	}
+}

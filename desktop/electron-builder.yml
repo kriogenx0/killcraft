@@ -1,0 +1,47 @@
+# Builds Killcraft for Steam. Steam installs the files itself, so every target is a plain folder
+# (--dir): no installer, no auto-updater. Output: desktop/release/<platform>-unpacked (and mac/).
+appId: games.killcraft.desktop
+productName: Killcraft
+copyright: Copyright © 2026 Killcraft
+directories:
+  output: release
+  buildResources: build
+files:
+  - main.mjs
+  - preload.cjs
+  - serve.mjs
+  - steam.mjs
+  - package.json
+  - node_modules/**/*
+# the built web game, served from inside the app (main.mjs)
+extraResources:
+  - from: ../dist
+    to: game
+    filter: ['**/*', '!**/*.map', '!sw.js']
+  # Valve's Steamworks SDK redistributables (steam_api64.dll / libsteam_api.so / .dylib). Download the
+  # SDK from partner.steamgames.com and copy its redistributable_bin folder to desktop/steamworks_sdk/.
+  - from: steamworks_sdk
+    to: steamworks_sdk
+    filter: ['**/*']
+# the Steam library loads native files, which can't be inside the asar archive
+asarUnpack:
+  - node_modules/steamworks-ffi-node/**
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+win:
+  target: dir
+  icon: build/icon.png
+  executableName: Killcraft
+mac:
+  target: dir
+  category: public.app-category.strategy-games
+  icon: build/icon.png
+  # Steam doesn't require it, but unsigned Mac apps trip Gatekeeper warnings: set CSC_LINK /
+  # APPLE_ID etc. in CI once there's an Apple Developer account (docs/steam/README.md)
+  hardenedRuntime: true
+  notarize: false
+linux:
+  target: dir
+  icon: build/icon.png
+  executableName: killcraft
+  category: Game

@@ -63,6 +63,8 @@ import { updateFlood3d } from './render3d/flood3d.ts';
 import { updateAetherBeams, updateAetherGlows } from './render3d/aetherbeam3d.ts';
 import { drawOverlay } from './render3d/overlay.ts';
 import { difficultyLine, levelFromName, renderEndStats } from './end_stats.ts';
+import { achieve } from '../../desktop/desktop.ts';
+import { achievementsFor } from '../../desktop/achievements.ts';
 import { renderPauseInfo } from './pause_info.ts';
 import { summarize, type SideSummary } from '../../game/stats.ts';
 import { formatTime, initHud, refreshHud, setSelection } from './hud.ts';
@@ -833,6 +835,11 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       // under each computer's name, its difficulty (an online computer's name "Computer (Hard)" already says it)
       const sideLevel = (t: number) => { const l = levelOf(t); return l && !levelFromName(names?.[t]) ? AI_LEVEL[l].name : ''; };
       renderEndStats(must(root, '.game-end-stats'), V.online ? endStats : summarize(), sideName, G.winner, sideLevel);
+      // the desktop (Steam) build unlocks achievements; in a browser this does nothing
+      if (!G.demo && !watchingNames) {
+        const foes = Array.from({ length: G.teams }, (_, t) => t).filter((t) => !allied(t, V.team)).map(levelOf).filter((l): l is Difficulty => !!l);
+        for (const id of achievementsFor({ won: G.winner >= 0 && allied(G.winner, V.team), online: !!V.online, mission: mission?.id, campaignDone: !!mission && campaignDone(), foes, time: G.gameT })) achieve(id);
+      }
       resignBtn.hidden = true;
       openModal(endModal);
     }

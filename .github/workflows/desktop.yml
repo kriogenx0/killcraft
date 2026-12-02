@@ -1,0 +1,83 @@
+# Builds the Steam (desktop) version of Killcraft for Windows, macOS and Linux (desktop/), and,
+# once Steam is set up, uploads the builds to a Steam beta branch.
+#
+# Runs only when started by hand (Actions > Desktop builds > Run workflow) or for a tag like
+# desktop-v0.2.0, so normal pushes to main don't spend build minutes on it.
+#
+# To upload to Steam, add these repository secrets (docs/steam/README.md, "Uploading builds"):
+#   STEAM_APP_ID, STEAM_USERNAME, STEAM_PASSWORD, STEAM_CONFIG_VDF
+# Without them the builds are only kept as downloadable workflow artifacts.
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to Steam (needs the Steam secrets)
+        type: boolean
+        default: false
+      branch:
+        description: Steam branch to put the build on (set it live yourself in Steamworks)
+        default: beta
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: dist:win, out: win-unpacked, name: windows }
+          - { os: macos-latest, script: dist:mac, out: mac-universal, name: macos }
+          - { os: ubuntu-latest, script: dist:linux, out: linux-unpacked, name: linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: Steamworks SDK redistributables
+        # the SDK can't be committed (Valve's license); upload desktop/steamworks_sdk as a zip in
+        # repository secret STEAMWORKS_SDK_ZIP (base64) to include it. Without it Steam features are off.
+        shell: bash
+        env:
+          SDK: ${{ secrets.STEAMWORKS_SDK_ZIP }}
+        run: |
+          if [ -n "$SDK" ]; then echo "$SDK" | base64 --decode > sdk.zip && unzip -q sdk.zip -d desktop/steamworks_sdk && rm sdk.zip; else echo "No Steamworks SDK secret: building without Steam"; fi
+      - run: npm run ${{ matrix.script }}
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: killcraft-${{ matrix.name }}
+          path: desktop/release/${{ matrix.out }}
+          retention-days: 14
+
+  steam:
+    needs: build
+    if: ${{ inputs.upload }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: builds }
+      - uses: game-ci/steam-deploy@v3
+        with:
+          username: ${{ secrets.STEAM_USERNAME }}
+          password: ${{ secrets.STEAM_PASSWORD }}
+          configVdf: ${{ secrets.STEAM_CONFIG_VDF }}
+          appId: ${{ secrets.STEAM_APP_ID }}
+          buildDescription: ${{ github.sha }}
+          rootPath: builds
+          # depots: app id + 1 (Windows), + 2 (macOS), + 3 (Linux), the order Steamworks creates them in
+          depot1Path: killcraft-windows
+          depot2Path: killcraft-macos
+          depot3Path: killcraft-linux
+          releaseBranch: ${{ inputs.branch }}

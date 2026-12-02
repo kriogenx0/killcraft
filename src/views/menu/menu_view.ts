@@ -2,6 +2,7 @@
 // to join, matches to watch). It stays light on purpose: the game view, and three.js with it, load
 // only once a game starts (or a refresh resumes one).
 import { net } from '../../net/client.ts';
+import { desktop, isDesktop } from '../../desktop/desktop.ts';
 import type { LobbySummary, ServerMsg } from '../../net/protocol.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { liveText, mountLobby } from '../lobby/lobby_view.ts';
@@ -134,6 +135,10 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   must(root, '.game-start-campaign').addEventListener('click', () => { if (!takeUpdate('/?campaign')) openCampaign(); });
   must(root, '.game-start-play').addEventListener('click', () => { if (!takeUpdate('/?setup')) openSetup(false); });
   must(root, '.game-start-watch').addEventListener('click', () => { if (!takeUpdate('/?setup=watch')) openSetup(true); });
+  // the desktop (Steam) app has no browser tab to close: a Quit button, as games do
+  const quit = must<HTMLButtonElement>(root, '.game-start-quit');
+  quit.hidden = !isDesktop();
+  quit.addEventListener('click', () => desktop()?.quit());
   onlineBtn.addEventListener('click', () => { if (!takeUpdate('/?online')) openLobby(); });
 
   // ---- who's online and what's being played ----

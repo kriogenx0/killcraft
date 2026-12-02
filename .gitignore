@@ -1,3 +1,7 @@
 node_modules/
 dist/
 .DS_Store
+desktop/release/
+desktop/steamworks_sdk/
+desktop/steam_appid.txt
+desktop/steam/output/

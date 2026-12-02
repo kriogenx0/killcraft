@@ -1,0 +1,107 @@
+[
+  {
+    "id": "FIRST_VICTORY",
+    "name": "First Blood",
+    "description": "Win a game."
+  },
+  {
+    "id": "ONLINE_VICTORY",
+    "name": "Commander Online",
+    "description": "Win an online match."
+  },
+  {
+    "id": "BEAT_HARD",
+    "name": "Hard Won",
+    "description": "Beat a Hard computer in a skirmish."
+  },
+  {
+    "id": "BEAT_BRUTAL",
+    "name": "Brute Force",
+    "description": "Beat a Brutal computer in a skirmish."
+  },
+  {
+    "id": "FREE_FOR_ALL",
+    "name": "Last One Standing",
+    "description": "Win a skirmish against three or more computers."
+  },
+  {
+    "id": "QUICK_VICTORY",
+    "name": "Blitz",
+    "description": "Win a game in under 15 minutes."
+  },
+  {
+    "id": "MISSION_FIRST_CAMP",
+    "name": "First Camp",
+    "description": "Complete the campaign mission First Camp."
+  },
+  {
+    "id": "MISSION_TWO_WORKERS",
+    "name": "Two Workers",
+    "description": "Complete the campaign mission Two Workers."
+  },
+  {
+    "id": "MISSION_WITH_A_FRIEND",
+    "name": "Winter Friends",
+    "description": "Complete the campaign mission Winter Friends."
+  },
+  {
+    "id": "MISSION_ENGINES",
+    "name": "Black Gold",
+    "description": "Complete the campaign mission Black Gold."
+  },
+  {
+    "id": "MISSION_THIN_PICKINGS",
+    "name": "Frozen Isles",
+    "description": "Complete the campaign mission Frozen Isles."
+  },
+  {
+    "id": "MISSION_SHIPWRIGHTS",
+    "name": "Shipwrights",
+    "description": "Complete the campaign mission Shipwrights."
+  },
+  {
+    "id": "MISSION_IRON_AND_STEAM",
+    "name": "Iron and Steam",
+    "description": "Complete the campaign mission Iron and Steam."
+  },
+  {
+    "id": "MISSION_LAST_GROVE",
+    "name": "The Last Grove",
+    "description": "Complete the campaign mission The Last Grove."
+  },
+  {
+    "id": "MISSION_MODERN_WAR",
+    "name": "Discover Magic",
+    "description": "Complete the campaign mission Discover Magic."
+  },
+  {
+    "id": "MISSION_FROZEN_FRONT",
+    "name": "Frozen Front",
+    "description": "Complete the campaign mission Frozen Front."
+  },
+  {
+    "id": "MISSION_FLEET_COMMAND",
+    "name": "Fleet Command",
+    "description": "Complete the campaign mission Fleet Command."
+  },
+  {
+    "id": "MISSION_BEAST_WAR",
+    "name": "Beast War",
+    "description": "Complete the campaign mission Beast War."
+  },
+  {
+    "id": "MISSION_LAST_STAND",
+    "name": "Wonders",
+    "description": "Complete the campaign mission Wonders."
+  },
+  {
+    "id": "MISSION_LAST_STAND_2V2",
+    "name": "Last Stand",
+    "description": "Complete the campaign mission Last Stand."
+  },
+  {
+    "id": "CAMPAIGN_COMPLETE",
+    "name": "Campaign Complete",
+    "description": "Win every campaign mission."
+  }
+]

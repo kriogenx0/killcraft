@@ -5,6 +5,8 @@
 // deploy restarts the server, so the lobby is reconnecting right then), or the new game screen. It
 // waits until the player is on the start screen, and even there it reloads only when nobody is
 // looking (the tab is hidden) or when the player picks Play (see `takeUpdate`).
+import { isDesktop } from '../desktop/desktop.ts';
+
 let pending = false;
 
 /** A new version is waiting to be loaded. */
@@ -13,7 +15,8 @@ export function updatePending(): boolean {
 }
 
 export function registerServiceWorker(): void {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // the desktop app ships every file with it, so it needs no offline cache (and updates through Steam)
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || isDesktop()) return;
   window.addEventListener('load', () => {
     // updateViaCache 'none': always fetch sw.js itself from the server, never from the HTTP cache
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {

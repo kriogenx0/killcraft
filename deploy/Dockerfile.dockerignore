@@ -2,3 +2,6 @@ node_modules
 dist
 .git
 docs
+desktop/node_modules
+desktop/release
+desktop/steamworks_sdk

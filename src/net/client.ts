@@ -1,5 +1,6 @@
 // Browser connection to the game server.
 import type { ClientMsg, ServerMsg } from './protocol.ts';
+import { serverSocketUrl } from '../desktop/desktop.ts';
 
 export class NetClient {
   private ws: WebSocket | null = null;
@@ -10,10 +11,10 @@ export class NetClient {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  /** Connect to the server on this page's host. Rejects with a readable message if it can't. */
+  /** Connect to the game server (this page's host; killcraft.games in the desktop app). Rejects with a readable message if it can't. */
   connect(name: string): Promise<void> {
     if (this.connected) { this.send({ k: 'hello', name }); return Promise.resolve(); }
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    const url = serverSocketUrl();
     this.close(); // still connecting under another name: drop that socket
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
