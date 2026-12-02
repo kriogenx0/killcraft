@@ -83,6 +83,8 @@ export interface Mission {
   oneOil?: boolean;
   /** with oneOil, how many such hidden oil patches (default 1) */
   oilPatches?: number;
+  /** with oneOil, the one patch sits halfway between the two Town Halls for both sides to fight over */
+  midOil?: boolean;
   /** no wood but one small grove in the middle of the map (Alex: "scarce wood") */
   oneWood?: boolean;
   /** wild creatures guarding the middle of the map (Alex: The Last Grove "could have creatures guarding it"); the only creatures before mission 10 */
@@ -155,8 +157,8 @@ export const MISSIONS: Mission[] = [
   },
   {
     // Alex: "Level 4 all about finding oil. One oil patch. Small map."
-    id: 'engines', name: 'Black Gold', maxEra: 1, small: 60, oneOil: true, oilPatches: 2, raids: ['swordsman', 'swordsman'], goals: ['derrick', 'industrial'], // Alex: not won until an Oil Well is built, the Town Hall reaches the Industrial age and the enemy is destroyed
-    brief: 'There are just two oil patches on this small map, somewhere out in the fog. Find one and hold it: oil builds the Engine Works that opens the Industrial age. One Easy computer is looking too, and will send small raids your way early on.',
+    id: 'engines', name: 'Black Gold', maxEra: 1, small: 60, oneOil: true, midOil: true, raids: ['swordsman', 'swordsman'], goals: ['derrick', 'industrial'], // Alex: not won until an Oil Well is built, the Town Hall reaches the Industrial age and the enemy is destroyed; 2026-12-02 "one central oil patch that the two teams fight over"
+    brief: 'There is just one oil patch on this small map, out in the fog halfway between you and the enemy. Take it and hold it: oil builds the Engine Works that opens the Industrial age. One Easy computer wants it too, and will send small raids your way early on.',
     setup: game({ mode: '1v1', seats: vs('easy'), resources: 'standard', army: 'workers', seed: 4404 }),
   },
   {
@@ -288,7 +290,15 @@ export function missionLayout(m: Mission): MapLayout {
     extra--;
   }
   // a lean map keeps one small wood, by the player
-  if (m.oneOil) {
+  if (m.oneOil && m.midOil) {
+    // one patch the two sides fight over (Alex, 2026-12-02): halfway between the Town Halls, the same
+    // walk for each, with the open-ground ore field moved off it
+    oil.length = 0;
+    const [[ax, ay], [bx, by]] = yards;
+    const p = clampIn([Math.round((ax + bx) / 2 + 1), Math.round((ay + by) / 2 + 1)]);
+    for (let i = ore.length - 1; i >= yards.length; i--) if (Math.hypot(ore[i][0] - p[0], ore[i][1] - p[1]) < 10) ore.splice(i, 1);
+    oil.push(p);
+  } else if (m.oneOil) {
     // the hidden oil patches (Alex: one, then "another oil well"): each the open spot farthest from
     // every base and every patch already placed, out where it has to be found
     oil.length = 0;

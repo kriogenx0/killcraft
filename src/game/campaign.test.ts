@@ -238,8 +238,12 @@ describe('mission layouts', () => {
     const isl = missionLayout(MISSIONS.find((m) => m.islands)!);
     expect(isl.yards[0][1] - isl.yards[0][0]).toBeGreaterThan(14);
     expect(isl.yards[1][0] - isl.yards[1][1]).toBeGreaterThan(14);
-    // one oil patch on Black Gold
-    expect(missionLayout(MISSIONS.find((m) => m.oneOil)!).oil.length).toBe(2);
+    // one oil patch on Black Gold, halfway between the two Town Halls (Alex: the two teams fight over it)
+    const bg = missionLayout(MISSIONS.find((m) => m.oneOil)!);
+    expect(bg.oil.length).toBe(1);
+    const [d0, d1] = bg.yards.map(([x, y]) => Math.hypot(x + 1 - bg.oil[0][0], y + 1 - bg.oil[0][1]));
+    expect(Math.abs(d0 - d1)).toBeLessThan(2);
+    expect(bg.ore.every(([x, y]) => Math.hypot(x - bg.oil[0][0], y - bg.oil[0][1]) >= 6)).toBe(true);
   });
 });
 
