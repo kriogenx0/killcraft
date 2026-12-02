@@ -268,16 +268,28 @@ function flamer(team: number): Model {
   return m;
 }
 
-/** Unarmed: a white smock with red crosses, a team-colored cap and a satchel of bandages. */
+/**
+ * Unarmed: a white smock with red crosses, a satchel of bandages, and the field medic's white helmet:
+ * the same helmet the riflemen wear, with a team-coloured band and a red cross on the front and sides.
+ */
 function medic(team: number): Model {
   const white = M.white(), red = mat('#c42a22', { rough: 0.7 });
   const m = soldier({ torso: white, legs: teamMat(team, 'd'), arms: white, boots: M.leather() });
-  for (const x of [0.067, -0.067]) {
-    m.root.add(mesh(box(0.006, 0.09, 0.026), red, x * 1.01, 0.33, 0));
-    m.root.add(mesh(box(0.006, 0.026, 0.09), red, x * 1.01, 0.33, 0));
+  for (const s of [1, -1]) {
+    // sunk into the smock so the bar's ends don't stand off the curve of the chest
+    const x = s * chest(0.33, -0.003);
+    m.root.add(mesh(box(0.012, 0.08, 0.024), red, x, 0.33, 0));
+    m.root.add(mesh(box(0.012, 0.024, 0.07), red, x, 0.33, 0));
   }
-  m.root.add(mesh(turned([[0, 0], [0.07, 0], [0.072, 0.018], [0.062, 0.04], [0.034, 0.052], [0, 0.055]], 9), teamMat(team), -0.006, 0.478, 0)); // cap
-  m.root.add(mesh(slab([[0, 0], [0.05, -0.004], [0.04, 0.008], [0, 0.012]], 0.09, 0.004), teamMat(team, 'd'), 0.05, 0.482, 0)); // peak
+  const y = 0.485;
+  helmet(m.root, white);
+  m.root.add(mesh(turned([[0.078, 0], [0.078, 0.012], [0.07, 0.012]], 10), teamMat(team), -0.004, y + 0.014, 0)); // team band
+  // red crosses on the front and both sides of the dome, just above the band
+  for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]] as const) {
+    const r = dx ? 0.0725 : 0.07, cx = -0.004 + dx * r, cz = dz * r, cy = y + 0.043;
+    m.root.add(mesh(box(dx ? 0.004 : 0.012, 0.034, dx ? 0.012 : 0.004), red, cx, cy, cz)); // upright
+    m.root.add(mesh(box(dx ? 0.004 : 0.034, 0.012, dx ? 0.034 : 0.004), red, cx, cy, cz)); // crossbar
+  }
   m.root.add(mesh(box(0.06, 0.08, 0.1), M.leather(), -0.04, 0.25, -0.1)); // satchel
   m.root.add(rod([0.06, 0.4, 0.09], [-0.04, 0.27, -0.09], 0.008, M.leather(), 4)); // strap
   return m;
