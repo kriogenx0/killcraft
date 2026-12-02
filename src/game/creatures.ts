@@ -64,7 +64,6 @@ export function addBeast(type: UnitType, x: number, y: number): Ent {
 export const LAIR_CLEAR = 14;
 
 export function placeCreatures(seed: number): void {
-  G.tamed = teams().map(() => []);
   G.respawns = [];
   const yards = mapLayout().yards.filter((_, t) => !G.absent?.[t]);
   // the lair sites suit the usual corner bases; a mission's own Town Hall spots can land right by one,
@@ -226,10 +225,8 @@ function capture(u: Ent, team: number): void {
   u.foe = u.shot = null;
   u.burnT = u.poisonT = 0;
   for (const e of G.ents) if (e.team === team && (e.foe === u.id || e.shot === u.id)) { if (e.foe === u.id) e.foe = null; if (e.shot === u.id) e.shot = null; }
-  const tamed = (G.tamed[team] ??= []), first = !tamed.includes(type);
-  if (first) tamed.push(type);
-  const where = UNIT[type].producer === 'air' ? 'Airfield' : 'Barracks';
-  say(team, first ? `${name} captured! Train more at the ${where}` : `${name} captured!`);
+  // a captured creature joins its captor, but catching one doesn't teach the side to train more (Alex, 2026-12-02)
+  say(team, `${name} captured! It fights for you now`);
   for (const t of teams()) if (t !== team) say(t, `The enemy captured a ${name}`);
 }
 
@@ -247,13 +244,11 @@ export function captureBeasts(dt: number): void {
   }
 }
 
-/** Can this team train this creature (it has captured one)? */
-export const tamed = (team: number, t: UnitType): boolean => !!G.tamed[team]?.includes(t);
-
 /**
- * A creature from a lair died (one captured from it; wild ones only kneel): it comes back a minute
- * later at its lair, wild and belonging to nobody. Creatures trained at a Barracks or Airfield have
- * no lair and stay dead.
+ * A creature from a lair died (a captured one, or a wild one that drowned or burned): a minute later
+ * a new one of its kind turns up somewhere else on the map, wild, well away from everyone's troops
+ * and buildings, and that spot is its new lair (Alex, 2026-12-02). Creatures hatched from a Mystery
+ * Egg have no lair and stay dead.
  */
 export function beastDied(u: Ent): void {
   const home = u.wild ? { x: u.wild.lx, y: u.wild.ly } : u.lair;
@@ -261,13 +256,39 @@ export function beastDied(u: Ent): void {
   G.respawns.push({ type: u.type as string, x: home.x, y: home.y, t: G.gameT + RESPAWN_TIME });
 }
 
-/** Bring back creatures whose minute is up. */
+/** Tiles a creature coming back keeps from any side's units and buildings, if the map has room. */
+export const RESPAWN_CLEAR = 14;
+
+/**
+ * A random open spot (px) for a creature to turn up at: ground every base can walk to, not in the
+ * woods, on ore or oil or by a portal, and as far as the map allows from every side's units and
+ * buildings (and other creatures), ideally RESPAWN_CLEAR tiles or more. Null if the map has no room at all.
+ */
+export function wildSpot(rnd: () => number = Math.random): { x: number; y: number } | null {
+  const ok = reachable(), others = G.ents.filter((e) => !e.dead && (e.team >= 0 || !!e.wild));
+  const gap = (x: number, y: number) => {
+    let d = Infinity;
+    for (const e of others) d = Math.min(d, Math.hypot(e.x / TS - x, e.y / TS - y));
+    return d;
+  };
+  let best: { x: number; y: number } | null = null, bd = -1;
+  for (let k = 0; k < 400; k++) {
+    const tx = 3 + Math.floor(rnd() * (MW - 6)), ty = 3 + Math.floor(rnd() * (MH - 6)), i = ty * MW + tx;
+    if (!ok[i] || G.blk[i] || G.terr[i] !== GRASS || G.ore[i] || G.oilField[i] || G.treeWood[i] || nearPortal(tx, ty, 2)) continue;
+    const x = tx + 0.5, y = ty + 0.5, d = gap(x, y);
+    if (d >= RESPAWN_CLEAR) return { x: x * TS, y: y * TS };
+    if (d > bd) { bd = d; best = { x: x * TS, y: y * TS }; }
+  }
+  return best;
+}
+
+/** Bring back creatures whose minute is up, each somewhere new and away from everyone. */
 export function respawnBeasts(): void {
   if (!G.respawns.length) return;
   G.respawns = G.respawns.filter((r) => {
     if (r.t > G.gameT) return true;
-    const u = addBeast(r.type as UnitType, r.x, r.y);
-    for (const t of teams()) if (sidesNear(u, 12)[t]) say(t, `The ${UNIT[r.type as UnitType].name} has returned to its lair`);
+    const at = wildSpot() ?? { x: r.x, y: r.y };
+    addBeast(r.type as UnitType, at.x, at.y);
     return false;
   });
 }
