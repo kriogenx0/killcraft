@@ -341,6 +341,9 @@ export interface Hell {
   archT: number;
   /** the side the demons are after: the strongest army once it has trained enough troops, or -1 */
   prey: number;
+  /** raids and last-stand rescues sent this match (for the balance sims) */
+  raided?: number;
+  rescues?: number;
 }
 
 /** A wild creature's lair, and whether it's kneeling and being captured. */

@@ -1,6 +1,6 @@
 // The Gate of Hell (data/hell.ts): placing it, letting demons out, picking the leader they hunt,
 // sending them on raids, and how a demon behaves at the gate and out on a raid.
-import { G, allied, say, tileOf, unitDef, valid, type Ent } from './state.ts';
+import { G, allied, say, teamGame, tileOf, unitDef, valid, type Ent } from './state.ts';
 import { worth } from './bounty.ts';
 import { GRASS, MH, MW, TS } from './const.ts';
 import { WATER_LEVEL } from '../data/map.ts';
@@ -8,7 +8,7 @@ import { UNIT, type UnitType } from '../data/unit.ts';
 import { isWall } from '../data/building.ts';
 import {
   ARCHFIEND, ARCHFIEND_EVERY, ARCHFIEND_FIRST, BURST_GAP, DEMON_CAP, FIEND_SHARE, FIRST_RAID, GATE_CLEAR, GATE_LEASH, GATE_OPENS, GATE_SIZE, GATE_TILE,
-  BRINK_AFTER, BRINK_FOES, BRINK_REACH, BRINK_SHARE, DRAKE_SHARE, LEADER_TRAINED, LEAD_MARGIN, KEEP_MARGIN, LINGER, RAID_LIMIT, RAID_REST, RESCUE_COOLDOWN, RESCUE_DRAKES, RESCUE_SIZE, RESCUE_STAY, LURK_RADIUS, LURK_REGEN, RAID_EVERY, RAID_SIZE, RAID_WARNING, WANDER_EVERY, WANDER_SIZE, WANDER_STAY,
+  FFA, BRINK_AFTER, BRINK_FOES, BRINK_REACH, BRINK_SHARE, DRAKE_SHARE, LEADER_TRAINED, LEAD_MARGIN, KEEP_MARGIN, LINGER, RAID_LIMIT, RAID_REST, RESCUE_COOLDOWN, RESCUE_DRAKES, RESCUE_SIZE, RESCUE_STAY, LURK_RADIUS, LURK_REGEN, RAID_EVERY, RAID_SIZE, RAID_WARNING, WANDER_EVERY, WANDER_SIZE, WANDER_STAY,
 } from '../data/hell.ts';
 import { eachInDisk, images } from './map.ts';
 import { addUnit } from './entity.ts';
@@ -19,6 +19,17 @@ import { cloakedFrom } from './aether.ts';
 import { edgeDist } from './path.ts';
 import { burst, part } from './fx.ts';
 import { teamColors } from '../data/team.ts';
+
+/** Three or more sides still in the match and nobody allied: the gate is fiercer (data/hell.ts FFA). Down to the last two, it calms back down so the final fight can finish. */
+export const ffaGame = (): boolean => !teamGame() && Array.from({ length: G.teams }, (_, t) => t).filter((t) => !G.absent?.[t] && !G.outLog?.some((o) => o.team === t)).length > 2;
+
+/** The gate's raid settings for this match: fiercer in a free-for-all. */
+export function hellTune() {
+  return ffaGame() ? FFA : {
+    leaderTrained: LEADER_TRAINED, leadMargin: LEAD_MARGIN, keepMargin: KEEP_MARGIN, firstRaid: FIRST_RAID, raidEvery: RAID_EVERY, raidSize: RAID_SIZE,
+    burstGap: BURST_GAP, demonCap: DEMON_CAP, raidLimit: RAID_LIMIT, raidRest: RAID_REST, archfiendFirst: ARCHFIEND_FIRST, archfiendEvery: ARCHFIEND_EVERY,
+  };
+}
 
 /** The gate's footprint, in tiles. */
 export const gateRect = () => ({ tx: GATE_TILE[0], ty: GATE_TILE[1], w: GATE_SIZE, h: GATE_SIZE });
@@ -83,15 +94,15 @@ function armyWorth(team: number): number {
 
 /** Who the demons hunt: of the sides that have trained enough troops, the one with the strongest army, but only while it is well ahead of everyone else; -1 if none is. */
 export function demonPrey(): number {
-  const cur = G.hell?.prey ?? -1;
+  const cur = G.hell?.prey ?? -1, k = hellTune();
   let best = -1, bw = 0, next = 0;
   for (let t = 0; t < G.teams; t++) {
     if (G.absent?.[t] || G.outLog?.some((o) => o.team === t)) continue;
     const w = armyWorth(t);
-    if (trainedFighters(t) >= LEADER_TRAINED && w > bw) { next = Math.max(next, bw); bw = w; best = t; }
+    if (trainedFighters(t) >= k.leaderTrained && w > bw) { next = Math.max(next, bw); bw = w; best = t; }
     else next = Math.max(next, w);
   }
-  if (best < 0 || bw < next * (best === cur ? KEEP_MARGIN : LEAD_MARGIN)) return -1;
+  if (best < 0 || bw < next * (best === cur ? k.keepMargin : k.leadMargin)) return -1;
   return best;
 }
 
@@ -131,6 +142,7 @@ export function onBrink(team: number): boolean {
 export function rescue(team: number): Ent[] {
   const H = G.hell, n = Math.round(between(RESCUE_SIZE));
   (H.rescued ??= [])[team] = G.gameT;
+  H.rescues = (H.rescues ?? 0) + 1;
   const pack = Array.from({ length: n }, (_, i) => spawnDemon(i < RESCUE_DRAKES ? 'drake' : Math.random() < 0.4 ? 'fiend' : 'imp'));
   for (const d of pack) if (d.demon) { d.demon.aid = team; d.demon.until = Infinity; d.demon.calmT = G.gameT; }
   for (let t = 0; t < G.teams; t++)
@@ -141,7 +153,7 @@ export function rescue(team: number): Ent[] {
 /** Run the gate: called about once a second. */
 export function updHell(): void {
   if (G.visualOnly || !G.hell?.gate) return;
-  const H = G.hell, now = G.gameT;
+  const H = G.hell, now = G.gameT, k = hellTune();
   // a side about to lose: the gate sends help
   if (now >= BRINK_AFTER) {
     for (let t = 0; t < G.teams; t++) {
@@ -158,7 +170,7 @@ export function updHell(): void {
     const was = H.prey;
     H.prey = prey;
     if (prey >= 0) {
-      if (was < 0) { H.raidT = Math.max(now + FIRST_RAID, H.restT ?? 0); H.archT = now + ARCHFIEND_FIRST; }
+      if (was < 0) { H.raidT = Math.max(now + k.firstRaid, H.restT ?? 0); H.archT = now + k.archfiendFirst; }
       H.raids = 0;
       for (let t = 0; t < G.teams; t++)
         say(t, t === prey ? 'The Gate of Hell stirs: its demons hunt the strongest army, and that is yours' : `The Gate of Hell stirs: its demons hunt ${teamColors(prey).name}, the strongest army`);
@@ -181,9 +193,9 @@ export function updHell(): void {
     H.stir = true;
     const out = demons().filter((d) => d.type !== ARCHFIEND);
     for (const d of out) if (d.demon && d.demon.raid < 0) d.demon.until = Infinity;
-    startBurst(Math.min(DEMON_CAP - out.length, between(RAID_SIZE) - out.filter((d) => d.demon?.raid === -1).length), Infinity);
+    startBurst(Math.min(k.demonCap - out.length, between(k.raidSize) - out.filter((d) => d.demon?.raid === -1).length), Infinity);
     if (now >= H.archT && !demons().some((d) => d.type === ARCHFIEND)) {
-      H.archT = now + ARCHFIEND_EVERY;
+      H.archT = now + k.archfiendEvery;
       const a = spawnDemon(ARCHFIEND);
       if (a.demon) a.demon.until = Infinity;
       for (let t = 0; t < G.teams; t++) say(t, 'A giant Archfiend climbs out of the Gate of Hell');
@@ -191,7 +203,7 @@ export function updHell(): void {
   }
   if ((H.burst ?? 0) > 0 && now >= (H.burstT ?? 0)) {
     H.burst = (H.burst ?? 1) - 1;
-    H.burstT = now + BURST_GAP;
+    H.burstT = now + k.burstGap;
     const d = spawnDemon(pickDemon());
     if (d.demon) d.demon.until = now + (H.stay ?? WANDER_STAY);
   }
@@ -199,12 +211,13 @@ export function updHell(): void {
   if (prey >= 0 && now >= H.raidT) {
     H.raids = (H.raids ?? 0) + 1;
     // a couple of raids in a row, then the gate rests a good while, so it can't grind the leader down to nothing
-    if (H.raids >= RAID_LIMIT) { H.raids = 0; H.restT = now + RAID_REST; H.raidT = H.restT; }
-    else H.raidT = now + between(RAID_EVERY);
+    if (H.raids >= k.raidLimit) { H.raids = 0; H.restT = now + k.raidRest; H.raidT = H.restT; }
+    else H.raidT = now + between(k.raidEvery);
     H.stir = false;
     H.burst = 0;
     const waiting = demons().filter((d) => d.demon?.raid === -1 && (d.demon.aid ?? -1) < 0);
     for (const d of waiting) { if (d.demon) d.demon.raid = prey; setOrder(d, null); }
+    if (waiting.length) H.raided = (H.raided ?? 0) + 1;
     if (waiting.length) for (let t = 0; t < G.teams; t++) say(t, t === prey ? 'Demons pour out of the Gate of Hell and come for you!' : `Demons pour out of the Gate of Hell and go for ${teamColors(prey).name}`);
   }
 }

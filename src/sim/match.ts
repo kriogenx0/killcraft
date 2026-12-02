@@ -82,6 +82,8 @@ export interface MatchResult {
   oreLeft: number[];
   /** every minute: ore, wood and oil left on the map (oil counts derrick tanks), as a share of the start */
   mapLeft?: { t: number; ore: number; wood: number; oil: number }[];
+  /** the Gate of Hell: raids sent, last-stand rescues, and the price of each side's things demons destroyed */
+  hell?: { raids: number; rescues: number; lostToDemons: number[] };
 }
 
 export interface MatchOptions {
@@ -137,8 +139,10 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
   hooks.income = (team, a) => { stats[team].income += a; };
   hooks.bounty = (team, a) => { stats[team].bounty += a; };
   hooks.gain = (team, _x, _y, kind, a) => { const g = stats[team]?.gathered; if (g && kind !== 'ore') g[kind] += a; };
+  const lostToDemons = new Array(G.teams).fill(0);
   hooks.killedBy = (v: Ent, by: Ent | null) => {
     if (v.team < 0) return;
+    if (by?.demon) lostToDemons[v.team] += priceOf(v.type);
     bump(stats[v.team].lost, v.type);
     if (by && by.team >= 0 && by.team !== v.team) {
       bump(stats[by.team].killsBy, by.type);
@@ -216,5 +220,6 @@ export function playMatch({ seed, teams = 4, maxSeconds = 3600, level = 'normal'
   return {
     seed: G.seed, teams: G.teams, length: Math.round(G.gameT), winner: G.over ? G.winner : -1, timedOut: !G.over,
     firstBlood: firstBlood == null ? null : Math.round(firstBlood), errors, levels: ais.slice(0, G.teams).map((a) => a.level), stats, oreLeft, mapLeft,
+    hell: { raids: G.hell.raided ?? 0, rescues: G.hell.rescues ?? 0, lostToDemons },
   };
 }
