@@ -2022,7 +2022,7 @@ function steamSawmill(team: number): Model {
   root.add(flue);
   parts.flue0 = flue;
   // the flywheel against the engine house's side
-  const fly = group(0.12, 0.42, -0.25);
+  const fly = group(0.2, 0.42, -0.25);
   fly.rotation.y = Math.PI / 2;
   fly.add(mesh(torus(0.3, 0.035, Math.PI * 2, 4, 20), M.iron()));
   for (let i = 0; i < 6; i++) {
@@ -2034,7 +2034,8 @@ function steamSawmill(team: number): Model {
   fly.add(mesh(cyl(0.06, 0.06, 0.06, 10).clone().rotateX(Math.PI / 2), tm));
   parts.sails = fly;
   root.add(fly);
-  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.12, 0.27, -0.33));
+  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.28, 0.27, -0.25));
+  root.add(along(mesh(cyl(0.025, 0.025, 0.22, 8), M.iron(), 0.175, 0.42, -0.25)));
   // the saw shed: an open lean-to on iron posts with a saw bench, the belt running out to it
   for (const [x, z, h] of [[0.35, -0.85, 0.75], [0.9, -0.85, 0.75], [0.35, -0.05, 0.55], [0.9, -0.05, 0.55]] as const) root.add(mesh(box(0.04, h, 0.04), M.iron(), x, 0.06 + h / 2, z));
   root.add(rot(mesh(box(0.66, 0.03, 0.95), M.slate(), 0.62, 0.74, -0.45), Math.atan2(0.2, 0.8), 0, 0));
@@ -2042,8 +2043,8 @@ function steamSawmill(team: number): Model {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.04, 0.22, 0.04), M.darkWood(), 0.62 + sx * 0.2, 0.17, -0.45 + sz * 0.09));
   root.add(mesh(cyl(0.11, 0.11, 0.01, 16).clone().rotateX(Math.PI / 2), M.steel(), 0.62, 0.36, -0.45));
   root.add(along(mesh(cyl(0.05, 0.05, 0.4, 8), M.log(), 0.62, 0.38, -0.36)));
-  root.add(rod([0.12, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
-  root.add(rod([0.12, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
   // a log wagon on rails, logs waiting, sawn planks
   rails(root, -0.95, 0.95, 0.35);
   const wag = group(-0.35, 0, 0.35);
