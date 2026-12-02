@@ -262,9 +262,11 @@ export function acquire(s: Ent, radiusTiles: number, unitsOnly = false, armedOnl
   const miss = outOfReach.get(s), skip = miss && miss.until > G.gameT ? miss.id : -1;
   for (const e of G.ents) {
     if (e.id === skip) continue;
-    if (e.dead || allied(e.team, s.team) || !fair(e) || kneeling(e) || e.kind === 'source' || (unitsOnly && e.kind !== 'unit') || (armedOnly && !weaponOf(e)) || cloakedFrom(e, s.team)) continue;
+    if (e.dead || allied(e.team, s.team) || !fair(e) || kneeling(e) || e.kind === 'source' || (unitsOnly && e.kind !== 'unit')) continue;
+    // distance before the dearer checks (a cloak check looks over every unit on the map)
     const dist = edgeDist(s, e);
-    if (dist > r || (rmin > 0 && dist < rmin) || !canAttack(s, e)) continue;
+    if (dist > r || (rmin > 0 && dist < rmin)) continue;
+    if ((armedOnly && !weaponOf(e)) || cloakedFrom(e, s.team) || !canAttack(s, e)) continue;
     if (e.kind === 'bld' && isWall(e.type)) continue; // walls are only broken when they're in the way (breach.ts)
     if (e.wild && dist > WILD_REACH * TS) continue; // only a creature that's close, not one minding its lair over there
     if (e.demon && !demonAfter(e, s.team)) continue; // demons lurking by their gate, or out after someone else, are left alone unless they start something

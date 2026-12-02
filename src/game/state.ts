@@ -674,8 +674,12 @@ export function say(team: number, msg: string): void {
   if (!G.demo) hooks.notify(team, msg);
 }
 
-export const unitDef = (e: Ent) => UNIT[e.type as UnitType];
-export const bldDef = (e: Ent) => BUILDING[e.type as BldType];
+// a Map looks a def up much faster than indexing the 70-key UNIT object by a changing string (it's
+// called thousands of times a step)
+const UNIT_BY_TYPE = new Map<string, (typeof UNIT)[UnitType]>(Object.entries(UNIT));
+export const unitDef = (e: Ent) => UNIT_BY_TYPE.get(e.type) as (typeof UNIT)[UnitType];
+const BLD_BY_TYPE = new Map<string, (typeof BUILDING)[BldType]>(Object.entries(BUILDING));
+export const bldDef = (e: Ent) => BLD_BY_TYPE.get(e.type) as (typeof BUILDING)[BldType];
 /** Living units (infantry and knights) bleed and heal; vehicles don't. */
 /** Anything that gathers ore: Workers until the Modern age, Harvesters after. */
 export const isHarvester = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).haul;

@@ -76,7 +76,7 @@ import { initTouchBar, refreshTouchBar } from './touch_bar.ts';
 import { initGroupBar, refreshGroupBar } from './group_bar.ts';
 import { clearAlerts, initAlerts, pushAlert } from './alerts.ts';
 import { ageMarkers, centerCam, clampCam, toggleBlood, V } from './view_state.ts';
-import { perfEnd, perfLap, perfStart } from './perf.ts';
+import { initPerfHud, perfEnd, perfHudOn, perfLap, perfStart, togglePerfHud } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
 import { initSound, setSoundOn, setVolume, sound, uiSound, updateSound } from './sound/sound.ts';
 import { stageBattle } from '../../sim/stage.ts';
@@ -712,6 +712,13 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const showBlood = () => { bloodBtn.textContent = V.blood ? 'Blood: On' : 'Blood: Off'; bloodBtn.setAttribute('aria-pressed', String(V.blood)); };
   showBlood();
   bloodBtn.addEventListener('click', () => { toggleBlood(); showBlood(); });
+  // a live readout of frame rate, game speed and what each frame costs, remembered on this device
+  // (to screenshot when a game runs slowly, so the numbers can be sent along)
+  const perfBtn = must<HTMLButtonElement>(root, '.game-paused-perf');
+  const showPerf = () => { perfBtn.textContent = perfHudOn() ? 'Performance: On' : 'Performance: Off'; perfBtn.setAttribute('aria-pressed', String(perfHudOn())); };
+  initPerfHud(root);
+  showPerf();
+  perfBtn.addEventListener('click', () => { togglePerfHud(); showPerf(); });
   // Sound on or off and how loud, remembered on this device
   const soundBtn = must<HTMLButtonElement>(root, '.game-paused-sound'), volume = must<HTMLInputElement>(root, '.game-paused-volume');
   const showSound = () => { soundBtn.textContent = sound.on ? 'Sound: On' : 'Sound: Off'; soundBtn.setAttribute('aria-pressed', String(sound.on)); volume.disabled = !sound.on; };
@@ -897,7 +904,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       hooks.error(err);
     }
     releaseLoader();
-    perfEnd();
+    perfEnd(!V.online && V.started && !V.paused && !G.over, V.speed);
   };
   requestAnimationFrame(frame);
 
