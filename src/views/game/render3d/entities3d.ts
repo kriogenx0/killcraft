@@ -142,7 +142,7 @@ function create(e: Ent, wallMask: number): Model {
   m.root.userData.id = e.id;
   if (e.kind === 'unit') {
     const kit = armorKit(e.type as UnitType, e.team, armorLevel(e.type as UnitType, e.team));
-    if (kit) { m.root.add(kit.root); if (kit.turret) (m.parts.turret ?? m.root).add(kit.turret); }
+    if (kit) { (e.type === 'guardian' ? m.parts.body : m.root).add(kit.root); if (kit.turret) (m.parts.turret ?? m.root).add(kit.turret); }
   }
   if (e.kind === 'unit') { const k = UNIT_SCALE * (UNIT[e.type as UnitType]?.beast ? CREATURE_SCALE : 1); m.root.scale.setScalar(k); m.height *= k; }
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
