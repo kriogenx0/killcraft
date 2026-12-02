@@ -21,7 +21,7 @@ import { arcaneModel } from './arcane3d.ts';
 import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
-import { ball, cap, gem, loft, loftX, slab, taper, turned } from './shapes.ts';
+import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
 export type { Model } from './model_kit.ts';
@@ -145,8 +145,8 @@ function soldier(look: SoldierLook): Model {
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
     const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
-    // a boot with a toe, a heel and a turned-down cuff
-    leg.add(mesh(slab([[-0.036, -0.222], [0.06, -0.222], [0.078, -0.21], [0.07, -0.196], [0.03, -0.184], [0.032, -0.15], [-0.034, -0.15]], 0.072, 0.008), look.boots));
+    // a rounded boot: round heel and toe, oval shaft
+    leg.add(mesh(shoe(0.116, 0.072, 0.05, 0.072), look.boots, 0, -0.222, 0));
     parts[name] = leg;
     root.add(leg);
   }
