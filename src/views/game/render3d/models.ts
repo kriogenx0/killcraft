@@ -21,7 +21,11 @@ import { arcaneModel } from './arcane3d.ts';
 import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
-import { ball, cap, gem, loft, loftX, slab, taper, turned } from './shapes.ts';
+import { tube } from './beast_kit.ts';
+import { XBOW } from './crossbow3d.ts';
+import { GRENADE_GUN } from './grenadier3d.ts';
+import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
+import { addAll, emblem, emblemKey, flagEmblems, only } from './emblem3d.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
 export type { Model } from './model_kit.ts';
@@ -32,8 +36,16 @@ const templates = new Map<string, Model>();
 
 /** Build a model once per key, bake it, and hand out clones that share its geometry. */
 function cached(key: string, make: () => Model): Model {
+  key += `|${emblemKey()}`; // built again under other emblems (data/emblem.ts)
   let t = templates.get(key);
-  if (!t) { t = make(); bake(t); templates.set(key, t); }
+  if (!t) {
+    t = make();
+    // every flag flies the side's emblem
+    const [kind, , team] = key.split(/[:|]/);
+    if (kind === 'b' || kind === 'u') flagEmblems(t.parts, Number(team));
+    bake(t);
+    templates.set(key, t);
+  }
   const root = t.root.clone();
   const parts: Parts = {};
   for (const name of Object.keys(t.parts)) {
@@ -139,14 +151,23 @@ const skirt = (y0: number, y1: number, flare: number, out = 0.006) => {
   return loft([[y0, x + flare * 0.8, z + flare], [y1, x + out * 2, z + out * 2]], 10, 2.2);
 };
 
+/**
+ * A soldier's leg hanging from the hip: [y, depth (x), width (z), x offset]. A full thigh narrowing
+ * to the knee (a touch forward), the calf swelling out behind it, then a slim ankle into the boot.
+ */
+const LEG = loft([
+  [-0.18, 0.046, 0.046, 0.002], [-0.15, 0.05, 0.05, -0.002], [-0.124, 0.066, 0.06, -0.007], [-0.097, 0.056, 0.052, 0.003],
+  [-0.07, 0.068, 0.062, 0.002], [-0.032, 0.08, 0.072], [0, 0.078, 0.074],
+], 12);
+
 /** A soldier about 0.62 tall: legs and arms swing from hip and shoulder pivots. */
 function soldier(look: SoldierLook): Model {
   const root = new THREE.Group(), parts: Parts = {};
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
-    const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
-    // a boot with a toe, a heel and a turned-down cuff
-    leg.add(mesh(slab([[-0.036, -0.222], [0.06, -0.222], [0.078, -0.21], [0.07, -0.196], [0.03, -0.184], [0.032, -0.15], [-0.034, -0.15]], 0.072, 0.008), look.boots));
+    const leg = group(0, 0.21, side * 0.05, mesh(LEG, look.legs));
+    // a rounded boot: round heel and toe, oval shaft
+    leg.add(mesh(shoe(0.116, 0.072, 0.05, 0.072), look.boots, 0, -0.222, 0));
     parts[name] = leg;
     root.add(leg);
   }
@@ -182,6 +203,29 @@ function helmet(root: THREE.Object3D, m: Mat, y = 0.485): void {
   root.add(mesh(box(0.01, 0.06, 0.13), M.leather(), 0.01, y - 0.03, 0)); // chin strap
 }
 
+/** The right arm's angle with the gun up at the shoulder, aimed (entities3d.ts animates from here). */
+export const GUN_AIM = 1.45;
+
+/**
+ * Put a gun in the right hand, held by its grip (`grip`, in the gun's own frame) with the finger on the
+ * trigger. The gun hangs off a wrist at the end of the arm, so the arm carries it: parts.wrist turns it
+ * against the arm (level when aimed, muzzle down when lowered) and parts.gun recoils along its barrel.
+ * Built aimed, so proportion() sees it up at the shoulder.
+ */
+function inRightHand(m: Model, gun: THREE.Group, grip: [number, number], aim = GUN_AIM, low = -0.55): void {
+  const wrist = group(0, -0.19, 0);
+  gun.position.set(-grip[0], -grip[1], 0);
+  wrist.add(gun);
+  wrist.userData.aim = aim; // the arm's angle aimed (a launcher sits higher, on the shoulder)
+  wrist.userData.low = low; // the gun's pitch lowered
+  m.parts.armR.add(wrist);
+  m.parts.armR.rotation.z = aim;
+  wrist.rotation.z = -aim;
+  m.parts.armL.rotation.z = 0.5;
+  m.parts.wrist = wrist;
+  m.parts.gun = gun;
+}
+
 function rifleman(team: number): Model {
   const m = soldier({ torso: M.olive(), legs: M.olive(), arms: M.olive(), boots: M.rubber() });
   m.root.add(mesh(shell(0.295, 0.39, 0.008), teamMat(team))); // vest
@@ -192,17 +236,18 @@ function rifleman(team: number): Model {
   m.root.add(mesh(box(0.07, 0.13, 0.15), mat('#565a3a'), -0.1, 0.33, 0));
   m.root.add(across(mesh(cyl(0.03, 0.03, 0.17, 8), M.khaki(), -0.1, 0.415, 0)));
   m.root.add(mesh(box(0.02, 0.06, 0.04), M.leather(), -0.07, 0.24, -0.08)); // canteen
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.25; // both hands on the rifle
-  const gun = group(0.17, 0.35, 0.05,
+  const gun = group(0, 0, 0,
     mesh(box(0.11, 0.05, 0.03), M.wood(), -0.135, -0.01, 0), // stock
+    rot(mesh(box(0.024, 0.055, 0.022), M.wood(), -0.075, -0.04, 0), 0, 0, 0.3), // pistol grip
+    mesh(box(0.035, 0.005, 0.016), M.gun(), -0.05, -0.04, 0), // trigger guard
+    mesh(box(0.005, 0.018, 0.006), M.gun(), -0.055, -0.03, 0), // trigger
     mesh(box(0.12, 0.04, 0.034), M.gun(), -0.03, 0, 0), // receiver
     mesh(box(0.14, 0.032, 0.036), M.wood(), 0.09, 0, 0), // handguard
     along(mesh(cyl(0.009, 0.009, 0.12, 6), M.gun(), 0.21, 0.005, 0)), // barrel
     mesh(box(0.028, 0.06, 0.02), M.gun(), -0.01, -0.045, 0), // magazine
     mesh(box(0.05, 0.015, 0.012), M.gun(), -0.03, 0.026, 0), // sight
     mesh(box(0.01, 0.02, 0.008), M.gun(), 0.26, 0.018, 0)); // front sight
-  m.parts.gun = gun;
-  m.root.add(gun);
+  inRightHand(m, gun, [-0.075, -0.045]);
   return m;
 }
 
@@ -214,17 +259,18 @@ function gunner(team: number): Model {
   // bandolier across the chest and an ammo box on the back
   m.root.add(rot(mesh(box(0.012, 0.2, 0.035), M.brass(), chest(0.34, 0.012), 0.34, 0), 0.7, 0, 0));
   m.root.add(mesh(box(0.08, 0.1, 0.12), M.olive(), -0.1, 0.33, 0));
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.3;
-  const gun = group(0.15, 0.33, 0.05,
+  const gun = group(0, 0, 0,
     mesh(box(0.1, 0.05, 0.03), M.wood(), -0.13, -0.01, 0), // stock
+    rot(mesh(box(0.024, 0.055, 0.022), M.wood(), -0.075, -0.045, 0), 0, 0, 0.3), // pistol grip
+    mesh(box(0.035, 0.005, 0.016), M.gun(), -0.05, -0.045, 0), // trigger guard
+    mesh(box(0.005, 0.018, 0.006), M.gun(), -0.055, -0.035, 0), // trigger
     mesh(box(0.14, 0.06, 0.045), M.gun(), 0, 0, 0), // receiver
     along(mesh(cyl(0.024, 0.024, 0.2, 10), M.darkSteel(), 0.16, 0.005, 0)), // cooling jacket
     along(mesh(cyl(0.008, 0.008, 0.06, 6), M.gun(), 0.29, 0.005, 0)), // muzzle
     mesh(box(0.04, 0.05, 0.05), M.olive(), 0, -0.05, -0.04), // ammo pan
     rod([0.2, -0.01, 0.015], [0.24, -0.13, 0.05], 0.005, M.gun(), 4), // bipod legs
     rod([0.2, -0.01, -0.015], [0.24, -0.13, -0.05], 0.005, M.gun(), 4));
-  m.parts.gun = gun;
-  m.root.add(gun);
+  inRightHand(m, gun, [-0.075, -0.05]);
   return m;
 }
 
@@ -253,31 +299,97 @@ function flamer(team: number): Model {
   m.root.add(mesh(cyl(0.01, 0.01, 0.03, 6), M.brass(), -0.155, 0.43, 0)); // valve
   m.root.add(mesh(box(0.012, 0.03, 0.15), M.darkSteel(), -0.1, 0.235, 0)); // frame foot
   m.root.add(rod([-0.12, 0.25, 0.045], [0.02, 0.2, 0.09], 0.01, M.rubber(), 5)); // hose
-  m.root.add(rod([0.02, 0.2, 0.09], [0.11, 0.3, 0.07], 0.01, M.rubber(), 5));
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.2;
-  const gun = group(0.15, 0.31, 0.06,
+  const gun = group(0, 0, 0,
     mesh(box(0.05, 0.04, 0.03), M.gun(), -0.05, 0, 0), // rear grip housing
     mesh(box(0.02, 0.05, 0.02), M.gun(), -0.06, -0.04, 0), // trigger grip
     along(mesh(cyl(0.022, 0.022, 0.1, 8), M.brass(), 0.02, 0.008, 0)), // fuel reservoir
     along(mesh(cyl(0.011, 0.011, 0.2, 6), M.darkSteel(), 0.12, 0, 0)), // wand
     mesh(box(0.02, 0.045, 0.02), M.gun(), 0.07, -0.035, 0), // front grip
     along(mesh(cyl(0.02, 0.016, 0.04, 8), M.darkSteel(), 0.22, 0, 0)), // nozzle
-    mesh(ball(0.016), M.ember(), 0.25, -0.016, 0)); // pilot light
-  m.parts.gun = gun;
-  m.root.add(gun);
+    mesh(ball(0.016), M.ember(), 0.25, -0.016, 0), // pilot light
+    rod([-0.07, -0.005, 0], [-0.12, -0.07, -0.02], 0.01, M.rubber(), 5)); // the hose's end, off to the pack
+  inRightHand(m, gun, [-0.06, -0.045]);
   return m;
 }
 
-/** Unarmed: a white smock with red crosses, a team-colored cap and a satchel of bandages. */
+/**
+ * Industrial: the Grenadier. Khaki tunic under a team vest, a bandolier of grenade rounds across the
+ * chest, a pouch of spares on the right hip and a canvas bag of them on the back. His launcher is a
+ * stubby break-open gun: a short walnut stock, a squat steel breech and a fat barrel that hinges down to
+ * load, with a wooden fore-grip under it and a flip-up ladder sight. grenadier3d.ts poses it in both
+ * hands and runs the reload after every shot (its origin is the right hand's grip).
+ */
+function grenadier(team: number): Model {
+  const m = soldier({ torso: M.khaki(), legs: M.olive(), arms: M.khaki(), boots: M.leather() });
+  const r = m.root, round = mat('#4f5a2c', { rough: 0.6, metal: 0.2 });
+  r.add(mesh(shell(0.27, 0.39, 0.008), teamMat(team))); // vest
+  helmet(r, teamMat(team, 'd'));
+  // bandolier over the left shoulder to the right hip, a row of rounds in its loops
+  const tilt = 0.62, dy = Math.cos(tilt), dz = Math.sin(tilt);
+  r.add(rot(mesh(box(0.012, 0.25, 0.03), M.leather(), chest(0.32, 0.013), 0.32, 0), tilt, 0, 0));
+  for (const t of [-0.075, -0.04, -0.005, 0.03, 0.065]) {
+    const y = 0.32 + t * dy, z = t * dz, x = chest(y, 0.022);
+    r.add(along(mesh(cyl(0.011, 0.011, 0.02, 7), round, x, y, z)));
+    r.add(along(mesh(cyl(0.0115, 0.0115, 0.008, 7), M.brass(), x - 0.012, y, z)));
+  }
+  r.add(mesh(box(0.03, 0.042, 0.046), M.leather(), chest(0.245, 0.016), 0.245, 0.07)); // hip pouch of spares
+  r.add(mesh(box(0.008, 0.012, 0.048), M.brass(), chest(0.245, 0.032), 0.262, 0.07)); // its buckle
+  r.add(mesh(box(0.07, 0.12, 0.13), mat('#6b6a4a', { rough: 0.95, tex: 'canvas' }), -0.1, 0.33, 0)); // bag of rounds
+  r.add(mesh(box(0.074, 0.03, 0.134), M.leather(), -0.1, 0.36, 0)); // its flap
+  // the launcher, x along the barrel, origin at the pistol grip
+  const barrel = group(GRENADE_GUN.hinge[0], GRENADE_GUN.hinge[1], 0,
+    along(mesh(cyl(0.021, 0.021, 0.15, 10), M.darkSteel(), 0.085, 0.016, 0)),
+    along(mesh(cyl(0.024, 0.024, 0.014, 10), M.gun(), 0.155, 0.016, 0)), // muzzle ring
+    along(mesh(cyl(0.015, 0.015, 0.003, 10), M.dark(), 0.163, 0.016, 0)), // the bore
+    along(mesh(cyl(0.0235, 0.0235, 0.012, 10), M.gun(), 0.02, 0.016, 0)), // breech ring
+    mesh(box(0.075, 0.02, 0.028), M.wood(), GRENADE_GUN.fore[0] - GRENADE_GUN.hinge[0], -0.009, 0), // fore-grip
+    mesh(box(0.005, 0.03, 0.016), M.gun(), 0.04, 0.048, 0), // ladder sight
+    mesh(box(0.012, 0.004, 0.016), M.gun(), 0.04, 0.063, 0),
+    mesh(box(0.006, 0.012, 0.006), M.gun(), 0.15, 0.042, 0)); // front blade
+  m.parts.barrel = barrel;
+  const gun = group(0, 0, 0,
+    rot(mesh(box(0.022, 0.05, 0.024), M.wood(), -0.004, -0.008, 0), 0, 0, 0.3), // pistol grip
+    mesh(box(0.075, 0.036, 0.032), M.gun(), 0.008, 0.026, 0), // breech block
+    mesh(slab([[-0.075, -0.012], [-0.075, 0.05], [-0.06, 0.054], [-0.02, 0.042], [-0.02, 0.012], [-0.04, 0.008]], 0.026, 0.004), M.wood()), // short stock
+    mesh(box(0.008, 0.064, 0.03), M.rubber(), -0.079, 0.02, 0), // butt pad
+    rod([0.012, 0.006, 0], [0.02, -0.022, 0], 0.003, M.gun(), 4), // trigger guard
+    rod([-0.012, -0.024, 0], [0.02, -0.022, 0], 0.003, M.gun(), 4),
+    barrel);
+  m.parts.gun = gun;
+  r.add(gun);
+  // a fresh round, fetched from the hip pouch and pushed into the breech on each reload
+  const fresh = group(0, 0, 0,
+    along(mesh(cyl(0.017, 0.017, 0.03, 8), round, 0.012, 0, 0)),
+    along(mesh(cyl(0.0175, 0.0175, 0.02, 8), M.brass(), -0.013, 0, 0)),
+    rot(mesh(cap(0.017, 8), M.brass(), 0.027, 0, 0), 0, 0, -Math.PI / 2));
+  fresh.visible = false;
+  m.parts.round = fresh;
+  r.add(fresh);
+  return m;
+}
+
+/**
+ * Unarmed: a white smock with red crosses, a satchel of bandages, and the field medic's white helmet:
+ * the same helmet the riflemen wear, with a team-coloured band and a red cross on the front and sides.
+ */
 function medic(team: number): Model {
   const white = M.white(), red = mat('#c42a22', { rough: 0.7 });
   const m = soldier({ torso: white, legs: teamMat(team, 'd'), arms: white, boots: M.leather() });
-  for (const x of [0.067, -0.067]) {
-    m.root.add(mesh(box(0.006, 0.09, 0.026), red, x * 1.01, 0.33, 0));
-    m.root.add(mesh(box(0.006, 0.026, 0.09), red, x * 1.01, 0.33, 0));
+  for (const s of [1, -1]) {
+    // sunk into the smock so the bar's ends don't stand off the curve of the chest
+    const x = s * chest(0.33, -0.003);
+    m.root.add(mesh(box(0.012, 0.08, 0.024), red, x, 0.33, 0));
+    m.root.add(mesh(box(0.012, 0.024, 0.07), red, x, 0.33, 0));
   }
-  m.root.add(mesh(turned([[0, 0], [0.07, 0], [0.072, 0.018], [0.062, 0.04], [0.034, 0.052], [0, 0.055]], 9), teamMat(team), -0.006, 0.478, 0)); // cap
-  m.root.add(mesh(slab([[0, 0], [0.05, -0.004], [0.04, 0.008], [0, 0.012]], 0.09, 0.004), teamMat(team, 'd'), 0.05, 0.482, 0)); // peak
+  const y = 0.485;
+  helmet(m.root, white);
+  m.root.add(mesh(turned([[0.078, 0], [0.078, 0.012], [0.07, 0.012]], 10), teamMat(team), -0.004, y + 0.014, 0)); // team band
+  // red crosses on the front and both sides of the dome, just above the band
+  for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]] as const) {
+    const r = dx ? 0.0725 : 0.07, cx = -0.004 + dx * r, cz = dz * r, cy = y + 0.043;
+    m.root.add(mesh(box(dx ? 0.004 : 0.012, 0.034, dx ? 0.012 : 0.004), red, cx, cy, cz)); // upright
+    m.root.add(mesh(box(dx ? 0.004 : 0.034, 0.012, dx ? 0.034 : 0.004), red, cx, cy, cz)); // crossbar
+  }
   m.root.add(mesh(box(0.06, 0.08, 0.1), M.leather(), -0.04, 0.25, -0.1)); // satchel
   m.root.add(rod([0.06, 0.4, 0.09], [-0.04, 0.27, -0.09], 0.008, M.leather(), 4)); // strap
   return m;
@@ -316,10 +428,8 @@ function rocketeer(team: number): Model {
     m.root.add(mesh(cyl(0.022, 0.022, 0.16, 8), mat('#5a6232'), -0.11, 0.45, z));
     m.root.add(mesh(cone(0.022, 0.06, 8), M.darkSteel(), -0.11, 0.56, z));
   }
-  m.parts.armR.rotation.z = 2.2;
-  m.parts.armL.rotation.z = 1.4;
   const tube = mat('#5a6232');
-  const gun = group(0.04, 0.47, 0.11,
+  const gun = group(0, 0, 0,
     along(mesh(cyl(0.045, 0.045, 0.44, 10), tube, 0, 0, 0)),
     along(mesh(cyl(0.05, 0.06, 0.06, 10), M.darkSteel(), -0.24, 0, 0)), // rear flare
     along(mesh(cyl(0.05, 0.05, 0.03, 10), M.darkSteel(), 0.2, 0, 0)), // muzzle ring
@@ -328,8 +438,8 @@ function rocketeer(team: number): Model {
     mesh(box(0.025, 0.07, 0.025), M.gun(), 0.04, -0.07, 0), // grip
     mesh(box(0.025, 0.07, 0.025), M.gun(), -0.08, -0.07, 0), // shoulder rest
     mesh(box(0.06, 0.035, 0.02), M.gun(), 0.02, 0.03, -0.05)); // sight
-  m.parts.gun = gun;
-  m.root.add(gun);
+  // up on the shoulder beside the helmet to fire; at ease it hangs from the grip, nose tipped down
+  inRightHand(m, gun, [0.04, -0.1], 1.75, -0.3);
   return m;
 }
 
@@ -351,8 +461,7 @@ function swordsman(team: number): Model {
   // the tabard wraps the whole steel chest (narrower, the chest and belt stuck out through it as boxes)
   r.add(mesh(shell(0.205, 0.395, 0.008), teamMat(team))); // tabard
   r.add(mesh(shell(0.204, 0.224, 0.011), M.gold())); // tabard hem
-  r.add(mesh(box(0.004, 0.09, 0.03), M.white(), chest(0.32, 0.011), 0.32, 0)); // device on the tabard
-  r.add(mesh(box(0.004, 0.03, 0.08), M.white(), chest(0.34, 0.011), 0.34, 0));
+  addAll(r, [emblem(team, 0.1, 'w', chest(0.315, 0.013), 0.315, 0, Math.PI / 2)]); // the side's emblem on the tabard
   r.add(mesh(shell(0.222, 0.248, 0.013), M.leather())); // sword belt cinching the tabard
   r.add(mesh(box(0.012, 0.024, 0.03), M.gold(), chest(0.235, 0.016), 0.235, 0)); // its buckle
   r.add(mesh(skirt(0.15, 0.205, 0.04), M.mail())); // mail skirt
@@ -363,9 +472,7 @@ function swordsman(team: number): Model {
   const shield = group(0.07, -0.1, -0.02,
     rot(mesh(slab(KITE, 0.026, 0.008), M.gold(), -0.006, 0, 0), 0, Math.PI / 2, 0),
     rot(scl(mesh(slab(KITE, 0.026, 0.006), teamMat(team), 0.002, 0.006, 0), 0.88, 0.9, 1), 0, Math.PI / 2, 0),
-    mesh(box(0.03, 0.18, 0.024), M.white(), 0.004, -0.01, 0),
-    mesh(box(0.03, 0.024, 0.11), M.white(), 0.004, 0.03, 0),
-    mesh(gem(0.022), M.gold(), 0.02, 0.03, 0));
+    ...only(emblem(team, 0.15, 'w', 0.0175, 0.015, 0, Math.PI / 2))); // the side's emblem on its face
   m.parts.armL.add(shield);
   m.parts.armL.rotation.z = 0.9;
   // arming sword: pommel, grip, crossguard, blade with a fuller, point
@@ -420,8 +527,7 @@ function guardian(team: number): Model {
   const shield = group(0.075, -0.07, -0.02,
     rot(mesh(slab(TOWER, 0.03, 0.008), M.darkSteel(), -0.006, 0, 0), 0, Math.PI / 2, 0),
     rot(scl(mesh(slab(TOWER, 0.03, 0.006), tm, 0.003, 0.006, 0), 0.86, 0.9, 1), 0, Math.PI / 2, 0),
-    mesh(box(0.03, 0.21, 0.022), M.white(), 0.006, -0.02, 0),
-    mesh(gem(0.028, 0.7, 1, 1), M.gold(), 0.022, 0.01, 0));
+    ...only(emblem(team, 0.15, 'w', 0.0205, -0.01, 0, Math.PI / 2))); // the side's emblem on its face
   m.parts.armL.add(shield);
   m.parts.armL.rotation.z = 0.9;
   // giant double-bitted axe: a long haft, a broad crescent blade forward, a smaller one behind, a spike on top
@@ -456,22 +562,53 @@ function crossbowman(team: number): Model {
   r.add(mesh(gem(0.066, 1, 1.05, 1.02, 1), M.mail(), -0.018, 0.47, 0));
   r.add(mesh(turned([[0, 0], [0.115, -0.006], [0.116, 0.004], [0.07, 0.012], [0.068, 0.035], [0.05, 0.058], [0, 0.068]], 10), M.steel(), 0, 0.5, 0));
   r.add(mesh(cyl(0.004, 0.004, 0.14, 4), M.darkSteel(), 0, 0.545, 0));
-  // quiver of bolts on the back
-  r.add(rot(mesh(box(0.06, 0.2, 0.06), M.leather(), -0.09, 0.36, -0.05), 0.2, 0, 0));
-  for (const z of [-0.03, -0.05, -0.07]) r.add(mesh(box(0.012, 0.04, 0.004), M.white(), -0.09, 0.48, z + 0.02));
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.35;
-  // crossbow: stock, steel prod swept forward, string, stirrup and a loaded bolt
-  const bow = group(0.17, 0.36, 0.03,
-    mesh(box(0.28, 0.035, 0.035), M.wood(), 0, 0, 0),
-    mesh(box(0.06, 0.05, 0.04), M.darkWood(), -0.13, -0.01, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, 0.075), 0, 0.35, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, -0.075), 0, -0.35, 0),
-    rod([0.075, 0.01, 0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rod([0.075, 0.01, -0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rot(mesh(torus(0.025, 0.004, Math.PI, 3, 8), M.darkSteel(), 0.15, 0, 0), 0, 0, -Math.PI / 2),
-    mesh(box(0.14, 0.006, 0.006), M.darkWood(), 0.08, 0.022, 0),
-    mesh(box(0.02, 0.012, 0.012), M.steel(), 0.155, 0.022, 0),
-    mesh(box(0.03, 0.03, 0.01), M.darkSteel(), -0.04, -0.03, 0));
+  // leather quiver of bolts slung on the back, its mouth up by the right shoulder (crossbow3d.ts QUIVER)
+  const quiver = group(-0.1, 0.355, 0.035,
+    mesh(loft([[-0.1, 0.034, 0.03], [0.06, 0.042, 0.036], [0.1, 0.046, 0.04]], 7), M.leather()),
+    mesh(loft([[0.085, 0.05, 0.044], [0.1, 0.05, 0.044]], 7), M.darkWood()), // rim
+    mesh(loft([[-0.105, 0.036, 0.032], [-0.085, 0.036, 0.032]], 7), M.darkWood())); // base
+  for (const [x, z] of [[-0.008, -0.008], [0.008, 0.006], [0, 0.012], [-0.01, 0.01]] as const) {
+    quiver.add(mesh(cyl(0.0035, 0.0035, 0.05, 4), M.wood(), x, 0.12, z));
+    quiver.add(mesh(slab([[0, 0], [0.012, 0.012], [0.012, 0.03], [0, 0.026]], 0.002), M.white(), x, 0.125, z));
+  }
+  quiver.rotation.set(0.3, 0, 0.12);
+  r.add(quiver);
+
+  // the crossbow (crossbow3d.ts poses it in the left hand). Its origin is the grip; x runs along the stock
+  // to the prod. A shaped walnut tiller, recurved steel prod lashed in iron, stirrup, nut, a long
+  // trigger lever under the stock, and a bolt in the groove
+  const bow = group(0, 0, 0,
+    mesh(slab([[-0.16, -0.042], [-0.1, -0.03], [-0.045, -0.014], [0.03, -0.016], [0.165, -0.01], [0.18, 0.002], [0.18, 0.022], [-0.06, 0.022], [-0.11, 0.016], [-0.16, 0.008]], 0.032, 0.005), M.darkWood()),
+    mesh(slab([[-0.163, -0.044], [-0.156, -0.044], [-0.156, 0.01], [-0.163, 0.01]], 0.036, 0.002), M.iron()), // butt plate
+    mesh(box(0.22, 0.003, 0.007), M.dark(), 0.07, 0.0225, 0), // the groove
+    mesh(loft([[0, 0.036, 0.04], [0.05, 0.04, 0.042]], 7), M.leather(), -0.025, -0.003, 0), // leather-wrapped grip
+    mesh(tube([[XBOW.tip[0], 0.012, -XBOW.tip[2]], [0.13, 0.012, -0.12], [0.148, 0.012, -0.06], [0.152, 0.012, 0], [0.148, 0.012, 0.06], [0.13, 0.012, 0.12], [XBOW.tip[0], 0.012, XBOW.tip[2]]], [0.005, 0.008, 0.011, 0.012, 0.011, 0.008, 0.005], 6, 0.65), M.darkSteel()),
+    mesh(box(0.034, 0.05, 0.04), M.iron(), 0.148, 0.004, 0), // the iron lashing that holds the prod
+    mesh(loft([[0, 0.04, 0.034], [0.006, 0.04, 0.034]], 6), M.iron(), 0.12, 0.004, 0), // band behind it
+    rot(mesh(cyl(0.009, 0.009, 0.024, 7), M.brass(), XBOW.nut[0], XBOW.nut[1], 0), Math.PI / 2, 0, 0), // the nut that catches the string
+    rod([-0.02, -0.018, 0], [-0.13, -0.05, 0], 0.005, M.iron(), 4), // trigger lever
+    rod([-0.02, -0.018, 0], [-0.005, -0.008, 0], 0.004, M.iron(), 4));
+  // D-shaped iron stirrup out front, to stand in while spanning
+  const stirrup = mesh(torus(0.028, 0.004, Math.PI * 1.25, 4, 9), M.iron(), 0.195, 0.004, 0);
+  stirrup.rotation.set(Math.PI / 2, 0, -Math.PI * 0.625);
+  bow.add(stirrup);
+  // the string, in two halves posed each frame from the prod's tips to the nut (or straight across, loose)
+  for (const k of ['strL', 'strR']) { const s = mesh(cyl(0.0022, 0.0022, 1, 3), M.rope()); m.parts[k] = s; bow.add(s); }
+  const boltOf = (len: number) => group(0, 0, 0,
+    along(mesh(cyl(0.0045, 0.0045, len, 5), M.wood(), 0, 0, 0)),
+    rot(mesh(cone(0.009, 0.03, 4), M.steel(), len / 2 + 0.014, 0, 0), 0, 0, -Math.PI / 2), // bodkin head
+    mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), M.white(), 0, 0.003, 0), // vanes
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), Math.PI * 0.7, 0, 0),
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), -Math.PI * 0.7, 0, 0));
+  const bolt = boltOf(0.15);
+  bolt.position.set(0.115, 0.03, 0);
+  m.parts.bolt = bolt;
+  bow.add(bolt);
+  // the bolt fetched from the quiver, carried in the right hand along the forearm
+  const handBolt = group(0, 0, 0, rot(boltOf(0.15), 0, 0, -Math.PI / 2));
+  handBolt.visible = false;
+  m.parts.handBolt = handBolt;
+  r.add(handBolt);
   m.parts.gun = bow;
   r.add(bow);
   return m;
@@ -535,7 +672,7 @@ function knight(team: number): Model {
   // heater shield on the left
   root.add(rot(mesh(slab(HEATER, 0.024, 0.007), M.gold(), -0.024, 0.7, -0.155), 0, Math.PI / 2, 0));
   root.add(rot(scl(mesh(slab(HEATER, 0.024, 0.005), tm, -0.018, 0.705, -0.155), 0.86, 0.88, 1), 0, Math.PI / 2, 0));
-  for (const s of [-1, 1]) root.add(rot(mesh(box(0.008, 0.11, 0.025), M.gold(), -0.006, 0.73, -0.155 + s * 0.03), s * 0.7, 0, 0)); // chevron
+  addAll(root, [emblem(team, 0.12, 'w', -0.0055, 0.71, -0.155, Math.PI / 2)]); // the side's emblem
   // lance with a vamplate and a pennon
   const lance = group(0.05, 0.78, 0.12,
     along(mesh(cyl(0.016, 0.024, 1.05, 8), M.wood(), 0.45, 0, 0)),
@@ -571,7 +708,7 @@ function jeep(team: number): Model {
   for (const z of [-0.11, 0.11]) root.add(along(mesh(cyl(0.025, 0.025, 0.02, 8), M.lamp(), 0.31, 0.23, z)));
   root.add(mesh(box(0.06, 0.04, 0.32), M.gun(), 0.33, 0.14, 0)); // bumper
   // team markings: a panel on the hood and a stripe down each side of the tub
-  root.add(rot(mesh(box(0.11, 0.004, 0.11), mark, 0.21, 0.303, 0), 0, 0, 0.1));
+  addAll(root, [rot(group(0.21, 0.305, 0, ...only(emblem(team, 0.12, 'm')).map((e) => rot(e, -Math.PI / 2, 0, Math.PI / 2))), 0, 0, 0.1)]); // the side's emblem on the hood
   for (const z of [-0.152, 0.152]) root.add(mesh(box(0.44, 0.026, 0.004), mark, -0.04, 0.215, z));
   // windshield frame and glass
   root.add(mesh(box(0.02, 0.11, 0.28), M.glass(), 0.09, 0.32, 0));
@@ -677,6 +814,7 @@ function tank(team: number, heavy: boolean): Model {
   for (let a = 0; a < 5; a++) tt.add(mesh(box(0.012, 0.016, 0.018), M.glass(), -0.06 + Math.cos(a * 1.26) * 0.05, 0.09, 0.07 + Math.sin(a * 1.26) * 0.05));
   tt.add(mesh(box(0.03, 0.025, 0.03), M.darkSteel(), 0.04, 0.075, -0.07)); // periscope
   tt.add(mesh(box(0.05, 0.05, 0.2), M.darkSteel(), -0.25, 0.0, 0)); // bustle rack
+  for (const side of [-1, 1]) addAll(tt, [emblem(team, heavy ? 0.075 : 0.12, 'm', heavy ? 0.01 : -0.07, 0.0, side * (heavy ? 0.2 : 0.184), side > 0 ? 0 : Math.PI)]); // the side's emblem on the turret's flanks (on the appliqué armour on a heavy)
   tt.add(mesh(loftX([[-0.04, 0.03, 0.2], [0, 0.045, 0.24], [0.04, 0.035, 0.2]], 6), M.tarp(), -0.24, 0.045, 0)); // stowage
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) tt.add(rot(mesh(cyl(0.012, 0.012, 0.05, 6), M.gun(), 0.06 + i * 0.02, 0.03, side * 0.17), side * 0.6, 0, -0.5));
   tt.add(mesh(cyl(0.004, 0.004, 0.45, 4), M.gun(), -0.14, 0.27, -0.1));
@@ -742,6 +880,7 @@ function artillery(team: number): Model {
   for (const z of [-0.163, 0.163]) {
     turret.add(mesh(box(0.3, 0.035, 0.004), M.hazard(), -0.02, 0.12, z)); // stripe down each side
     turret.add(mesh(box(0.1, 0.08, 0.004), M.darkSteel(), -0.13, 0.08, z * 1.01)); // side door
+    addAll(turret, [emblem(team, 0.09, 'm', 0.06, 0.065, z * 1.005, z > 0 ? 0 : Math.PI)]); // the side's emblem
   }
   turret.add(mesh(cyl(0.045, 0.05, 0.04, 10), td, -0.08, 0.22, 0.08)); // commander's cupola
   turret.add(mesh(box(0.03, 0.04, 0.03), M.darkSteel(), -0.08, 0.255, 0.08));
@@ -768,46 +907,77 @@ function artillery(team: number): Model {
 }
 
 /**
- * A Worker in a work shirt with rolled sleeves, team-coloured overalls and a hard hat with a lamp,
- * a tool belt with a hammer, a short beard, a pick, and a basket on the back that fills with ore.
+ * A Worker, dressed for its side's age (Alex, 2026-12-02: the hard hat looked wrong in Medieval
+ * times): Medieval a leather jerkin and a close team-coloured cap over a team tunic and hose; Industrial a flat cap,
+ * waistcoat and neckerchief over a rolled-sleeve shirt; Modern a hard hat with a lamp, overalls
+ * and gloves. All of them carry a pick (mining), a hammer (building and repairing: it hangs on the
+ * belt until then), a pouch, and a wicker basket on the back that fills with what they gather.
  */
-function worker(team: number): Model {
-  const shirt = mat('#cdb890', { rough: 0.95 }), glove = mat('#8e6438', { rough: 0.9 }), boot = mat('#4a3020', { rough: 0.85 });
+/** How Medieval Workers dress (Alex, 2026-12-02: not the hooded cowl): a straw hat, a leather jerkin and cap, or the Modern hard hat. */
+const MEDIEVAL_LOOK = 'jerkin' as 'straw' | 'jerkin' | 'hardhat';
+function worker(team: number, age = 0): Model {
+  if (age === 0 && MEDIEVAL_LOOK === 'hardhat') age = 2;
   const tm = teamMat(team), td = teamMat(team, 'd');
-  const m = soldier({ torso: shirt, legs: td, arms: M.skin(), boots: boot, hands: glove });
+  const linen = mat('#d9ccae', { rough: 0.95 }), shirt = mat('#cdb890', { rough: 0.95 });
+  const m = age >= 2 ? soldier({ torso: shirt, legs: td, arms: M.skin(), boots: mat('#4a3020', { rough: 0.85 }), hands: mat('#8e6438', { rough: 0.9 }) })
+    : age === 1 ? soldier({ torso: shirt, legs: mat('#4d4238', { rough: 0.95 }), arms: M.skin(), boots: mat('#2e2620', { rough: 0.8 }) })
+      : soldier({ torso: td, legs: mat('#6b5a44', { rough: 0.95 }), arms: M.skin(), boots: mat('#5a3a22', { rough: 0.9 }) });
   const r = m.root;
-  // overalls: team-coloured trousers up to the waist and a bib on the chest, held by two straps
-  r.add(mesh(shell(0.19, 0.27, 0.007), td));
-  r.add(rot(mesh(slab([[-0.052, 0], [0.052, 0], [0.048, 0.1], [-0.048, 0.1]], 0.012, 0.003), td, chest(0.31, 0.004), 0.265, 0), 0, -Math.PI / 2, 0)); // bib
-  r.add(mesh(box(0.006, 0.03, 0.04), tm, chest(0.34, 0.012), 0.33, 0.016)); // bib pocket
-  for (const z of [-0.042, 0.042]) {
-    r.add(rod([chest(0.36, 0.006), 0.36, z], [0.0, 0.415, z * 1.45], 0.007, td, 4)); // straps over the shoulders
-    r.add(rod([0.0, 0.415, z * 1.45], [-chest(0.33, 0.006), 0.27, z * 0.5], 0.007, td, 4));
-    r.add(mesh(gem(0.009), M.brass(), chest(0.36, 0.01), 0.36, z)); // strap buttons
-  }
-  // tool belt: a wide leather belt slung low, a buckle, pouches on both hips and a hammer
-  r.add(mesh(shell(0.205, 0.235, 0.016), M.leather()));
-  r.add(mesh(box(0.008, 0.026, 0.032), M.brass(), chest(0.22, 0.02), 0.22, 0));
-  for (const side of [-1, 1]) {
-    r.add(mesh(loft([[0.14, 0.05, 0.03], [0.21, 0.056, 0.036], [0.225, 0.05, 0.034]], 6, 2.4), M.leather(), 0.03, 0, side * 0.094)); // pouch
-    r.add(mesh(box(0.054, 0.014, 0.008), mat('#4a2c14'), 0.03, 0.205, side * 0.112)); // its flap
-  }
-  r.add(mesh(box(0.012, 0.12, 0.012), M.wood(), -0.03, 0.17, 0.118)); // hammer handle
-  r.add(mesh(box(0.06, 0.024, 0.024), M.iron(), -0.03, 0.235, 0.118)); // hammer head
-  // rolled sleeves: the shirt covers the upper arm, then a cuff
+  // sleeves rolled up to the elbow: the Medieval tunic's undyed linen shirt, otherwise the work shirt
   for (const k of ['armL', 'armR']) {
-    m.parts[k].add(mesh(taper(0.085, 0.066, 0.06, 6), shirt));
-    m.parts[k].add(mesh(loft([[-0.096, 0.064, 0.064], [-0.078, 0.07, 0.07]], 6), shirt));
-    m.parts[k].add(mesh(gem(0.034, 1.1, 0.7, 1.1), glove, 0, -0.165, 0)); // glove cuff
+    const sl = age === 0 ? linen : shirt;
+    m.parts[k].add(mesh(taper(0.085, 0.066, 0.06, 6), sl));
+    m.parts[k].add(mesh(loft([[-0.096, 0.064, 0.064], [-0.078, 0.07, 0.07]], 6), sl));
+    if (age >= 2) m.parts[k].add(mesh(gem(0.034, 1.1, 0.7, 1.1), mat('#8e6438', { rough: 0.9 }), 0, -0.165, 0)); // glove cuff
   }
-  // a short beard and sideburns
+  // a short beard
   r.add(mesh(loft([[0.43, 0.06, 0.06], [0.45, 0.098, 0.1], [0.47, 0.096, 0.104]], 8), M.hair(), 0.012, 0, 0));
   r.add(mesh(box(0.012, 0.01, 0.05), M.hair(), 0.058, 0.468, 0)); // moustache
-  // hard hat in team colour: a dome, a brim all round, a ridge over the crown and a lamp on the front
-  r.add(mesh(turned([[0, 0], [0.098, 0], [0.098, 0.008], [0.076, 0.016], [0.074, 0.045], [0.06, 0.07], [0.034, 0.084], [0, 0.088]], 10), tm, -0.004, 0.488, 0));
-  r.add(mesh(slab([[-0.07, 0.04], [-0.05, 0.07], [0, 0.088], [0.05, 0.07], [0.07, 0.04], [0.07, 0.05], [0.05, 0.078], [0, 0.098], [-0.05, 0.078], [-0.07, 0.05]], 0.022, 0.003), td, -0.004, 0.488, 0)); // ridge
-  r.add(mesh(box(0.024, 0.03, 0.03), M.brass(), 0.078, 0.52, 0)); // lamp
-  r.add(along(mesh(cyl(0.012, 0.012, 0.006, 8), M.lamp(), 0.092, 0.52, 0)));
+  if (age === 0 && MEDIEVAL_LOOK === 'straw') {
+    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td)); // tunic
+    const straw = mat('#d8b860', { rough: 0.95 });
+    r.add(mesh(turned([[0, 0], [0.15, 0], [0.15, 0.008], [0.07, 0.016], [0.066, 0.05], [0.05, 0.07], [0, 0.074]], 12), straw, -0.004, 0.495, 0)); // wide straw hat
+    r.add(mesh(turned([[0.066, 0.016], [0.069, 0.016], [0.068, 0.032], [0.065, 0.032]], 12), td, -0.004, 0.495, 0)); // team band
+  } else if (age === 0) {
+    // a sleeveless leather jerkin laced over the tunic, and a close cloth cap
+    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td)); // tunic
+    const hide = mat('#7a4a26', { rough: 0.8 });
+    r.add(mesh(shell(0.235, 0.4, 0.01), hide)); // sleeveless leather jerkin
+    for (const y of [0.27, 0.31, 0.35]) r.add(mesh(box(0.006, 0.006, 0.03), mat('#3c2414'), chest(y, 0.022), y, 0)); // its laces
+    r.add(mesh(loft([[0.445, 0.124, 0.12, -0.006], [0.48, 0.13, 0.126, -0.008], [0.51, 0.12, 0.118, -0.008], [0.53, 0.08, 0.08, -0.008], [0.538, 0.03, 0.03, -0.008]], 8), tm)); // close cloth cap
+  } else if (age === 1) {
+    // a team-coloured waistcoat with brass buttons, a neckerchief, and a flat cap
+    r.add(mesh(shell(0.235, 0.405, 0.007), td));
+    for (const y of [0.27, 0.31, 0.35]) r.add(mesh(gem(0.008), M.brass(), chest(y, 0.012), y, 0));
+    r.add(mesh(loft([[0.41, 0.115, 0.12], [0.43, 0.075, 0.075]], 8), tm)); // neckerchief
+    r.add(rot(mesh(slab([[-0.015, 0], [0.015, 0], [0, -0.045]], 0.014), tm, chest(0.4, 0.004), 0.405, 0), 0, -Math.PI / 2, 0)); // its knot
+    r.add(mesh(loft([[0.5, 0.124, 0.122, 0.002], [0.52, 0.13, 0.126, 0.006], [0.545, 0.112, 0.11, 0.004], [0.556, 0.06, 0.06, 0]], 8), mat('#5b5048', { rough: 0.95 })));
+    r.add(mesh(slab([[0.03, 0.502], [0.1, 0.502], [0.104, 0.51], [0.04, 0.522]], 0.11, 0.004), mat('#5b5048', { rough: 0.95 }))); // the cap's peak
+    r.add(mesh(shell(0.222, 0.25, 0.008), td)); // a band of team colour on the belt line
+  } else {
+    // overalls: team-coloured trousers up to the waist and a bib on the chest, held by two straps
+    r.add(mesh(shell(0.19, 0.27, 0.007), td));
+    r.add(rot(mesh(slab([[-0.052, 0], [0.052, 0], [0.048, 0.1], [-0.048, 0.1]], 0.012, 0.003), td, chest(0.31, 0.004), 0.265, 0), 0, -Math.PI / 2, 0)); // bib
+    r.add(mesh(box(0.006, 0.03, 0.04), tm, chest(0.34, 0.012), 0.33, 0.016)); // bib pocket
+    for (const z of [-0.042, 0.042]) {
+      r.add(rod([chest(0.36, 0.006), 0.36, z], [0.0, 0.415, z * 1.45], 0.007, td, 4)); // straps over the shoulders
+      r.add(rod([0.0, 0.415, z * 1.45], [-chest(0.33, 0.006), 0.27, z * 0.5], 0.007, td, 4));
+      r.add(mesh(gem(0.009), M.brass(), chest(0.36, 0.01), 0.36, z)); // strap buttons
+    }
+    // hard hat in team colour: a dome, a brim all round, a ridge over the crown and a lamp on the front
+    r.add(mesh(turned([[0, 0], [0.098, 0], [0.098, 0.008], [0.076, 0.016], [0.074, 0.045], [0.06, 0.07], [0.034, 0.084], [0, 0.088]], 10), tm, -0.004, 0.488, 0));
+    r.add(mesh(slab([[-0.07, 0.04], [-0.05, 0.07], [0, 0.088], [0.05, 0.07], [0.07, 0.04], [0.07, 0.05], [0.05, 0.078], [0, 0.098], [-0.05, 0.078], [-0.07, 0.05]], 0.022, 0.003), td, -0.004, 0.488, 0)); // ridge
+    r.add(mesh(box(0.024, 0.03, 0.03), M.brass(), 0.078, 0.52, 0)); // lamp
+    r.add(along(mesh(cyl(0.012, 0.012, 0.006, 8), M.lamp(), 0.092, 0.52, 0)));
+  }
+  // tool belt: a wide leather belt slung low, a pouch on the right hip and the hammer on the left
+  if (age >= 1) r.add(mesh(shell(0.205, 0.235, 0.016), M.leather()));
+  r.add(mesh(loft([[0.14, 0.05, 0.03], [0.21, 0.056, 0.036], [0.225, 0.05, 0.034]], 6, 2.4), M.leather(), 0.03, 0, 0.094)); // pouch
+  const belted = group(-0.01, 0.17, -0.116,
+    mesh(box(0.014, 0.12, 0.014), M.wood(), 0, 0, 0), // handle, head up
+    mesh(box(0.05, 0.026, 0.026), M.iron(), 0, 0.068, 0)); // head
+  m.parts.beltHammer = belted;
+  r.add(belted);
   // wicker basket on the back with leather straps, heaped with ore as it fills
   r.add(mesh(turned([[0, 0], [0.055, 0], [0.07, 0.14], [0.064, 0.14], [0, 0.1]], 8), M.wattle(), -0.11, 0.29, 0));
   r.add(mesh(turned([[0.07, 0.13], [0.075, 0.13], [0.075, 0.145], [0.068, 0.145]], 8), M.leather(), -0.11, 0.29, 0)); // rim
@@ -826,6 +996,16 @@ function worker(team: number): Model {
     mesh(box(0.028, 0.008, 0.026), M.steel(), 0.221, 0.1, 0)); // the chisel's bright edge
   m.parts.gun = pick;
   m.parts.armR.add(pick);
+  // the hammer, for building and repairing: a plain wooden handle and a small square iron head
+  // across its end, the same both sides, so it reads as a hammer and not a second pick
+  const hammer = group(0, -0.175, 0,
+    mesh(loftX([[-0.05, 0.024, 0.024], [-0.036, 0.026, 0.026], [-0.02, 0.019, 0.019], [0.16, 0.017, 0.017]], 6), M.wood()), // handle
+    mesh(box(0.03, 0.07, 0.03), M.iron(), 0.15, -0.004, 0), // head
+    mesh(box(0.034, 0.008, 0.034), M.steel(), 0.15, -0.041, 0), // the striking face
+    mesh(box(0.034, 0.008, 0.034), M.steel(), 0.15, 0.033, 0)); // and the other
+  hammer.visible = false;
+  m.parts.hammer = hammer;
+  m.parts.armR.add(hammer);
   return m;
 }
 
@@ -841,6 +1021,7 @@ function harvester(team: number): Model {
   root.add(mesh(slab([[0.145, 0.505], [0.4, 0.505], [0.41, 0.52], [0.4, 0.535], [0.145, 0.535]], 0.4, 0.008), td));
   root.add(rot(mesh(box(0.012, 0.1, 0.32), M.glass(), 0.397, 0.445, 0), 0, 0, -0.23));
   for (const z of [-0.191, 0.191]) root.add(mesh(box(0.16, 0.09, 0.004), M.glass(), 0.3, 0.44, z));
+  for (const z of [-0.192, 0.192]) addAll(root, [emblem(team, 0.1, 'm', 0.235, 0.335, z, z > 0 ? 0 : Math.PI)]); // the side's emblem on the cab
   root.add(mesh(cyl(0.025, 0.025, 0.04, 8), M.beacon(), 0.22, 0.555, 0.12));
   root.add(mesh(box(0.03, 0.025, 0.28), M.gun(), 0.39, 0.545, 0));
   for (const z of [-0.09, -0.03, 0.03, 0.09]) root.add(mesh(box(0.006, 0.016, 0.04), M.lamp(), 0.406, 0.545, z));
@@ -911,6 +1092,7 @@ function catapult(team: number): Model {
   for (const z of [0.215, -0.215]) {
     root.add(mesh(box(0.2, 0.12, 0.012), tm, -0.22, 0.31, z));
     root.add(mesh(box(0.2, 0.02, 0.014), M.gold(), -0.22, 0.37, z));
+    addAll(root, [emblem(team, 0.1, 'l', -0.22, 0.305, z + Math.sign(z) * 0.0075, z > 0 ? 0 : Math.PI)]);
   }
   root.add(mesh(cyl(0.008, 0.008, 0.3, 4), dw, 0.34, 0.38, 0.19));
   root.add(mesh(box(0.1, 0.06, 0.005), tm, 0.4, 0.5, 0.19));
@@ -957,10 +1139,10 @@ function aetherUnit(type: UnitType, team: number): Model {
 }
 
 /** Units built on soldier(): they get realistic proportions once dressed (model_kit.ts FRAME). */
-export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
+export const FOOT_SOLDIERS = new Set<UnitType>(['rifleman', 'gunner', 'rocket', 'flamer', 'grenadier', 'medic', 'spy', 'swordsman', 'guardian', 'crossbowman', 'worker']);
 
-function makeUnit(type: UnitType, team: number): Model {
-  const m = buildUnit(type, team);
+function makeUnit(type: UnitType, team: number, age = 0): Model {
+  const m = buildUnit(type, team, age);
   if (FOOT_SOLDIERS.has(type)) {
     const body = type === 'guardian' ? m.parts.body : m.root, k = body === m.root ? 1 : GUARDIAN_SCALE;
     m.height += proportion(body, [m.parts.legL, m.parts.legR]) * k;
@@ -968,7 +1150,7 @@ function makeUnit(type: UnitType, team: number): Model {
   return m;
 }
 
-function buildUnit(type: UnitType, team: number): Model {
+function buildUnit(type: UnitType, team: number, age = 0): Model {
   if (UNIT[type].beast) return creatureModel(type, team) ?? rifleman(team);
   if (UNIT[type].demon) return demonModel(type) ?? rifleman(team);
   if (UNIT[type].magic || UNIT[type].cyborg) return arcaneModel(type, team) ?? rifleman(team);
@@ -983,6 +1165,7 @@ function buildUnit(type: UnitType, team: number): Model {
     case 'swordsman': return swordsman(team);
     case 'guardian': return guardian(team);
     case 'flamer': return flamer(team);
+    case 'grenadier': return grenadier(team);
     case 'crossbowman': return crossbowman(team);
     case 'knight': return knight(team);
     case 'medic': return medic(team);
@@ -991,7 +1174,7 @@ function buildUnit(type: UnitType, team: number): Model {
     case 'tank': return tank(team, false);
     case 'heavy': return tank(team, true);
     case 'harvester': return harvester(team);
-    case 'worker': return worker(team);
+    case 'worker': return worker(team, age);
     case 'catapult': return catapult(team);
     case 'artillery': return artillery(team);
     case 'balloon': return balloon(team);
@@ -1006,8 +1189,10 @@ function buildUnit(type: UnitType, team: number): Model {
   }
 }
 
-export function unitModel(type: UnitType, team: number): Model {
-  return cached(`u:${type}:${team}`, () => makeUnit(type, team));
+/** A unit's model; `age` (the side's age) only changes how a Worker is dressed. */
+export function unitModel(type: UnitType, team: number, age = 0): Model {
+  const a = type === 'worker' ? age : 0;
+  return cached(`u:${type}:${team}:${a}`, () => makeUnit(type, team, a));
 }
 
 // ---------------------------------------------------------------- buildings
@@ -1111,7 +1296,7 @@ function yard(team: number): Model {
     root.add(mesh(cyl(0.057, 0.057, 0.015, 10), M.darkSteel(), x, 0.17, z));
   }
   root.add(mesh(cyl(0.012, 0.012, 1.2, 6), M.steel(), 1.32, 0.66, -1.3));
-  const flag = mesh(box(0.34, 0.2, 0.01), tm, 1.49, 1.14, -1.3);
+  const flag = group(1.32, 1.14, -1.3, mesh(box(0.34, 0.2, 0.01), tm, 0.17, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 2.3 };
@@ -1246,8 +1431,8 @@ function refinery(team: number): Model {
   root.add(mesh(box(0.4, 0.3, 0.02), M.darkSteel(), -0.6, 0.22, 0.16));
   for (let i = 0; i < 5; i++) root.add(mesh(box(0.38, 0.01, 0.024), M.gun(), -0.6, 0.1 + i * 0.05, 0.165));
   roofKit(root, -0.9, 0.92, -0.7);
-  // smokestack with team bands
-  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.brick(), -1.15, 1.4, -0.95));
+  // concrete smokestack with team bands
+  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.lightConcrete(), -1.15, 1.4, -0.95));
   for (const y of [1.6, 1.85]) root.add(mesh(cyl(0.105, 0.105, 0.06, 12), tm, -1.15, y, -0.95));
   root.add(mesh(cyl(0.12, 0.1, 0.05, 12), M.dark(), -1.15, 1.97, -0.95));
   const flue = new THREE.Object3D();
@@ -1308,7 +1493,7 @@ function barracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, 0.75));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, 0.75));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, 0.75));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, 0.75);
+  const flag = group(0.85, 1.18, 0.75, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
@@ -1334,6 +1519,7 @@ function factory(team: number): Model {
   root.add(mesh(box(1.3, 0.72, 0.03), M.darkSteel(), 0, 0.42, 0.76));
   for (let i = 0; i < 12; i++) root.add(mesh(box(1.28, 0.012, 0.036), M.gun(), 0, 0.1 + i * 0.06, 0.77));
   root.add(mesh(box(1.3, 0.06, 0.04), M.hazard(), 0, 0.81, 0.76));
+  addAll(root, [emblem(team, 0.5, 'm', 0, 0.44, 0.79)]); // the side's emblem painted big across the door
   for (const x of [-0.68, 0.68]) {
     root.add(mesh(box(0.06, 0.78, 0.06), M.hazard(), x, 0.45, 0.77));
     for (let i = 0; i < 5; i++) root.add(mesh(box(0.062, 0.06, 0.062), M.dark(), x, 0.15 + i * 0.15, 0.77));
@@ -1605,8 +1791,7 @@ function arsenal(team: number): Model {
   root.add(group(0, 0.57, 0.0,
     mesh(box(0.24, 0.2, 0.03), tm, 0, 0.02, 0),
     rot(mesh(cone(0.12, 0.1, 4), tm, 0, -0.12, 0), Math.PI, Math.PI / 4, 0),
-    rot(mesh(box(0.03, 0.3, 0.04), M.steel(), 0, 0, 0.02), 0, 0, 0.7),
-    rot(mesh(box(0.03, 0.3, 0.04), M.steel(), 0, 0, 0.02), 0, 0, -0.7)));
+    ...only(emblem(team, 0.19, 'l', 0, 0.0, 0.017)))); // the side's emblem
   // foundry chimney at the back corner
   root.add(mesh(box(0.22, 1.5, 0.22), M.brick(), 0.62, 0.8, -0.72));
   for (const y of [1.2, 1.4]) root.add(mesh(box(0.235, 0.05, 0.235), tm, 0.62, y, -0.72));
@@ -1736,9 +1921,11 @@ function townHallBrick(team: number): Model {
   for (const s of [-1, 1]) {
     const px = s * 0.93, pz = hz + 0.06, pw = 0.46, pd = 1.22, ph = 1.05;
     root.add(mesh(box(pw, ph, pd), M.brick(), px, 0.12 + ph / 2, pz));
-    for (const sx of [-1, 1]) root.add(mesh(box(0.06, ph, pd + 0.02), M.dressedStone(), px + sx * pw / 2, 0.12 + ph / 2, pz)); // quoins
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.07, ph, 0.07), M.dressedStone(), px + sx * pw / 2, 0.12 + ph / 2, pz + sz * pd / 2)); // corner quoins
     root.add(mesh(box(pw + 0.08, 0.06, pd + 0.08), M.dressedStone(), px, 0.12 + ph, pz));
-    root.add(scl(mesh(turned([[0.36, 0], [0.24, 0.32], [0.001, 0.33]], 4), M.slate(), px, 0.15 + ph, pz).rotateY(Math.PI / 4), (pw + 0.04) / 0.5, 1, (pd + 0.04) / 0.5));
+    // mansard: the 4-sided lathe already sits square (half-side 0.36·sin45°), so only scale it to the cornice
+    const half = 0.36 * Math.SQRT1_2;
+    root.add(scl(mesh(turned([[0.36, 0], [0.24, 0.32], [0.001, 0.33]], 4), M.slate(), px, 0.15 + ph, pz), (pw + 0.06) / 2 / half, 1, (pd + 0.06) / 2 / half));
     root.add(mesh(box(0.2, 0.04, 0.6), M.iron(), px, 0.49 + ph, pz)); // flat top with cresting
     for (let i = 0; i < 4; i++) root.add(mesh(cone(0.014, 0.06, 4), M.iron(), px, 0.53 + ph, pz - 0.24 + i * 0.16));
     const pf = pz + pd / 2 + 0.005;
@@ -1764,7 +1951,10 @@ function townHallBrick(team: number): Model {
   root.add(mesh(box(0.3, 0.46, 0.02), M.darkWood(), 0, 0.4, front + 0.005));
   root.add(mesh(box(0.008, 0.44, 0.024), M.dark(), 0, 0.4, front + 0.006));
   root.add(mesh(new THREE.CircleGeometry(0.15, 8, 0, Math.PI), M.window(), 0, 0.63, front + 0.006)); // fanlight
-  for (const x of [-0.27, 0.27]) root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.5, front + 0.012)); // banners
+  for (const x of [-0.27, 0.27]) {
+    root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.5, front + 0.012)); // banners
+    addAll(root, [emblem(team, 0.1, 'l', x, 0.54, front + 0.02)]);
+  }
   // clock tower rising from the ridge
   const tz = hz - 0.1;
   root.add(mesh(box(0.44, 1.25, 0.44), M.brick(), 0, 1.45, tz));
@@ -1844,39 +2034,70 @@ function townHallModern(team: number): Model {
   const leaf = mat('#4f8a3a', { rough: 0.9, flat: true });
   root.add(pad(3));
   kerb(root, 3);
-  const bz = -0.45, bw = 2.2, bd = 1.1, by = 0.18, bh = 0.72, front = bz + bd / 2;
-  // podium and the chamber
-  root.add(mesh(box(2.5, 0.12, 1.55), M.lightConcrete(), 0, 0.12, bz + 0.1));
+  const bz = -0.6, bw = 2.4, bd = 1.4, by = 0.18, bh = 1.1, front = bz + bd / 2;
+  const wx = 1.0, ww = 0.5, wh = 0.8, wz1 = front + 0.65; // forward wings framing the forecourt
+  /** A row of tall glass windows with steel mullions on a face; `ry` turns it to face ±x / -z. */
+  const winRow = (x0: number, x1: number, n: number, y: number, h: number, x: number, z: number, ry: number) => {
+    const g = group(x, 0, z);
+    g.rotation.y = ry;
+    for (let i = 0; i < n; i++) {
+      const wx0 = x0 + ((i + 0.5) * (x1 - x0)) / n;
+      g.add(mesh(box(0.07, h, 0.02), M.glass(), wx0, y, 0.005));
+      g.add(mesh(box(0.09, 0.02, 0.03), M.lightConcrete(), wx0, y - h / 2 - 0.01, 0.01));
+    }
+    root.add(g);
+  };
+  // podium and the two-storey chamber
+  root.add(mesh(box(2.75, 0.12, 2.3), M.lightConcrete(), 0, 0.12, (bz - bd / 2 + wz1) / 2 - 0.02));
   root.add(mesh(box(bw, bh, bd), M.concrete(), 0, by + bh / 2, bz));
   root.add(mesh(box(bw + 0.06, 0.08, bd + 0.06), M.lightConcrete(), 0, by + bh + 0.04, bz)); // cornice
   root.add(mesh(box(bw + 0.07, 0.04, bd + 0.07), tm, 0, by + bh - 0.02, bz));
-  // side wings: tall narrow windows
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const x = s * (0.62 + i * 0.12);
-    root.add(mesh(box(0.06, 0.42, 0.02), M.glass(), x, by + 0.34, front + 0.005));
+  root.add(mesh(box(bw + 0.03, 0.03, bd + 0.03), M.lightConcrete(), 0, by + 0.55, bz)); // floor band
+  for (const y of [by + 0.3, by + 0.8]) {
+    winRow(-1.05, 1.05, 9, y, 0.36, 0, bz - bd / 2, Math.PI); // back
+    for (const sd of [-1, 1]) winRow(-0.6, 0.6, 5, y, 0.36, sd * bw / 2, bz, sd * Math.PI / 2); // ends
+  }
+  // the wings: a storey lower, each with a team band, windows on every open face
+  for (const sd of [-1, 1]) {
+    const x = sd * wx, zc = (front + wz1) / 2, d = wz1 - front + 0.02;
+    root.add(mesh(box(ww, wh, d), M.concrete(), x, by + wh / 2, zc));
+    root.add(mesh(box(ww + 0.06, 0.07, d + 0.06), M.lightConcrete(), x, by + wh + 0.035, zc));
+    root.add(mesh(box(ww + 0.07, 0.035, d + 0.07), tm, x, by + wh - 0.02, zc));
+    for (const y of [by + 0.24, by + 0.58]) {
+      winRow(-0.18, 0.18, 3, y, 0.26, x, wz1, 0); // front
+      winRow(-0.27, 0.27, 4, y, 0.26, x - sd * ww / 2, zc, -sd * Math.PI / 2); // facing the forecourt
+      winRow(-0.27, 0.27, 4, y, 0.26, x + sd * ww / 2, zc, sd * Math.PI / 2); // outside
+    }
+    roofKit(root, x - 0.08, by + wh + 0.07, zc);
   }
   // portico: a glass wall recessed behind tall columns, the roof slab and a team emblem over it
-  const pw = 1.1;
-  root.add(mesh(box(pw, 0.55, 0.02), M.glass(), 0, by + 0.3, front + 0.005));
-  for (let i = 0; i <= 5; i++) root.add(mesh(box(0.015, 0.55, 0.03), M.darkSteel(), -pw / 2 + (i * pw) / 5, by + 0.3, front + 0.01));
-  for (let i = 0; i < 7; i++) root.add(mesh(box(0.08, 0.64, 0.08), M.lightConcrete(), -0.6 + i * 0.2, by + 0.32, front + 0.24));
-  root.add(mesh(box(1.34, 0.1, 0.36), M.lightConcrete(), 0, by + 0.69, front + 0.15));
-  root.add(mesh(box(1.36, 0.03, 0.37), tm, 0, by + 0.63, front + 0.15));
-  root.add(rot(mesh(cyl(0.1, 0.1, 0.02, 16), tm, 0, by + 0.69, front + 0.335), Math.PI / 2, 0, 0));
-  root.add(rot(mesh(cyl(0.065, 0.065, 0.022, 5), M.gold(), 0, by + 0.69, front + 0.34), Math.PI / 2, 0, 0));
-  // a broad flight of steps
-  for (let i = 0; i < 4; i++) root.add(mesh(box(1.4, 0.04, 0.1), M.lightConcrete(), 0, 0.08 + i * 0.03, front + 0.62 - i * 0.08));
-  // the dome: a drum, a ribbed glass dome, a steel lantern and the flag
-  const dy = by + bh + 0.08, dr = 0.48;
-  root.add(mesh(cyl(dr + 0.04, dr + 0.06, 0.18, 24), M.lightConcrete(), 0, dy + 0.09, bz));
-  root.add(mesh(cyl(dr + 0.05, dr + 0.05, 0.03, 24), tm, 0, dy + 0.17, bz));
-  root.add(mesh(dome(dr), M.glass(), 0, dy + 0.18, bz));
-  for (let i = 0; i < 8; i++) root.add(rot(mesh(torus(dr + 0.005, 0.012, Math.PI, 3, 16), M.steel(), 0, dy + 0.18, bz), 0, (i / 8) * Math.PI, 0));
-  root.add(mesh(torus(dr * 0.72, 0.01, Math.PI * 2, 3, 20).clone().rotateX(Math.PI / 2), M.steel(), 0, dy + 0.18 + dr * 0.69, bz));
-  root.add(mesh(cyl(0.07, 0.08, 0.1, 10), M.steel(), 0, dy + 0.18 + dr + 0.03, bz));
-  hallFlag(root, parts, team, 0, dy + 0.18 + dr + 0.08, bz, 0.5);
-  // rooftop: plant hidden behind the cornice at each end
-  for (const s of [-1, 1]) roofKit(root, s * 0.8, by + bh + 0.08, bz - 0.2);
+  const pw = 1.2, ch = bh - 0.14;
+  root.add(mesh(box(pw, ch - 0.05, 0.02), M.glass(), 0, by + (ch - 0.05) / 2, front + 0.005));
+  for (let i = 0; i <= 6; i++) root.add(mesh(box(0.015, ch - 0.05, 0.03), M.darkSteel(), -pw / 2 + (i * pw) / 6, by + (ch - 0.05) / 2, front + 0.01));
+  for (let i = 0; i < 7; i++) root.add(mesh(box(0.09, ch, 0.09), M.lightConcrete(), -0.6 + i * 0.2, by + ch / 2, front + 0.26));
+  root.add(mesh(box(1.38, 0.12, 0.4), M.lightConcrete(), 0, by + ch + 0.06, front + 0.17));
+  root.add(mesh(box(1.4, 0.03, 0.41), tm, 0, by + ch - 0.005, front + 0.17));
+  root.add(rot(mesh(cyl(0.11, 0.11, 0.02, 16), tm, 0, by + ch + 0.06, front + 0.375), Math.PI / 2, 0, 0));
+  addAll(root, [emblem(team, 0.17, 'l', 0, by + ch + 0.06, front + 0.387)]);
+  // a broad flight of steps between the wings
+  for (let i = 0; i < 4; i++) root.add(mesh(box(1.36, 0.04, 0.1), M.lightConcrete(), 0, 0.08 + i * 0.03, front + 0.66 - i * 0.08));
+  // the dome: a tall drum ringed with windows, a ribbed glass dome, a steel lantern and the flag
+  const dy = by + bh + 0.08, dr = 0.56, drumH = 0.38, db = dy + drumH;
+  root.add(mesh(cyl(dr + 0.1, dr + 0.12, 0.06, 24), M.lightConcrete(), 0, dy + 0.03, bz));
+  root.add(mesh(cyl(dr + 0.04, dr + 0.06, drumH, 24), M.lightConcrete(), 0, dy + drumH / 2, bz));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2, r = dr + 0.055;
+    root.add(rot(mesh(box(0.07, drumH * 0.55, 0.02), M.glass(), Math.sin(a) * r, dy + drumH * 0.5, bz + Math.cos(a) * r), 0, a, 0));
+  }
+  root.add(mesh(cyl(dr + 0.06, dr + 0.06, 0.035, 24), tm, 0, db - 0.01, bz));
+  root.add(mesh(dome(dr), M.glass(), 0, db, bz));
+  for (let i = 0; i < 8; i++) root.add(rot(mesh(torus(dr + 0.005, 0.012, Math.PI, 3, 16), M.steel(), 0, db, bz), 0, (i / 8) * Math.PI, 0));
+  root.add(mesh(torus(dr * 0.72, 0.01, Math.PI * 2, 3, 20).clone().rotateX(Math.PI / 2), M.steel(), 0, db + dr * 0.69, bz));
+  root.add(mesh(cyl(0.07, 0.08, 0.14, 10), M.steel(), 0, db + dr + 0.05, bz));
+  root.add(mesh(cone(0.09, 0.08, 10), M.darkSteel(), 0, db + dr + 0.16, bz));
+  hallFlag(root, parts, team, 0, db + dr + 0.18, bz, 0.5);
+  // rooftop plant hidden behind the cornice at each end
+  for (const sd of [-1, 1]) roofKit(root, sd * 0.88, by + bh + 0.08, bz - 0.3);
   // reflecting pool, flags, trees, bollards
   root.add(mesh(box(1.0, 0.05, 0.22), M.lightConcrete(), 0, 0.085, 1.2));
   root.add(mesh(box(0.94, 0.01, 0.16), M.glass(), 0, 0.11, 1.2));
@@ -1890,7 +2111,7 @@ function townHallModern(team: number): Model {
   }
   for (const [x, z] of [[-0.85, 1.25], [0.85, 1.25]] as const) planterTree(root, x, z, leaf);
   for (let i = 0; i < 6; i++) root.add(mesh(cyl(0.02, 0.02, 0.12, 6), M.darkSteel(), -0.62 + i * 0.25, 0.12, 1.42));
-  return { root, parts, height: dy + dr + 0.8 };
+  return { root, parts, height: db + dr + 0.8 };
 }
 
 // ---------------------------------------------------------------- age-specific yards (Lumber Mill, Resource Drop, Barracks, Hospital)
@@ -1959,7 +2180,7 @@ function steamSawmill(team: number): Model {
   root.add(flue);
   parts.flue0 = flue;
   // the flywheel against the engine house's side
-  const fly = group(0.12, 0.42, -0.25);
+  const fly = group(0.2, 0.42, -0.25);
   fly.rotation.y = Math.PI / 2;
   fly.add(mesh(torus(0.3, 0.035, Math.PI * 2, 4, 20), M.iron()));
   for (let i = 0; i < 6; i++) {
@@ -1971,7 +2192,8 @@ function steamSawmill(team: number): Model {
   fly.add(mesh(cyl(0.06, 0.06, 0.06, 10).clone().rotateX(Math.PI / 2), tm));
   parts.sails = fly;
   root.add(fly);
-  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.12, 0.27, -0.33));
+  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.28, 0.27, -0.25));
+  root.add(along(mesh(cyl(0.025, 0.025, 0.22, 8), M.iron(), 0.175, 0.42, -0.25)));
   // the saw shed: an open lean-to on iron posts with a saw bench, the belt running out to it
   for (const [x, z, h] of [[0.35, -0.85, 0.75], [0.9, -0.85, 0.75], [0.35, -0.05, 0.55], [0.9, -0.05, 0.55]] as const) root.add(mesh(box(0.04, h, 0.04), M.iron(), x, 0.06 + h / 2, z));
   root.add(rot(mesh(box(0.66, 0.03, 0.95), M.slate(), 0.62, 0.74, -0.45), Math.atan2(0.2, 0.8), 0, 0));
@@ -1979,8 +2201,8 @@ function steamSawmill(team: number): Model {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.04, 0.22, 0.04), M.darkWood(), 0.62 + sx * 0.2, 0.17, -0.45 + sz * 0.09));
   root.add(mesh(cyl(0.11, 0.11, 0.01, 16).clone().rotateX(Math.PI / 2), M.steel(), 0.62, 0.36, -0.45));
   root.add(along(mesh(cyl(0.05, 0.05, 0.4, 8), M.log(), 0.62, 0.38, -0.36)));
-  root.add(rod([0.12, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
-  root.add(rod([0.12, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
   // a log wagon on rails, logs waiting, sawn planks
   rails(root, -0.95, 0.95, 0.35);
   const wag = group(-0.35, 0, 0.35);
@@ -2082,6 +2304,82 @@ function brickDepot(team: number): Model {
   return { root, parts, height: 1.1 };
 }
 
+/**
+ * Refinery, Industrial: an ironworks. A brick blast furnace bound in iron hoops on a stone base, with a
+ * charging gallery on top reached by an inclined hoist, two riveted iron hot-blast stoves piped into it,
+ * a glowing tap hole over a casting bed, a brick engine house and a tall chimney (`flue0` smokes).
+ * Out front, where ore comes in: a railway siding with an ore wagon, an ore heap and stacked pig iron.
+ */
+function ironworks(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  cobbles(root, 3);
+  // the blast furnace
+  const fx = 0.35, fz = -0.45;
+  root.add(mesh(box(0.8, 0.26, 0.8), M.dressedStone(), fx, 0.19, fz));
+  root.add(mesh(turned([[0.001, 0], [0.36, 0], [0.34, 0.35], [0.26, 0.95], [0.001, 0.95]], 12), M.brick(), fx, 0.32, fz));
+  for (const y of [0.1, 0.32, 0.54, 0.76]) root.add(mesh(torus(0.355 - y * 0.1, 0.014, Math.PI * 2, 3, 14), M.iron(), fx, 0.32 + y, fz).rotateX(Math.PI / 2));
+  root.add(mesh(cyl(0.29, 0.29, 0.05, 12), tm, fx, 1.0, fz));
+  // charging gallery on top: an iron deck with railings and the throat's cone
+  root.add(mesh(box(0.72, 0.04, 0.72), M.iron(), fx, 1.29, fz));
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) root.add(mesh(box(0.035, 1.0, 0.035), M.iron(), fx + dx * 0.33, 0.8, fz + dz * 0.33));
+  for (const s of [-1, 1]) {
+    root.add(mesh(box(0.72, 0.02, 0.02), M.iron(), fx, 1.42, fz + s * 0.35));
+    root.add(mesh(box(0.02, 0.02, 0.72), M.iron(), fx + s * 0.35, 1.42, fz));
+  }
+  root.add(mesh(cone(0.16, 0.22, 10), M.iron(), fx, 1.42, fz));
+  root.add(mesh(cyl(0.05, 0.05, 0.25, 8), M.iron(), fx, 1.6, fz));
+  // the tap hole glowing over a sand casting bed with ember runnels
+  root.add(mesh(box(0.2, 0.14, 0.06), M.ember(), fx, 0.36, fz + 0.36));
+  root.add(mesh(box(0.3, 0.05, 0.08), M.dressedStone(), fx, 0.46, fz + 0.37));
+  root.add(mesh(box(0.55, 0.03, 0.45), M.dirt(), fx, 0.075, 0.1));
+  root.add(mesh(box(0.05, 0.035, 0.42), M.ember(), fx, 0.08, 0.1));
+  for (const z of [0.0, 0.12, 0.24]) root.add(mesh(box(0.44, 0.035, 0.035), M.ember(), fx, 0.08, z));
+  // hot-blast stoves: riveted iron cylinders with domed tops, team bands, piped into the furnace
+  for (const z of [-1.0, -0.45]) {
+    const x = 1.1;
+    root.add(mesh(cyl(0.18, 0.2, 0.08, 14), M.dressedStone(), x, 0.1, z));
+    root.add(mesh(cyl(0.17, 0.17, 1.05, 14), M.iron(), x, 0.66, z));
+    root.add(mesh(dome(0.17), M.iron(), x, 1.18, z));
+    root.add(mesh(cyl(0.175, 0.175, 0.05, 14), tm, x, 0.95, z));
+    for (const y of [0.35, 0.65]) root.add(mesh(cyl(0.176, 0.176, 0.015, 14), M.darkSteel(), x, y, z));
+    root.add(rod([x - 0.17, 0.55, z], [fx + 0.3, 0.55, fz + (z - fz) * 0.3], 0.035, M.darkSteel(), 8));
+  }
+  root.add(rod([1.1, 1.3, -1.0], [1.1, 1.3, -0.45], 0.03, M.darkSteel(), 8));
+  // inclined hoist: two iron rails from the yard up to the gallery, with a skip on them
+  for (const s of [-1, 1]) root.add(rod([-0.5, 0.1, -0.1 + s * 0.08], [fx - 0.3, 1.3, fz + s * 0.08], 0.018, M.iron(), 5));
+  for (let i = 1; i < 6; i++) {
+    const t = i / 6, x = -0.5 + (fx - 0.3 + 0.5) * t, y = 0.1 + 1.2 * t, z = -0.1 + (fz + 0.1) * t;
+    root.add(mesh(box(0.025, 0.025, 0.2), M.iron(), x, y, z));
+    root.add(rod([x, y, z], [x, 0.06, z], 0.012, M.iron(), 4));
+  }
+  root.add(rot(mesh(box(0.14, 0.1, 0.14), M.darkSteel(), -0.2, 0.55, -0.22), 0, 0, Math.atan2(1.2, fx + 0.2)));
+  // engine house and chimney
+  brickShed(root, tm, -0.75, -0.95, 0.95, 0.55, 0.6);
+  root.add(mesh(box(0.26, 0.34, 0.02), M.darkWood(), -0.95, 0.23, -0.645));
+  windows(root, -0.6, -0.4, 2, 0.36, -0.64, 0.1, 0.14);
+  root.add(mesh(cyl(0.1, 0.14, 1.85, 12), M.brick(), -1.2, 1.0, -1.2));
+  root.add(mesh(cyl(0.145, 0.145, 0.1, 12), M.dressedStone(), -1.2, 0.12, -1.2));
+  for (const y of [1.55, 1.75]) root.add(mesh(cyl(0.106, 0.106, 0.04, 12), M.iron(), -1.2, y, -1.2));
+  root.add(mesh(cyl(0.125, 0.11, 0.06, 12), M.iron(), -1.2, 1.94, -1.2));
+  const flue = new THREE.Object3D();
+  flue.position.set(-1.2, 1.98, -1.2);
+  root.add(flue);
+  parts.flue0 = flue;
+  // the siding out front: rails, an ore wagon, an ore heap, pig iron and a gas lamp
+  rails(root, -1.35, 1.35, 0.95);
+  const wag = group(-0.45, 0, 0.95);
+  wag.add(mesh(lathe([[0.0, 0], [0.12, 0], [0.18, 0.18], [0.0, 0.18]], 4), M.iron(), 0, 0.12, 0).rotateY(Math.PI / 4));
+  wag.add(scl(mesh(sph(0.15, 10, 6), M.ore(), 0, 0.3, 0), 1, 0.4, 0.8));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wag.add(rot(mesh(cyl(0.045, 0.045, 0.02, 10), M.iron(), sx * 0.12, 0.12, sz * 0.08), Math.PI / 2, 0, 0));
+  wag.add(mesh(box(0.3, 0.03, 0.18), M.darkWood(), 0, 0.13, 0));
+  root.add(wag);
+  root.add(scl(mesh(sph(0.3, 10, 6), M.ore(), -0.85, 0.06, 0.4), 1.3, 0.5, 1));
+  root.add(scl(mesh(sph(0.14, 8, 6), M.ore(), -0.45, 0.05, 0.45), 1.2, 0.5, 1));
+  for (let t = 0; t < 3; t++) for (let i = 0; i < 3 - t; i++) root.add(mesh(box(0.26, 0.04, 0.06), M.darkSteel(), 0.95, 0.08 + t * 0.042, 0.35 + (i - (2 - t) / 2) * 0.08));
+  gasLamp(root, 1.3, 0.6);
+  return { root, parts, height: 1.6 };
+}
+
 /** A shipping container along x: corrugated sides, doors at +x. */
 function container(root: THREE.Object3D, paint: Mat, x: number, y: number, z: number, len = 0.6, a = 0): void {
   const g = group(x, y, z);
@@ -2155,6 +2453,7 @@ function modernBarracks(team: number): Model {
   for (const s of [-1, 1]) root.add(mesh(cyl(0.012, 0.012, 0.34, 6), M.steel(), bx + 0.05 + s * 0.17, 0.23, front + 0.2));
   root.add(mesh(box(0.3, 0.03, 0.12), M.lightConcrete(), bx + 0.05, 0.075, front + 0.06));
   root.add(rot(mesh(cyl(0.07, 0.07, 0.015, 12), tm, bx - 0.35, 0.62, front + 0.01), Math.PI / 2, 0, 0)); // crest on the upper floor... over the windows' gap
+  addAll(root, [emblem(team, 0.11, 'l', bx - 0.35, 0.62, front + 0.019)]);
   // roof: plant, a stair hut, a radio mast
   roofKit(root, bx - 0.3, 0.06 + h + 0.06, bz - 0.1);
   root.add(mesh(box(0.25, 0.18, 0.22), M.lightConcrete(), bx + 0.45, 0.06 + h + 0.15, bz - 0.1));
@@ -2178,7 +2477,7 @@ function modernBarracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, -0.05));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, -0.05));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, -0.05));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, -0.05);
+  const flag = group(0.85, 1.18, -0.05, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
@@ -2249,7 +2548,7 @@ function smoothTower(team: number): Model {
   m.root.traverse((o) => {
     if (o instanceof THREE.Mesh && !keep.has(o)) o.material = swap.get(o.material as THREE.Material) ?? o.material;
   });
-  // a top: a flat concrete roof over the battlements on four steel posts, with a team band, a light and a mast
+  // a top: a flat concrete roof over the parapet on four steel posts, with a team band, a light and a mast
   const y = 1.44, r = 0.27;
   for (const a of [0.4, 0.4 + Math.PI / 2, 0.4 + Math.PI, 0.4 + Math.PI * 1.5]) m.root.add(mesh(cyl(0.012, 0.012, 0.38, 6), M.steel(), Math.cos(a) * r, y + 0.19, Math.sin(a) * r));
   m.root.add(mesh(cyl(0.4, 0.38, 0.06, 20), smooth, 0, y + 0.41, 0));
@@ -2315,7 +2614,8 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
     return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team))) : modernHospital(team)));
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
-  // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  // Industrial keeps the stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  if (type === 'refinery' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => ironworks(team));
   if (type === 'derrick' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => industrial(derrick(team)));
   if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? smoothTower(team) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {

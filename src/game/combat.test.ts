@@ -150,14 +150,24 @@ describe('stances', () => {
     expect(Math.abs(u.x - (gx + 0.5) * TS)).toBeLessThan(TS);
   });
 
-  it('do not attack: holds fire and runs from armed enemies', () => {
+  it('evade: holds fire and runs from armed enemies', () => {
+    const [x, y] = openGround(8);
+    const u = addUnit('rifleman', 0, x + 4 * TS, y), foe = addUnit('tank', 1, x, y);
+    setStance(u, 'evade');
+    setStance(foe, 'passive');
+    run(6);
+    expect(foe.hp).toBe(foe.maxhp);
+    expect(Math.hypot(u.x - foe.x, u.y - foe.y)).toBeGreaterThan(6 * TS);
+  });
+
+  it('do not attack: holds fire and stays put with an armed enemy close by', () => {
     const [x, y] = openGround(8);
     const u = addUnit('rifleman', 0, x + 4 * TS, y), foe = addUnit('tank', 1, x, y);
     setStance(u, 'passive');
     setStance(foe, 'passive');
     run(6);
     expect(foe.hp).toBe(foe.maxhp);
-    expect(Math.hypot(u.x - foe.x, u.y - foe.y)).toBeGreaterThan(6 * TS);
+    expect(Math.hypot(u.x - (x + 4 * TS), u.y - y)).toBeLessThan(0.3 * TS);
   });
 
   it('an attack order sticks to the picked target, even with another enemy closer', () => {

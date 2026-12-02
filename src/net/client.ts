@@ -1,4 +1,5 @@
 // Browser connection to the game server.
+import { myEmblem } from '../components/emblem/emblem.ts';
 import type { ClientMsg, ServerMsg } from './protocol.ts';
 import { serverSocketUrl } from '../desktop/desktop.ts';
 
@@ -13,13 +14,13 @@ export class NetClient {
 
   /** Connect to the game server (this page's host; killcraft.games in the desktop app). Rejects with a readable message if it can't. */
   connect(name: string): Promise<void> {
-    if (this.connected) { this.send({ k: 'hello', name }); return Promise.resolve(); }
+    if (this.connected) { this.send({ k: 'hello', name, emblem: myEmblem() }); return Promise.resolve(); }
     const url = serverSocketUrl();
     this.close(); // still connecting under another name: drop that socket
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
       this.ws = ws;
-      ws.onopen = () => { this.send({ k: 'hello', name }); resolve(); };
+      ws.onopen = () => { this.send({ k: 'hello', name, emblem: myEmblem() }); resolve(); };
       ws.onerror = () => reject(new Error("Can't reach the game server. Check your connection and try again."));
       ws.onclose = () => {
         if (this.ws !== ws) return; // an old socket we replaced (a name change): not a lost connection

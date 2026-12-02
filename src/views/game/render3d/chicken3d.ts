@@ -120,7 +120,7 @@ export function chickenModel(team: number, isEgg = false): Model {
  */
 export function animateChicken(m: Model, e: Ent, w: number, atk: number): void {
   const P = m.parts, t = G.gameT + e.id * 0.7;
-  const g = w * 0.8, s = e.moving ? Math.sin(g) * 0.55 : 0;
+  const g = w, s = e.moving ? Math.sin(g) * 0.55 : 0;
   if (P.legL && P.legR && P.kneeL && P.kneeR) {
     P.legL.rotation.z = s;
     P.legR.rotation.z = -s;

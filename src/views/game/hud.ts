@@ -37,6 +37,7 @@ import { armyShares } from '../../game/army.ts';
 import { alive } from '../../game/world.ts';
 import { REVIVE_PRICE, canPayRevive, fallenAllies } from '../../game/revive.ts';
 import { ELEMENT_DESC, ELEMENT_NAME, SPELL, type SpellType } from '../../data/spells.ts';
+import { uiSound } from './sound/sound.ts';
 
 export interface HudEls {
   credits: HTMLElement;
@@ -111,6 +112,7 @@ const CARGO = { ore: 'Ore', wood: 'Wood', oil: 'Oil' } as const;
 export const formatTime = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function setSelection(list: Ent[]): void {
+  if (list.length && list[0].team === V.team && list.some((e) => !V.sel.includes(e))) uiSound('select', 0.8);
   V.sel = list;
   scrapAsk = null;
   V.keyGroup = null;
@@ -122,7 +124,8 @@ export function setSelection(list: Ent[]): void {
 const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
   skirmish: { label: 'Move & attack', tip: 'Follows your orders whatever attacks it: sent somewhere, it keeps going without stopping to fight or chase, shooting enemies in range on the way. Left standing, it holds its ground and fires at what\'s in range' },
   engage: { label: 'Attack & Pursue', tip: 'Stops to fight enemies met on the way, and goes after whoever attacks it, then carries on (default)' },
-  passive: { label: 'Don\'t attack', tip: 'Hold fire and run away from attackers and from enemies that come near. Workers and Harvesters run for safety and go back to work once it\'s clear' },
+  passive: { label: 'Don\'t attack', tip: 'Hold fire and stay put: it never fights back or runs, even when attacked. Sent somewhere, it goes without stopping' },
+  evade: { label: 'Evade', tip: 'Hold fire and run away from attackers and from enemies that come near. Workers run for safety and go back to work once it\'s clear' },
   tend: { label: 'Fix & Harvest', tip: `Workers: never attack, and run from danger. When free, build sites, repair buildings and patch up troops within ${TEND_RADIUS} tiles, then go back to harvesting (default)` },
 };
 
@@ -130,7 +133,7 @@ const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
 const STANCE_GROUP = 'Attack mode';
 
 /** the attack-mode bar, default first */
-const STANCE_ORDER: Stance[] = ['skirmish', 'engage', 'passive', 'tend'];
+const STANCE_ORDER: Stance[] = ['skirmish', 'engage', 'passive', 'evade', 'tend'];
 
 /** A unit with no way to attack: a Harvester, a Medic. Workers swing a pick, so they aren't. */
 const unarmed = (u: Ent): boolean => u.kind === 'unit' && !unitDef(u).weapon;

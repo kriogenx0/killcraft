@@ -81,3 +81,27 @@ export const LURK_RADIUS = 4;
 export const GATE_LEASH = 9;
 /** Share of health a demon waiting at the gate heals each second. */
 export const LURK_REGEN = 0.01;
+
+/**
+ * Free-for-all (three or more sides, nobody allied; Alex 2026-12-02: the gate should be more
+ * aggressive there). A lone leader in a free-for-all can snowball over two or three others, so the
+ * gate picks a leader sooner, raids it sooner and more often with bigger packs, and rests less.
+ * One-against-one and team games keep the settings above.
+ */
+export const FFA = {
+  /** a side counts as the leader after training this many fighting units… */
+  leaderTrained: 15,
+  /** …and with an army worth this many times the next side's (this many to stay the leader) */
+  leadMargin: 1.5,
+  keepMargin: 1.25,
+  firstRaid: 30,
+  raidEvery: [100, 160] as [number, number],
+  raidSize: [5, 8] as [number, number],
+  /** they climb out faster, so the whole pack is out within RAID_WARNING */
+  burstGap: 2.5,
+  demonCap: 10,
+  raidLimit: 2,
+  raidRest: 360,
+  archfiendFirst: 180,
+  archfiendEvery: 360,
+};

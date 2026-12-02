@@ -361,7 +361,8 @@ export function followPath(u: Ent, dt: number): boolean {
   return done && !inForm(u);
 }
 
-function walkPath(u: Ent, dt: number): boolean {
+/** Step along the unit's own path (not its place in a formation block). Returns true when it's finished. */
+export function walkPath(u: Ent, dt: number): boolean {
   if (!u.path || !u.path.length) return true;
   const repath = () => {
     const path = u.path ?? [];

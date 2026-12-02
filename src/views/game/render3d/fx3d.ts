@@ -1,5 +1,6 @@
 // Particles, tracers, projectiles and ground marks in 3D.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G, valid, type Ent, type FxKind, type Particle } from '../../../game/state.ts';
 import { MW, TS } from '../../../game/const.ts';
 import { seenAt } from '../../../game/fog.ts';
@@ -107,18 +108,36 @@ const atkLines = new THREE.LineSegments(
 atkLines.frustumCulled = false;
 atkLines.renderOrder = 3;
 
+/**
+ * A crossbow bolt in flight, along +x with its tip at the front: a tapered wooden shaft, a pointed
+ * square bodkin head, and three feather vanes at the tail. Material groups: 0 shaft, 1 head, 2 vanes.
+ */
+export function boltGeo(): THREE.BufferGeometry {
+  const shaft = new THREE.CylinderGeometry(0.013, 0.016, 0.34, 6).rotateZ(-Math.PI / 2).translate(0.0, 0, 0);
+  const socket = new THREE.CylinderGeometry(0.02, 0.016, 0.03, 4).rotateZ(-Math.PI / 2).translate(0.185, 0, 0);
+  const head = new THREE.ConeGeometry(0.03, 0.09, 4).rotateZ(-Math.PI / 2).translate(0.245, 0, 0);
+  const vane = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.17, 0), new THREE.Vector2(-0.06, 0), new THREE.Vector2(-0.09, 0.04), new THREE.Vector2(-0.16, 0.048)].map((v) => v)));
+  const vanes = [0, 1, 2].map((i) => vane.clone().rotateX((i * Math.PI * 2) / 3 + Math.PI / 2));
+  const g = mergeGeometries([mergeGeometries([shaft.toNonIndexed()]), mergeGeometries([socket.toNonIndexed(), head.toNonIndexed()]), mergeGeometries(vanes.map((v) => v.toNonIndexed()))], true);
+  g.computeVertexNormals();
+  return g;
+}
+
+const twoSided = (m: THREE.Material): THREE.Material => { m.side = THREE.DoubleSide; return m; };
+
 // projectiles: a small pool of meshes per kind
 const projGeo = {
   shell: new THREE.SphereGeometry(0.085, 10, 8),
   rocket: new THREE.CylinderGeometry(0.1, 0.1, 0.75, 8).rotateZ(Math.PI / 2),
-  bolt: new THREE.BoxGeometry(0.5, 0.045, 0.045),
+  bolt: boltGeo(),
   boulder: new THREE.DodecahedronGeometry(0.2),
   orb: new THREE.IcosahedronGeometry(0.11, 1),
 };
 const projMat = {
   shell: mat('#ffe080', { emissive: '#ffb030', emissiveIntensity: 2 }),
   rocket: mat('#d8d8c8', { emissive: '#ff8a30', emissiveIntensity: 0.6 }),
-  bolt: mat('#e8d8b0', { emissive: '#fff0c8', emissiveIntensity: 0.5 }),
+  // shaft, iron head, feather vanes: lit a touch so a bolt in flight still reads at night
+  bolt: [mat('#c49a5e', { rough: 0.8, emissive: '#5a4020', emissiveIntensity: 0.35 }), mat('#9aa0a8', { rough: 0.35, metal: 0.8, emissive: '#30343a', emissiveIntensity: 0.4 }), twoSided(mat('#f2ece0', { rough: 1, emissive: '#6a6458', emissiveIntensity: 0.4 }))],
   boulder: M.rock(),
   orb: mat('#fff0c0', { emissive: '#ff9a30', emissiveIntensity: 2.4 }),
 };
@@ -234,10 +253,13 @@ function updateAttackLines(): void {
 }
 
 /** glow colour around each kind of projectile, and the streak behind it: length (tiles), thickness, colour */
-const PROJ_GLOW: Record<string, [number, number, number] | null> = { shell: [1, 0.6, 0.2], rocket: [1, 0.5, 0.15], bolt: [0.55, 0.5, 0.4], boulder: null, orb: [1, 0.55, 0.15] };
+const PROJ_GLOW: Record<string, [number, number, number] | null> = { shell: [1, 0.6, 0.2], rocket: [1, 0.5, 0.15], bolt: [0.3, 0.27, 0.22], boulder: null, orb: [1, 0.55, 0.15] };
 const STREAK: Record<string, [number, number, number, number, number]> = {
-  shell: [0.6, 0.05, 1, 0.65, 0.25], rocket: [0.7, 0.1, 1, 0.55, 0.2], bolt: [0.55, 0.025, 0.6, 0.55, 0.45], boulder: [0, 0, 0, 0, 0], orb: [0.7, 0.09, 1, 0.45, 0.1],
+  shell: [0.6, 0.05, 1, 0.65, 0.25], rocket: [0.7, 0.1, 1, 0.55, 0.2], bolt: [0.3, 0.012, 0.75, 0.7, 0.6], boulder: [0, 0, 0, 0, 0], orb: [0.7, 0.09, 1, 0.45, 0.1],
 };
+
+/** Each bolt's last position, to pitch it along its path. */
+const boltLast = new WeakMap<object, { x: number; y: number; z: number; pitch: number }>();
 
 function updateProjectiles(): void {
   const used: Record<string, number> = { shell: 0, rocket: 0, bolt: 0, boulder: 0, orb: 0 };
@@ -259,6 +281,13 @@ function updateProjectiles(): void {
     const x = p.x / TS, y = surface(p.x, p.y) + p.z / TS + 0.1, z = p.y / TS;
     me.position.set(x, y, z);
     me.rotation.set(0, -p.a, 0);
+    if (p.kind === 'bolt') {
+      // nose along its flight: up as it climbs, down as it drops
+      const last = boltLast.get(p);
+      if (last && (last.x !== p.x || last.y !== p.y)) last.pitch = Math.atan2(p.z - last.z, Math.hypot(p.x - last.x, p.y - last.y));
+      boltLast.set(p, { x: p.x, y: p.y, z: p.z, pitch: last?.pitch ?? 0 });
+      me.rotation.set(0, -p.a, last?.pitch ?? 0, 'YZX');
+    }
     const g = PROJ_GLOW[p.kind], oc = p.kind === 'orb' && p.weapon !== 'fireball' && p.weapon !== 'meteor' ? ORB_COL[p.weapon] : null;
     if (g) addPoint(clouds.glow, x, y, z, oc ? bc.set(oc) : bc.setRGB(g[0], g[1], g[2]));
     const [len, w, r, gr, b] = STREAK[p.kind];

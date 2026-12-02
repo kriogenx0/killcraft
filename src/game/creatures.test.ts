@@ -6,7 +6,7 @@ import { initWorld, update } from './world.ts';
 import { addBuilding, addUnit, kill } from './entity.ts';
 import { available } from './production.ts';
 import { acquire, dealDamage, fire } from './combat.ts';
-import { addBeast, beesOf, captorOf, satyrSong, stone, wildBeasts } from './creatures.ts';
+import { RESPAWN_CLEAR, addBeast, beesOf, captorOf, satyrSong, stone, wildBeasts } from './creatures.ts';
 import { START_YARDS } from '../data/map.ts';
 import { BEE_LIFE, SWARM_MAX, BEASTS, CAPTURE_TIME, PETRIFY_IMMUNE, RESPAWN_TIME, LAIR_PAIRS_PER_MAP, SUBDUE_AT, SUBDUE_RECOVER } from '../data/creatures.ts';
 import { WEAPON } from '../data/weapon.ts';
@@ -67,7 +67,6 @@ describe('creatures of myth', () => {
     initWorld(77, 4);
     const bs = wildBeasts();
     expect(bs).toHaveLength(4);
-    expect(G.tamed).toHaveLength(4);
     // a creature beaten down in a free-for-all is captured by the one side beside it
     const b = bs[0];
     dealDamage(b, b.maxhp, null);
@@ -103,13 +102,11 @@ describe('creatures of myth', () => {
     expect(b.team).toBe(0);
     expect(b.wild).toBeUndefined();
     expect(b.hp).toBeGreaterThan(b.maxhp * 0.5);
-    expect(G.tamed[0]).toContain('minotaur');
-    expect(G.tamed[1]).not.toContain('minotaur');
-    // the side can now train them, for ore and Aether
+    // catching one doesn't teach the side to train more (Alex, 2026-12-02)
     addBuilding('power', 0, 10, 44, false);
     addBuilding('barracks', 0, 12, 44, false);
-    expect(available(0, 'infantry')).toContain('minotaur');
-    expect(UNIT.minotaur.aether).toBeGreaterThan(0);
+    G.aetherFound[0] = true;
+    expect(available(0, 'infantry')).not.toContain('minotaur');
   });
 
   it("isn't captured while both sides stand beside it", () => {
@@ -206,7 +203,7 @@ describe('creatures of myth', () => {
     }
   });
 
-  it('comes back wild at its lair a minute after a captured one dies', () => {
+  it('comes back wild a minute after a captured one dies, somewhere away from everyone', () => {
     const b = beast('griffin');
     dealDamage(b, b.maxhp, null);
     const captor = addUnit('swordsman', 0, b.x, b.y + TS);
@@ -224,11 +221,12 @@ describe('creatures of myth', () => {
     expect(back).toHaveLength(1);
     expect(back[0].type).toBe('griffin');
     expect(back[0].team).toBe(-1);
-    expect(Math.hypot(back[0].x - MID.x, back[0].y - MID.y)).toBeLessThan(TS);
-    expect(G.tamed[0]).toContain('griffin'); // the side can still train them
+    // a new spot on open ground, well clear of every side's units and buildings
+    for (const e of G.ents) if (!e.dead && e.team >= 0) expect(Math.hypot(e.x - back[0].x, e.y - back[0].y) / TS).toBeGreaterThanOrEqual(RESPAWN_CLEAR);
+    expect(back[0].wild?.lx).toBe(back[0].x); // and that's its lair now
   });
 
-  it("doesn't bring back creatures trained at a Barracks", () => {
+  it("doesn't bring back creatures hatched from a Mystery Egg", () => {
     const u = addUnit('minotaur', 0, MID.x, MID.y);
     kill(u);
     run(RESPAWN_TIME + 2);
@@ -384,6 +382,5 @@ describe('creatures of myth', () => {
     run(120);
     expect(errors).toEqual([]);
     expect(near.team).toBe(1);
-    expect(G.tamed[1]).toContain(near.type);
   });
 });

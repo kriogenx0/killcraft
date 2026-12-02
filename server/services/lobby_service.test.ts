@@ -208,4 +208,16 @@ describe('lobby', () => {
     expect(lobby.view('b')?.room).toBeNull();
     expect(lobby.games()).toEqual([]);
   });
+
+  it("shows each person's emblem in their game room, and changes it when they pick another", () => {
+    const { lobby } = setup();
+    lobby.setEmblem('a', 'skull');
+    lobby.setEmblem('c', 'not-an-emblem');
+    lobby.create('a');
+    const [game] = lobby.games();
+    lobby.join('c', game.id);
+    expect(lobby.view('c')?.room?.seats.map((s) => s.emblem)).toEqual(['skull', undefined]);
+    lobby.setEmblem('c', 'crown');
+    expect(lobby.view('a')?.room?.seats.map((s) => s.emblem)).toEqual(['skull', 'crown']);
+  });
 });

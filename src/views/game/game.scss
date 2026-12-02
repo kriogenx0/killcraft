@@ -374,6 +374,23 @@ $sidebar-width: 248px;
       margin: $space-1 auto;
     }
 
+    // Sound on/off with its volume slider beside it
+    .game-paused-sound-row {
+      display: flex;
+      align-items: center;
+      gap: $space-2;
+
+      .game-paused-sound { flex: 0 0 auto; }
+    }
+
+    .game-paused-volume {
+      flex: 1 1 auto;
+      min-width: 0;
+      accent-color: #e8d8a8;
+
+      &:disabled { opacity: 0.4; }
+    }
+
     .game-id {
       font-size: $font-sm;
       color: var(--color-text-muted);
@@ -564,6 +581,26 @@ $sidebar-width: 248px;
 
   .game-goal--done {
     color: #9fdc7a;
+  }
+
+  // the Performance readout (pause menu), top-right of the map: frame rate, game speed, costs
+  .game-perf {
+    position: absolute;
+    top: 92px;
+    left: $gutter;
+    z-index: 7;
+    max-width: min(340px, calc(100% - 2 * #{$gutter} - 120px));
+    padding: 4px 8px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #e8f4d8;
+    white-space: pre-wrap;
+    pointer-events: none;
+    background: rgb(0 0 0 / 65%);
+    border-radius: $radius;
+
+    &[hidden] { display: none; }
   }
 
   .game-message {

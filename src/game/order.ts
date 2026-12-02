@@ -10,7 +10,7 @@ import { WEAPON } from '../data/weapon.ts';
 import { nearestFree, pathFor } from './path.ts';
 import { startForm } from './formation.ts';
 
-/** How far (tiles) a passive unit runs from a threat. */
+/** How far (tiles) a unit on Evade runs from a threat. */
 const FLEE_DIST = 6;
 
 export function setOrder(u: Ent, o: Order | null): void {

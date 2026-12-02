@@ -1,4 +1,5 @@
 // Messages between the browser and the game server, sent as JSON over a WebSocket.
+import type { EmblemId } from '../data/emblem.ts';
 import type { Command } from '../game/command.ts';
 import type { EntRow, FxEvent } from './snapshot.ts';
 import type { Production } from '../game/state.ts';
@@ -21,6 +22,8 @@ export interface RoomSeat {
   level?: Difficulty;
   /** it's you */
   you?: boolean;
+  /** the person's emblem */
+  emblem?: EmblemId;
 }
 
 /** The game room you're in (as host or after joining), before it starts. */
@@ -103,7 +106,9 @@ export interface LobbyMsg {
 }
 
 export type ClientMsg =
-  | { k: 'hello'; name: string }
+  | { k: 'hello'; name: string; /** the emblem this player plays under */ emblem?: EmblemId }
+  /** the player picked another emblem (in the lobby or a game room) */
+  | { k: 'emblem'; emblem: EmblemId }
   | { k: 'quick' }
   /** host a game; `game` re-lists a game you were hosting before a refresh, so its invite link keeps working */
   | { k: 'create'; game?: string }
@@ -176,8 +181,6 @@ export interface SnapMsg {
   mech?: boolean;
   /** the advanced spells the team has researched */
   spells?: SpellType[];
-  /** creature kinds the team has captured, and so can train */
-  tamed: string[];
   /** the army rally point (world px), if set */
   rally?: { x: number; y: number } | null;
   /** the team's age of technology */
@@ -209,7 +212,6 @@ export interface SideStock {
   mech?: boolean;
   /** the advanced spells the team has researched */
   spells?: SpellType[];
-  tamed: string[];
   /** the army rally point (world px), if set */
   rally?: { x: number; y: number } | null;
   era: number;
@@ -236,6 +238,8 @@ export interface MatchShape {
   terrain?: TerrainMode;
   /** seasons pass */
   seasons?: boolean;
+  /** each team's emblem (left out: one each, in order) */
+  emblems?: EmblemId[];
 }
 
 export type ServerMsg =

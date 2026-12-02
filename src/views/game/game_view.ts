@@ -1,6 +1,8 @@
 // The game view: wires the engine, renderer, sidebar, HUD and input to the page and runs the
 // frame loop. Solo and AI-vs-AI games simulate here; online games draw what the server sends.
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
+import { assignEmblems } from '../../data/emblem.ts';
+import { myEmblem } from '../../components/emblem/emblem.ts';
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
 import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isLandPick, isMode, isWeatherMode, landStart, mapPickOf, mapPlay, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
@@ -30,6 +32,7 @@ import { sidesTitle, type ServerMsg, type SideStock, type SnapMsg } from '../../
 import { applySnapshot, decodeOre, interpolate, resetSnapshots } from '../../net/snapshot.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { ctx2d } from '../../util/canvas.ts';
+import { afterPaint } from '../../util/paint.ts';
 import { copyText, setupCopyButton } from '../../components/copy_button/copy_button.ts';
 import { hostedGame, storedName, type Lobby } from '../lobby/lobby_view.ts';
 import { captureWorld, restoreWorld } from '../../game/save.ts';
@@ -75,8 +78,9 @@ import { initTouchBar, refreshTouchBar } from './touch_bar.ts';
 import { initGroupBar, refreshGroupBar } from './group_bar.ts';
 import { clearAlerts, initAlerts, pushAlert } from './alerts.ts';
 import { ageMarkers, centerCam, clampCam, toggleBlood, V } from './view_state.ts';
-import { perfEnd, perfLap, perfStart } from './perf.ts';
+import { initPerfHud, perfEnd, perfHudOn, perfLap, perfStart, togglePerfHud } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
+import { initSound, setSoundOn, setVolume, sound, uiSound, updateSound } from './sound/sound.ts';
 import { stageBattle } from '../../sim/stage.ts';
 
 /** The top bar's season icons: a flower, a full tree, a falling leaf, a snowflake. */
@@ -253,6 +257,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   hooks.notify = (team, msg) => { if (team === V.team && !G.demo) show(msg); };
   hooks.alert = (team, x, y, id, what) => { if (team === V.team) { V.pings.push({ x, y, t: 0 }); if (!G.demo) pushAlert(x, y, id, what); } };
   hooks.error = (err) => { console.error(err); root.dataset.errors = String(++errors); };
+  initSound(); // after the hooks above: it listens alongside them
 
   /** Build everything drawn for the current map: terrain art, fog, and the 3D layers. */
   const setupWorldView = (daynight = isDayNightMode(q.get('daynight')) ? q.get('daynight') as 'cycle' | 'day' : savedDayNight()) => {
@@ -348,7 +353,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     // the named map picked on the New game screen gives the shape, land and map number (a campaign mission has its own)
     const play = mission ? null : mapPlay(s.map, s.seed, s.land);
     const land = play ? { map: play.map, ...landStart(play.terrain, s.seasons === 'on') } : {};
-    initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
+    // your emblem on your side; each computer one nobody else has
+    const emblems = assignEmblems(Array.from({ length: teams }, (_, t) => (t === me && !demo ? myEmblem() : null)));
+    initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, emblems, ...land, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
     Object.assign(G, { demo, visualOnly: false, viewer: me, human: Array.from({ length: teams }, (_, t) => t === me && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
@@ -443,7 +450,6 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.oil[team] = s.oil ?? 0;
     G.aether[team] = s.aether ?? 0;
     G.aetherFound[team] = !!s.aetherFound;
-    G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
     G.spells[team] = s.spells ?? [];
@@ -591,7 +597,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     setWatchedGame(null);
     V.online = true;
     V.team = m.team;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, ...landStart(m.terrain, !!m.seasons) });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, emblems: m.emblems, ...landStart(m.terrain, !!m.seasons) });
     for (const a of ais) a.on = false;
     G.reveal = q.has('reveal') || m.fog === 'off'; // not left over from a match watched before
     onlineNames = m.names ?? null;
@@ -644,7 +650,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const mission = m.solo ? missionById(m.mission) : null;
     // a game from someone's browser names its land itself; a server match by its terrain
     const land = m.solo ? { snow: !!m.snow, desert: !!m.desert, forest: !!m.forest, seasons: !!m.seasons } : landStart(m.terrain, !!m.seasons);
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, ...land, ...(mission ? { ...missionWorld(mission), locked } : {}) });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, emblems: m.emblems, ...land, ...(mission ? { ...missionWorld(mission), locked } : {}) });
     for (const a of ais) a.on = false;
     setGameId(m.game);
     enterGameUrl(m.game);
@@ -683,8 +689,8 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       leaveGameUrl();
     }
     const mission = watch ? null : missionById(s.mission);
-    if (!mission) { startSolo(watch, s); return; }
-    hold(); // while the mission's map comes in
+    hold(); // and let it paint before setting the game up blocks the page (a mission also waits for its map)
+    if (!mission) { afterPaint(() => startSolo(watch, s)); return; }
     // a campaign mission plays its saved map (game/map_lock.ts); without it, the map from its seed
     fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
       .then((locked) => startSolo(false, s, locked));
@@ -708,6 +714,21 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const showBlood = () => { bloodBtn.textContent = V.blood ? 'Blood: On' : 'Blood: Off'; bloodBtn.setAttribute('aria-pressed', String(V.blood)); };
   showBlood();
   bloodBtn.addEventListener('click', () => { toggleBlood(); showBlood(); });
+  // a live readout of frame rate, game speed and what each frame costs, remembered on this device
+  // (to screenshot when a game runs slowly, so the numbers can be sent along)
+  const perfBtn = must<HTMLButtonElement>(root, '.game-paused-perf');
+  const showPerf = () => { perfBtn.textContent = perfHudOn() ? 'Performance: On' : 'Performance: Off'; perfBtn.setAttribute('aria-pressed', String(perfHudOn())); };
+  initPerfHud(root);
+  showPerf();
+  perfBtn.addEventListener('click', () => { togglePerfHud(); showPerf(); });
+  // Sound on or off and how loud, remembered on this device
+  const soundBtn = must<HTMLButtonElement>(root, '.game-paused-sound'), volume = must<HTMLInputElement>(root, '.game-paused-volume');
+  const showSound = () => { soundBtn.textContent = sound.on ? 'Sound: On' : 'Sound: Off'; soundBtn.setAttribute('aria-pressed', String(sound.on)); volume.disabled = !sound.on; };
+  volume.value = String(Math.round(sound.volume * 100));
+  showSound();
+  soundBtn.addEventListener('click', () => { setSoundOn(!sound.on); showSound(); });
+  volume.addEventListener('input', () => setVolume(Number(volume.value) / 100));
+  volume.addEventListener('change', () => uiSound('select', 1)); // a click at the new loudness
   must(root, '.game-paused-new').addEventListener('click', () => { V.paused = true; setup.open(false); });
   // End Game: a second tap confirms, then the game is dropped (save and address) for the main menu
   const quitBtn = must<HTMLButtonElement>(root, '.game-paused-quit');
@@ -807,6 +828,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     }
     if (G.over && !shownEnd) {
       shownEnd = true;
+      if (!G.demo && !watchingNames && G.winner >= 0) uiSound(allied(G.winner, V.team) ? 'victory' : 'defeat', 0.9);
       // a game this screen ran: say who was knocked out, when and why
       if (!endReason && !V.online) endReason = outReasons((t) => `${watchingNames?.[t] ?? teamColors(t).name}${t === V.team && !G.demo ? ' (you)' : ''}`).join(' ');
       if (root.dataset.gameId && !restartEnd) void forgetGame(root.dataset.gameId).catch(() => {});
@@ -870,6 +892,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       animatePortals3d(dt);
       animateHellGate3d(dt);
       updateWeather3d(V.paused ? 0 : dt);
+      updateSound(dt);
       updateFlood3d();
       updateAetherBeams();
       updateAetherGlows();
@@ -888,7 +911,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       hooks.error(err);
     }
     releaseLoader();
-    perfEnd();
+    perfEnd(!V.online && V.started && !V.paused && !G.over, V.speed);
   };
   requestAnimationFrame(frame);
 

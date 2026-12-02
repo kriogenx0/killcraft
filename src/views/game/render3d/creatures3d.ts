@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { G, type Ent } from '../../../game/state.ts';
 import type { UnitType } from '../../../data/unit.ts';
 import { UNIT } from '../../../data/unit.ts';
+import { WEAPON } from '../../../data/weapon.ts';
 import { lerp } from '../../../util/math.ts';
 import { group, limb, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { batWings, beastLeg, claws, featherWings, fourBeastLegs, horn, spike, spikeGeo, spines, tube, type V3 } from './beast_kit.ts';
@@ -39,6 +40,8 @@ const C = {
   goat: () => mat('#7a5a3a', { rough: 0.95 }),
   ivy: () => mat('#4a7a2a', { rough: 0.9 }),
   reed: () => mat('#c8b070', { rough: 0.8 }),
+  cone: () => mat('#7a4a22', { rough: 0.85 }),
+  amber: () => mat('#d89a20', { rough: 0.25 }),
   flame: () => mat('#ff9020', { rough: 0.5, emissive: '#ff5000', emissiveIntensity: 1.4 }),
   blaze: () => mat('#ffd040', { rough: 0.4, emissive: '#ffa000', emissiveIntensity: 1.6 }),
   ember: () => mat('#d02a10', { rough: 0.6, emissive: '#a01000', emissiveIntensity: 0.9 }),
@@ -454,17 +457,53 @@ function minotaur(team: number): Model {
     root.add(mesh(horn([[0.03, top + 0.13, z * 0.07], [0.04, top + 0.15, z * 0.17], [0.08, top + 0.22, z * 0.24], [0.14, top + 0.3, z * 0.22], [0.17, top + 0.33, z * 0.18]], 0.03, 6), horn_));
     root.add(spike(hide, [0.0, top + 0.1, z * 0.08], [0, 0.3, z], 0.02, 0.05, 4)); // ears
   }
-  // great double axe in the right hand: two crescent blades and a spike on top
+  // great double axe gripped at the foot of its haft in the right fist: two crescent blades and a
+  // spike at the far end. `axe` is the wrist: animateCreature turns it against the arm so the head
+  // swings wide of the body (see minotaurChop)
   const blade = slab([[0, -0.08], [0.06, -0.1], [0.12, -0.12], [0.1, -0.04], [0.09, 0], [0.1, 0.04], [0.12, 0.12], [0.06, 0.1], [0, 0.08]], 0.02, 0.004);
-  const axe = group(0, -0.32, 0,
-    mesh(cyl(0.018, 0.018, 0.6, 6), M.darkWood(), 0, 0.05, 0),
-    rot(mesh(blade, M.steel(), 0.015, 0.3, 0), 0, 0, 0),
-    rot(mesh(blade, M.steel(), -0.015, 0.3, 0), 0, Math.PI, 0),
-    mesh(spikeGeo(0.02, 0.1, 4), iron, 0, 0.35, 0),
-    mesh(box(0.04, 0.1, 0.03), iron, 0, 0.3, 0));
+  const head = 0.5;
+  const axe = group(0.03 * k, -0.3 * k, 0,
+    mesh(cyl(0.018, 0.02, 0.64, 6), M.darkWood(), 0, 0.25, 0),
+    mesh(gem(0.026), iron, 0, -0.075, 0), // pommel
+    rot(mesh(box(0.034, 0.09, 0.034), M.leather(), 0, 0.0, 0), 0, 0.4, 0), // grip wrap under the fist
+    scl(mesh(blade, M.steel(), 0.015, head, 0), 1.15, 1.15, 1),
+    rot(scl(mesh(blade, M.steel(), -0.015, head, 0), 1.15, 1.15, 1), 0, Math.PI, 0),
+    mesh(spikeGeo(0.02, 0.1, 4), iron, 0, head + 0.06, 0),
+    mesh(box(0.04, 0.1, 0.03), iron, 0, head, 0));
+  parts.axe = axe;
   parts.armR.add(axe);
-  parts.armR.rotation.z = 0.4;
+  minotaurChop(parts, 0, 0, false);
   return { root, parts, height: top + 0.3 };
+}
+
+const ease = (t: number): number => t * t * (3 - 2 * t);
+/** how far through its swing the Minotaur's blow lands: halfway, like every slow melee swing (combat.ts) */
+const MINOTAUR_LAND = 0.5;
+
+/**
+ * The Minotaur's chop, `p` 0..1 through the swing (0 at rest). Arm and wrist angles are about z, in
+ * the arm's plane: arm 0 hangs straight down, pi points straight up; wrist 0 folds the haft back
+ * along the arm, -pi holds it straight out past the fist. It hefts the axe high over its head with
+ * the blades hanging down its back and leans back (to 45%), then whips it over and down in front as
+ * it leans in, the haft snapping out in line with its arm as the blow lands (MINOTAUR_LAND), bites
+ * into the ground and hauls the axe back up to the ready.
+ */
+function minotaurChop(P: Parts, p: number, walk: number, moving: boolean): number {
+  // at the ready: arm a little forward, the axe slanting up in front of it
+  const rest = [0.35 + (moving ? Math.sin(walk) * 0.18 : 0), -0.85];
+  const keys: [number, number, number, number][] = [ // p, arm, wrist, lean
+    [0, rest[0], rest[1], 0], [0.42, 3.05, -0.3, 0.12], [MINOTAUR_LAND, 1.35, -3.35, -0.1], [0.64, 1.2, -3.35, -0.12], [1, rest[0], rest[1], 0]];
+  let i = 0;
+  while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
+  const [p0, a0, w0, l0] = keys[i], [p1, a1, w1, l1] = keys[i + 1];
+  const u = Math.min(1, Math.max(0, (p - p0) / (p1 - p0)));
+  // the heave up eases out, the chop accelerates into the blow, the rest ease in and out
+  const k = i === 0 ? Math.sin(u * Math.PI / 2) : i === 1 ? u * u : ease(u);
+  P.armR.rotation.set(-0.18, 0, lerp(a0, a1, k)); // splayed a little out from the horns
+  P.axe.rotation.z = lerp(w0, w1, k);
+  // the off arm swings up for balance as it heaves, and back as it chops
+  P.armL.rotation.z = p > 0 ? (p < 0.42 ? lerp(0.2, 0.9, k) : p < 0.64 ? lerp(0.9, -0.4, Math.min(1, (p - 0.42) / 0.08)) : lerp(-0.4, 0.2, k)) : (moving ? Math.sin(walk) * 0.5 : 0.2);
+  return lerp(l0, l1, k);
 }
 
 /**
@@ -584,18 +623,41 @@ function satyr(team: number): Model {
     root.add(mesh(horn([[0, 0.6, z * 0.03], [-0.03, 0.67, z * 0.05], [-0.09, 0.66, z * 0.07], [-0.09, 0.6, z * 0.08], [-0.05, 0.58, z * 0.08]], 0.017, 5), horn_)); // curled ram's horns
     root.add(spike(M.skin(), [-0.01, 0.57, z * 0.05], [-0.3, 0.4, z], 0.012, 0.04, 3)); // pointed ears
   }
-  // arms raised to the panpipes at his lips
-  for (const [name, s] of [['armL', -1], ['armR', 1]] as const) {
-    const arm = limb(0, 0.48, s * 0.08, 0.13, 0.032, M.skin());
-    arm.rotation.z = 1.2;
-    arm.rotation.x = -s * 0.5;
-    parts[name] = arm;
-    root.add(arm);
+  // a goat's eyes: whites, amber irises with a goat's sideways pupils, and heavy brows; a snub nose
+  for (const z of [-1, 1]) {
+    root.add(scl(mesh(gem(0.013, 1, 1, 1, 1), C.white(), 0.054, 0.562, z * 0.021), 0.55, 0.85, 1.15));
+    root.add(scl(mesh(gem(0.0085, 1, 1, 1, 1), C.amber(), 0.0615, 0.562, z * 0.021), 0.5, 1, 1));
+    root.add(mesh(box(0.003, 0.0035, 0.011), M.dark(), 0.0655, 0.562, z * 0.021)); // sideways pupil
+    root.add(mesh(horn([[0.058, 0.571, z * 0.008], [0.06, 0.577, z * 0.022], [0.054, 0.576, z * 0.036]], 0.006, 4), M.hair())); // brow
   }
-  const pipes = group(0.09, 0.5, 0);
-  for (let i = 0; i < 5; i++) pipes.add(mesh(cyl(0.009, 0.009, 0.1 - i * 0.012, 6), C.reed(), 0, -i * 0.006, (i - 2) * 0.018));
+  root.add(scl(mesh(gem(0.012, 1, 1, 1, 1), M.skin(), 0.063, 0.545, 0), 1, 0.9, 1.1)); // nose
+  // round shoulders so the arms grow out of the chest
+  for (const z of [-1, 1]) root.add(mesh(gem(0.032, 1, 1, 1, 1), M.skin(), 0, 0.472, z * 0.066));
+  // left arm: elbow out, hand holding the panpipes to his lips (bobs as he plays)
+  const pipeArm = group(0, 0, 0);
+  pipeArm.add(mesh(tube([[0, 0.472, -0.07], [0.03, 0.405, -0.105], [0.072, 0.5, -0.04]], [0.028, 0.022, 0.019], 7, 1, 3), M.skin()));
+  pipeArm.add(scl(mesh(gem(0.02, 1, 1, 1, 1), M.skin(), 0.076, 0.505, -0.034), 1.1, 1, 0.8)); // hand
+  for (let i = 0; i < 3; i++) pipeArm.add(mesh(tube([[0.074, 0.515, -0.03], [0.088, 0.512 - i * 0.012, -0.025], [0.09, 0.505 - i * 0.012, -0.015]], [0.006, 0.006, 0.005], 4, 1, 1), M.skin())); // fingers
+  const pipes = group(0.078, 0.535, 0);
+  for (let i = 0; i < 5; i++) { const len = 0.1 - i * 0.012; pipes.add(mesh(cyl(0.008, 0.008, len, 6), C.reed(), 0, -len / 2, (i - 2) * 0.016 - 0.008)); }
+  pipes.add(mesh(box(0.02, 0.012, 0.085), M.leather(), 0, -0.022, -0.008)); // binding
+  pipeArm.add(pipes);
+  parts.armL = pipeArm;
   parts.gun = pipes;
-  root.add(pipes);
+  root.add(pipeArm);
+  // right arm: a thyrsus, the fennel staff tipped with a pine cone and wound with ivy, his club in a fight
+  const staffArm = group(0, 0.472, 0.07);
+  staffArm.add(mesh(tube([[0, 0, 0], [0.012, -0.08, 0.035], [0.075, -0.1, 0.03]], [0.028, 0.022, 0.019], 7, 1, 3), M.skin()));
+  staffArm.add(scl(mesh(gem(0.021, 1, 1, 1, 1), M.skin(), 0.085, -0.1, 0.03), 1, 1.1, 0.95)); // fist
+  const staff = group(0.088, -0.1, 0.03);
+  staff.add(mesh(cyl(0.008, 0.01, 0.46, 6), C.reed(), 0, 0.05, 0));
+  staff.add(scl(mesh(gem(0.026, 1, 1, 1, 1), C.cone(), 0, 0.3, 0), 1, 1.5, 1)); // pine cone
+  for (let i = 0; i < 6; i++) staff.add(spike(C.cone(), [0, 0.28 + (i % 3) * 0.018, 0], [Math.cos(i * 2.1), 0.6, Math.sin(i * 2.1)], 0.008, 0.02, 3)); // its scales
+  for (let i = 0; i < 6; i++) { const a = i * 1.9, y = 0.25 - i * 0.045; staff.add(spike(C.ivy(), [Math.cos(a) * 0.01, y, Math.sin(a) * 0.01], [Math.cos(a), 0.3, Math.sin(a)], 0.009, 0.025, 3)); } // ivy leaves
+  staff.add(rot(mesh(torus(0.012, 0.004, Math.PI * 2, 4, 8), colour(team), 0, 0.22, 0), Math.PI / 2, 0, 0)); // ribbon
+  staffArm.add(staff);
+  parts.armR = staffArm;
+  root.add(staffArm);
   return { root, parts, height: 0.68 };
 }
 
@@ -853,14 +915,16 @@ export function creatureModel(type: UnitType, team: number): Model | null {
  */
 export function animateCreature(m: Model, e: Ent, w: number, atk: number): void {
   const P = m.parts, t = G.gameT + e.id;
-  const gait = e.moving ? Math.sin(w * 1.3) * 0.7 : 0;
+  const gait = e.moving ? Math.sin(w) * 0.7 : 0;
   for (const [k, s] of [['legFL', 1], ['legBR', 1], ['legFR', -1], ['legBL', -1]] as const) if (P[k]) P[k].rotation.z = gait * s;
   const strike = atk > 0 ? Math.sin(atk * Math.PI) : 0;
+  let lean = 0;
   switch (e.type) {
-    case 'minotaur':
-      P.armR.rotation.z = atk > 0 ? lerp(2.6, -0.2, atk) : 0.4;
-      P.armL.rotation.z = (e.moving ? Math.sin(w) * 0.5 : 0.2);
+    case 'minotaur': {
+      const sw = WEAPON.axe.swing ?? 0.25;
+      lean = minotaurChop(P, e.atkT > 0 ? 1 - Math.min(1, e.atkT / sw) : 0, w, e.moving);
       break;
+    }
     case 'cyclops':
       P.armR.rotation.z = atk > 0 ? lerp(2.8, -0.4, atk) : 0.5;
       P.armL.rotation.z = e.moving ? Math.sin(w) * 0.4 : 0.1;
@@ -891,8 +955,10 @@ export function animateCreature(m: Model, e: Ent, w: number, atk: number): void 
       if (strike) for (const k of ['legFL', 'legFR']) if (P[k]) P[k].rotation.z = strike * 1.1;
       break;
     case 'satyr': {
-      // he plays as he walks; the pipes bob, and he sways to his own tune
-      if (P.gun) P.gun.position.y = 0.5 + Math.sin(t * 6) * 0.008;
+      // he plays as he walks; the pipes bob, and he sways to his own tune. In a fight he draws the
+      // thyrsus back over his shoulder and brings it down hard
+      if (P.armL) P.armL.position.y = Math.sin(t * 6) * 0.006;
+      if (P.armR) P.armR.rotation.z = atk > 0 ? (atk < 0.35 ? lerp(0, 0.9, atk / 0.35) : lerp(0.9, -1.3, Math.min(1, (atk - 0.35) / 0.25))) : e.moving ? Math.sin(w) * 0.3 : Math.sin(t * 3) * 0.08;
       m.root.rotation.x = Math.sin(t * 3) * 0.05;
       break;
     }
@@ -929,5 +995,5 @@ export function animateCreature(m: Model, e: Ent, w: number, atk: number): void 
     m.root.position.y = alt ? 0.05 : -0.08;
     m.root.rotation.z = -0.25;
     for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) if (P[k]) P[k].rotation.z = k.includes('F') ? 1.2 : -1.2;
-  } else m.root.rotation.z = 0;
+  } else m.root.rotation.z = lean;
 }

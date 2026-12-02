@@ -61,12 +61,14 @@ export class SocketController {
       try { msg = JSON.parse(String(data)); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
       if (msg.k === 'hello') {
-        if (!joined) { joined = true; this.lobby.add(id, cleanName(msg.name)); }
+        if (!joined) { joined = true; this.lobby.add(id, cleanName(msg.name), msg.emblem); }
+        else this.lobby.setEmblem(id, msg.emblem);
         return;
       }
       if (!joined) return;
       switch (msg.k) {
         case 'quick': this.lobby.quick(id); break;
+        case 'emblem': this.lobby.setEmblem(id, msg.emblem); break;
         case 'create': {
           const want = typeof msg.game === 'string' && !this.matches.has(msg.game) && !this.casts.has(msg.game) ? msg.game : undefined;
           this.lobby.create(id, want);

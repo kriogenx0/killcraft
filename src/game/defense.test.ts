@@ -294,5 +294,16 @@ describe('computer player', () => {
     expect(errors).toEqual([]);
     expect(WALL_TYPES.some((t) => built.has(t))).toBe(true);
     expect((['tower', 'turret', 'pillbox', 'atturret', 'bertha'] as const).filter((t) => built.has(t)).length).toBeGreaterThanOrEqual(2);
+    // Alex (2026-12-02): "AI places walls in weird places". The walls face the enemy, not the back
+    // of the base, and a Worker can get beside every segment (none wedged among trees or rock)
+    for (const t of [0, 1]) {
+      const yard = G.ents.find((e) => !e.dead && e.team === t && e.type === 'yard'), foe = G.ents.find((e) => !e.dead && e.team === 1 - t && e.type === 'yard');
+      const walls = G.ents.filter((e) => !e.dead && e.team === t && e.kind === 'bld' && isWall(e.type));
+      if (!yard || !foe || !walls.length) continue;
+      const fx = foe.tx - yard.tx, fy = foe.ty - yard.ty, f = Math.hypot(fx, fy);
+      const facing = walls.filter((w) => ((w.tx - yard.tx) * fx + (w.ty - yard.ty) * fy) / (Math.hypot(w.tx - yard.tx, w.ty - yard.ty) * f) > 0).length;
+      expect(facing / walls.length).toBeGreaterThan(0.8);
+      for (const w of walls) expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !G.blk[(w.ty + dy) * MW + w.tx + dx])).toBe(true);
+    }
   }, 120_000);
 });
