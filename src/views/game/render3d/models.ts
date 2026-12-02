@@ -769,13 +769,13 @@ function artillery(team: number): Model {
 
 /**
  * A Worker, dressed for its side's age (Alex, 2026-12-02: the hard hat looked wrong in Medieval
- * times): Medieval a straw hat with a team band over a team tunic and hose; Industrial a flat cap,
+ * times): Medieval a leather jerkin and a close team-coloured cap over a team tunic and hose; Industrial a flat cap,
  * waistcoat and neckerchief over a rolled-sleeve shirt; Modern a hard hat with a lamp, overalls
  * and gloves. All of them carry a pick (mining), a hammer (building and repairing: it hangs on the
  * belt until then), a pouch, and a wicker basket on the back that fills with what they gather.
  */
 /** How Medieval Workers dress (Alex, 2026-12-02: not the hooded cowl): a straw hat, a leather jerkin and cap, or the Modern hard hat. */
-const MEDIEVAL_LOOK = 'straw' as 'straw' | 'jerkin' | 'hardhat';
+const MEDIEVAL_LOOK = 'jerkin' as 'straw' | 'jerkin' | 'hardhat';
 function worker(team: number, age = 0): Model {
   if (age === 0 && MEDIEVAL_LOOK === 'hardhat') age = 2;
   const tm = teamMat(team), td = teamMat(team, 'd');
