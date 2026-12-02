@@ -21,6 +21,8 @@ import { arcaneModel } from './arcane3d.ts';
 import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
+import { tube } from './beast_kit.ts';
+import { XBOW } from './crossbow3d.ts';
 import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
@@ -468,22 +470,53 @@ function crossbowman(team: number): Model {
   r.add(mesh(gem(0.066, 1, 1.05, 1.02, 1), M.mail(), -0.018, 0.47, 0));
   r.add(mesh(turned([[0, 0], [0.115, -0.006], [0.116, 0.004], [0.07, 0.012], [0.068, 0.035], [0.05, 0.058], [0, 0.068]], 10), M.steel(), 0, 0.5, 0));
   r.add(mesh(cyl(0.004, 0.004, 0.14, 4), M.darkSteel(), 0, 0.545, 0));
-  // quiver of bolts on the back
-  r.add(rot(mesh(box(0.06, 0.2, 0.06), M.leather(), -0.09, 0.36, -0.05), 0.2, 0, 0));
-  for (const z of [-0.03, -0.05, -0.07]) r.add(mesh(box(0.012, 0.04, 0.004), M.white(), -0.09, 0.48, z + 0.02));
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.35;
-  // crossbow: stock, steel prod swept forward, string, stirrup and a loaded bolt
-  const bow = group(0.17, 0.36, 0.03,
-    mesh(box(0.28, 0.035, 0.035), M.wood(), 0, 0, 0),
-    mesh(box(0.06, 0.05, 0.04), M.darkWood(), -0.13, -0.01, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, 0.075), 0, 0.35, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, -0.075), 0, -0.35, 0),
-    rod([0.075, 0.01, 0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rod([0.075, 0.01, -0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rot(mesh(torus(0.025, 0.004, Math.PI, 3, 8), M.darkSteel(), 0.15, 0, 0), 0, 0, -Math.PI / 2),
-    mesh(box(0.14, 0.006, 0.006), M.darkWood(), 0.08, 0.022, 0),
-    mesh(box(0.02, 0.012, 0.012), M.steel(), 0.155, 0.022, 0),
-    mesh(box(0.03, 0.03, 0.01), M.darkSteel(), -0.04, -0.03, 0));
+  // leather quiver of bolts slung on the back, its mouth up by the right shoulder (crossbow3d.ts QUIVER)
+  const quiver = group(-0.1, 0.355, 0.035,
+    mesh(loft([[-0.1, 0.034, 0.03], [0.06, 0.042, 0.036], [0.1, 0.046, 0.04]], 7), M.leather()),
+    mesh(loft([[0.085, 0.05, 0.044], [0.1, 0.05, 0.044]], 7), M.darkWood()), // rim
+    mesh(loft([[-0.105, 0.036, 0.032], [-0.085, 0.036, 0.032]], 7), M.darkWood())); // base
+  for (const [x, z] of [[-0.008, -0.008], [0.008, 0.006], [0, 0.012], [-0.01, 0.01]] as const) {
+    quiver.add(mesh(cyl(0.0035, 0.0035, 0.05, 4), M.wood(), x, 0.12, z));
+    quiver.add(mesh(slab([[0, 0], [0.012, 0.012], [0.012, 0.03], [0, 0.026]], 0.002), M.white(), x, 0.125, z));
+  }
+  quiver.rotation.set(0.3, 0, 0.12);
+  r.add(quiver);
+
+  // the crossbow (crossbow3d.ts poses it in the left hand). Its origin is the grip; x runs along the stock
+  // to the prod. A shaped walnut tiller, recurved steel prod lashed in iron, stirrup, nut, a long
+  // trigger lever under the stock, and a bolt in the groove
+  const bow = group(0, 0, 0,
+    mesh(slab([[-0.16, -0.042], [-0.1, -0.03], [-0.045, -0.014], [0.03, -0.016], [0.165, -0.01], [0.18, 0.002], [0.18, 0.022], [-0.06, 0.022], [-0.11, 0.016], [-0.16, 0.008]], 0.032, 0.005), M.darkWood()),
+    mesh(slab([[-0.163, -0.044], [-0.156, -0.044], [-0.156, 0.01], [-0.163, 0.01]], 0.036, 0.002), M.iron()), // butt plate
+    mesh(box(0.22, 0.003, 0.007), M.dark(), 0.07, 0.0225, 0), // the groove
+    mesh(loft([[0, 0.036, 0.04], [0.05, 0.04, 0.042]], 7), M.leather(), -0.025, -0.003, 0), // leather-wrapped grip
+    mesh(tube([[XBOW.tip[0], 0.012, -XBOW.tip[2]], [0.13, 0.012, -0.12], [0.148, 0.012, -0.06], [0.152, 0.012, 0], [0.148, 0.012, 0.06], [0.13, 0.012, 0.12], [XBOW.tip[0], 0.012, XBOW.tip[2]]], [0.005, 0.008, 0.011, 0.012, 0.011, 0.008, 0.005], 6, 0.65), M.darkSteel()),
+    mesh(box(0.034, 0.05, 0.04), M.iron(), 0.148, 0.004, 0), // the iron lashing that holds the prod
+    mesh(loft([[0, 0.04, 0.034], [0.006, 0.04, 0.034]], 6), M.iron(), 0.12, 0.004, 0), // band behind it
+    rot(mesh(cyl(0.009, 0.009, 0.024, 7), M.brass(), XBOW.nut[0], XBOW.nut[1], 0), Math.PI / 2, 0, 0), // the nut that catches the string
+    rod([-0.02, -0.018, 0], [-0.13, -0.05, 0], 0.005, M.iron(), 4), // trigger lever
+    rod([-0.02, -0.018, 0], [-0.005, -0.008, 0], 0.004, M.iron(), 4));
+  // D-shaped iron stirrup out front, to stand in while spanning
+  const stirrup = mesh(torus(0.028, 0.004, Math.PI * 1.25, 4, 9), M.iron(), 0.195, 0.004, 0);
+  stirrup.rotation.set(Math.PI / 2, 0, -Math.PI * 0.625);
+  bow.add(stirrup);
+  // the string, in two halves posed each frame from the prod's tips to the nut (or straight across, loose)
+  for (const k of ['strL', 'strR']) { const s = mesh(cyl(0.0022, 0.0022, 1, 3), M.rope()); m.parts[k] = s; bow.add(s); }
+  const boltOf = (len: number) => group(0, 0, 0,
+    along(mesh(cyl(0.0045, 0.0045, len, 5), M.wood(), 0, 0, 0)),
+    rot(mesh(cone(0.009, 0.03, 4), M.steel(), len / 2 + 0.014, 0, 0), 0, 0, -Math.PI / 2), // bodkin head
+    mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), M.white(), 0, 0.003, 0), // vanes
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), Math.PI * 0.7, 0, 0),
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), -Math.PI * 0.7, 0, 0));
+  const bolt = boltOf(0.15);
+  bolt.position.set(0.115, 0.03, 0);
+  m.parts.bolt = bolt;
+  bow.add(bolt);
+  // the bolt fetched from the quiver, carried in the right hand along the forearm
+  const handBolt = group(0, 0, 0, rot(boltOf(0.15), 0, 0, -Math.PI / 2));
+  handBolt.visible = false;
+  m.parts.handBolt = handBolt;
+  r.add(handBolt);
   m.parts.gun = bow;
   r.add(bow);
   return m;
