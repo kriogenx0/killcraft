@@ -194,7 +194,7 @@ export function animateDemon(m: Model, e: Ent, w: number, atk: number): void {
   switch (e.type) {
     case 'imp':
       // it hops as it scurries, and flings its fire overarm
-      m.root.position.y += e.moving ? Math.abs(Math.sin(w * 1.3)) * 0.06 : Math.sin(t * 3) * 0.01;
+      m.root.position.y += e.moving ? Math.abs(Math.sin(w)) * 0.06 : Math.sin(t * 3) * 0.01;
       if (P.armR) P.armR.rotation.z = swing(0.9, 2.6, -0.4);
       if (P.armL) P.armL.rotation.z = e.moving ? -stride * 0.6 : 0.2;
       if (P.fire) { P.fire.visible = e.atkT <= 0; P.fire.scale.setScalar(0.85 + Math.sin(t * 11) * 0.15); }

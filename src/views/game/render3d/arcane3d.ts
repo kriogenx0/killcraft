@@ -395,7 +395,7 @@ export function animateArcane(m: Model, e: Ent, w: number, atk: number): void {
   }
   // cyborgs: a slow, heavy stride, knees bending on the forward swing; the body dips with each step
   if (P.kneeL && P.kneeR) {
-    const g = w * 0.55, s = e.moving ? Math.sin(g) * 0.45 : 0;
+    const g = w, s = e.moving ? Math.sin(g) * 0.45 : 0;
     P.legL.rotation.z = s;
     P.legR.rotation.z = -s;
     P.kneeL.rotation.z = e.moving ? -Math.max(0, Math.sin(g + 1.2)) * 0.6 : 0;

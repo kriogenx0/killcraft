@@ -915,7 +915,7 @@ export function creatureModel(type: UnitType, team: number): Model | null {
  */
 export function animateCreature(m: Model, e: Ent, w: number, atk: number): void {
   const P = m.parts, t = G.gameT + e.id;
-  const gait = e.moving ? Math.sin(w * 1.3) * 0.7 : 0;
+  const gait = e.moving ? Math.sin(w) * 0.7 : 0;
   for (const [k, s] of [['legFL', 1], ['legBR', 1], ['legFR', -1], ['legBL', -1]] as const) if (P[k]) P[k].rotation.z = gait * s;
   const strike = atk > 0 ? Math.sin(atk * Math.PI) : 0;
   let lean = 0;

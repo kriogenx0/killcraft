@@ -141,7 +141,7 @@ const SWING = WEAPON.quake.swing ?? 1;
  */
 export function animateGiant(m: Model, e: Ent, w: number, _atk: number): void {
   const P = m.parts, t = G.gameT + e.id * 0.9;
-  const g = w * 0.4, s = e.moving ? Math.sin(g) * 0.4 : 0;
+  const g = w, s = e.moving ? Math.sin(g) * 0.4 : 0;
   const p = e.atkT > 0 ? 1 - Math.min(1, e.atkT / SWING) : 0; // 0..1 through the swing
   if (P.legL && P.legR && P.kneeL && P.kneeR) {
     // planted wide while it swings
