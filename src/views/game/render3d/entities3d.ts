@@ -18,6 +18,7 @@ import { MARKER_LIFE, V, spectating } from '../view_state.ts';
 import { ageRoutes, routeUnits } from '../routes.ts';
 import { eraOf } from '../../../game/production.ts';
 import { S, onBeforeDraw, raycastObjects, screenToWorld, worldToScreen } from './scene.ts';
+import { grenadierPose } from './grenadier3d.ts';
 import { crossbowPose } from './crossbow3d.ts';
 import { borrowMaterial, instanceModels, resetInstances, returnMaterial, SHADOW_ONLY_LAYER } from './instancer.ts';
 import { waygateLinked } from '../../../game/aether.ts';
@@ -262,6 +263,16 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
     case 'rocket':
       recoil(P.gun, atk > 0 ? (1 - atk) * 0.08 : 0);
       break;
+    case 'grenadier': {
+      // each shot starts a reload over the weapon's cooldown (grenadier3d.ts); between fights the
+      // launcher is held low
+      const d = m.root.userData as { shotAt?: number; lastAtk?: number; ready?: number };
+      if (e.atkT > (d.lastAtk ?? 0) + 1e-4) d.shotAt = G.gameT;
+      d.lastAtk = e.atkT;
+      const ready = d.ready = clamp((d.ready ?? 0) + (readied(e) ? dt * 2.5 : -dt * 0.8), 0, 1);
+      grenadierPose(P, d.shotAt == null ? Infinity : G.gameT - d.shotAt, ready, swing, Math.min(WEAPON.grenade.cd, 2.4));
+      break;
+    }
     case 'crossbowman': {
       // each shot starts a reload cycle over the weapon's cooldown (crossbow3d.ts); between fights the
       // bow comes down to be carried low in the left hand

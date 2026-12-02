@@ -76,6 +76,10 @@ function infantry(g: G2, type: UnitType, T: TeamColors, p: UnitPose): void {
       // wand with a glowing nozzle
       oline(g, hx - cs * recoil, hy - sn * recoil, hx + cs * (10 - recoil), hy + sn * (8 - recoil), 2, '#3a3e38');
       blob(g, hx + cs * (10 - recoil), hy + sn * (8 - recoil), 1.4, 1.4, '#ff8a30');
+    } else if (type === 'grenadier') {
+      // stubby launcher with a fat barrel, raised to lob
+      oline(g, hx - cs * recoil, hy - sn * recoil, hx + cs * (8 - recoil), hy - 2 + sn * (6 - recoil), 3.2, '#2e322c');
+      blob(g, hx + cs * (8 - recoil), hy - 2 + sn * (6 - recoil), 1.6, 1.6, '#4f5a2c');
     } else if (type === 'rocket') {
       // launcher on the shoulder
       oline(g, hx - cs * (5 + recoil), hy - 3 - sn * 5, hx + cs * (9 - recoil), hy - 3 + sn * 7, 3.4, '#5a6232');
@@ -476,7 +480,7 @@ export function drawUnitArt(g: G2, type: UnitType, team: number, x: number, y: n
     g.fillRect(-26, -30, 52, 44);
   }
   switch (look ?? type) {
-    case 'rifleman': case 'gunner': case 'rocket': case 'flamer': infantry(g, look ?? type, T, p); break;
+    case 'rifleman': case 'gunner': case 'rocket': case 'flamer': case 'grenadier': infantry(g, look ?? type, T, p); break;
     case 'swordsman': swordsman(g, T, p); break;
     case 'guardian': g.scale(1.6, 1.6); swordsman(g, T, p); break; // a Footman's outline, much bigger
     case 'crossbowman': crossbowman(g, T, p); break;

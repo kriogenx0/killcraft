@@ -2,7 +2,7 @@ import type { ArmorClass, WeaponType } from './weapon.ts';
 import type { BldType } from './building.ts';
 import type { SpellType } from './spells.ts';
 
-export type UnitType = 'rifleman' | 'gunner' | 'rocket' | 'swordsman' | 'crossbowman' | 'knight' | 'jeep' | 'tank' | 'heavy' | 'catapult' | 'artillery' | 'harvester' | 'worker' | 'guardian' | 'flamer'
+export type UnitType = 'rifleman' | 'gunner' | 'rocket' | 'swordsman' | 'crossbowman' | 'knight' | 'jeep' | 'tank' | 'heavy' | 'catapult' | 'artillery' | 'harvester' | 'worker' | 'guardian' | 'flamer' | 'grenadier'
   | 'balloon' | 'biplane' | 'helicopter' | 'drone' | 'fighter' | 'striker' | 'carrier' | 'hornet' | 'medic'
   | 'wraith' | 'hexblade' | 'phantom' | 'starfall'
   | 'mage' | 'stormcaller' | 'archmage' | 'tidecaller' | 'plaguewitch' | 'sludgewarlock' | 'juggernaut' | 'titan' | 'giant'
@@ -171,6 +171,12 @@ export const UNIT: Record<UnitType, UnitDef> = {
   // and the fire runs on through packed troops. Burns out bunched infantry, creatures and buildings;
   // tanks and Tide Callers make short work of him.
   flamer: { name: 'Flamethrower', cls: 'infantry', armor: 'light', hp: 110, spd: 2.0, turn: 6.5, weapon: 'flamethrower', cost: 250, oil: 60, t: 8, era: 1, sight: 5, producer: 'infantry', turret: false, radius: 6, desc: 'Fuel tanks on his back and a hose of burning oil. Short reach, but everything he hits catches fire, and the fire spreads through packed troops. Clears out bunched infantry, creatures and buildings. Keep him away from tanks and water.' },
+  // the Grenadier (Alex, 2026-12-02: "I want a troop that shoots grenades"): an Industrial trooper with a
+  // stubby break-open grenade launcher. He lobs each round at the spot his target stood, from outside
+  // rifle range, and the blast catches everything packed round it, troops, guns and walls alike. Too slow
+  // to reload for a stand-up fight, and anything that keeps moving dodges the shell: knights, jeeps and
+  // tanks run him down.
+  grenadier: { name: 'Grenadier', cls: 'infantry', armor: 'none', hp: 60, spd: 1.9, turn: 6.5, weapon: 'grenade', cost: 240, oil: 40, t: 8, era: 1, sight: 6, producer: 'infantry', turret: false, radius: 6, desc: 'Grenade launcher. Lobs grenades from beyond rifle range that burst over a wide spot, tearing up packed troops, gun crews and defenses. Slow to reload, and anything that keeps moving can dodge the blast: knights, jeeps and tanks run him down.' },
   jeep: { name: 'Scout Jeep', cls: 'vehicle', armor: 'light', hp: 210, spd: 5.0, turn: 4, weapon: 'mg', cost: 325, oil: 50, t: 10, era: 1, sight: 7, producer: 'vehicle', turret: true, radius: 11, desc: 'Fast scout with a machine gun.' },
   tank: { name: 'Battle Tank', key: 'T', cls: 'vehicle', armor: 'heavy', hp: 360, spd: 3.0, turn: 2.5, weapon: 'cannon', cost: 700, oil: 150, t: 20, era: 1, sight: 5, producer: 'vehicle', turret: true, radius: 13, desc: 'Main battle tank. Strong against vehicles and buildings.' },
   heavy: { name: 'Heavy Tank', cls: 'vehicle', armor: 'heavy', hp: 700, spd: 2.0, turn: 1.8, weapon: 'heavycannon', cost: 1200, oil: 200, t: 31, era: 2, sight: 6, producer: 'vehicle', turret: true, radius: 15, regen: 0.005, desc: 'Slow, heavily armored twin-cannon tank. Its crew patch it up in the field: it slowly repairs itself.' },
