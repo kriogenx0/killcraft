@@ -1,5 +1,5 @@
 // Particles and ground decals. Simulated here so they age with game time; drawn by the view.
-import { G, tileOf, type FxKind, type Particle } from './state.ts';
+import { G, hooks, tileOf, type FxKind, type Particle } from './state.ts';
 import { MW } from './const.ts';
 import { lerp, TAU } from '../util/math.ts';
 
@@ -33,6 +33,7 @@ export function burst(kind: FxKind, x: number, y: number, n: number, v0: number,
 export function explosion(x: number, y: number, size: number): void {
   if (G.headless) return;
   if (!visible(x, y)) return;
+  hooks.sfx('explosion', x, y, size);
   part('flash', x, y, { max: 0.15, size: size * 2.2 });
   const n = Math.round(4 + size / 3);
   for (let i = 0; i < n; i++) {
@@ -41,6 +42,35 @@ export function explosion(x: number, y: number, size: number): void {
     part('smoke', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, { vz: 15 + Math.random() * 25, max: 1.5 + Math.random() * 1.5, size: size * (0.3 + Math.random() * 0.25), z: 6 });
   }
   burst('debris', x, y, Math.round(size / 2), 80, 220);
+}
+
+/**
+ * A bolt of lightning from one point to another: a jagged, crackling arc of short streaks that bows
+ * up between its ends, a pale glow around a white-hot core, with now and then a little fork off its
+ * side. `y` is the ground position and `z` the height (px), as for tracers.
+ */
+/** the soft blue haze around a bolt (beams add up, so a dim colour glows without washing out to white) */
+const GLOW = '#1d4a9c';
+
+export function zap(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: string, life = 0.22, thick = 1): void {
+  if (G.headless || (!visible(x0, y0) && !visible(x1, y1))) return;
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.min(9, Math.round(d / 12)));
+  const nx = d ? -(y1 - y0) / d : 0, ny = d ? (x1 - x0) / d : 0, bow = Math.min(18, 4 + d * 0.12), jag = Math.min(7, 2 + d * 0.05);
+  const pts: [number, number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, off = i && i < n ? (Math.random() - 0.5) * 2 * jag : 0;
+    pts.push([lerp(x0, x1, t) + nx * off, lerp(y0, y1, t) + ny * off, lerp(z0, z1, t) + Math.sin(t * Math.PI) * bow + (i && i < n ? (Math.random() - 0.5) * jag : 0)]);
+  }
+  for (let i = 0; i < n; i++) {
+    const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1];
+    part('tracer', ax, ay, { ex: bx, ey: by, ez: bz, z: az, max: life, col: GLOW, size: 2.4 * thick }); // the glow
+    part('tracer', ax, ay, { ex: bx, ey: by, ez: bz, z: az, max: life * 0.8, col, size: 0.7 * thick }); // the core
+  }
+  // a fork: a short crooked spur off one of the bends
+  if (n > 3 && Math.random() < 0.7) {
+    const [fx, fy, fz] = pts[1 + Math.floor(Math.random() * (n - 2))], a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 8;
+    part('tracer', fx, fy, { ex: fx + Math.cos(a) * r, ey: fy + Math.sin(a) * r, ez: Math.max(0, fz - 4 - Math.random() * 6), z: fz, max: life * 0.7, col, size: 0.6 * thick });
+  }
 }
 
 /** A shimmer where a unit enters or leaves a portal. */
@@ -53,6 +83,7 @@ export function warpFx(x: number, y: number): void {
 /** A heavy rock landing: dust and flying stones, no fire. */
 export function impact(x: number, y: number, size: number): void {
   if (G.headless) return;
+  if (visible(x, y)) hooks.sfx('impact', x, y, size);
   burst('dust', x, y, Math.round(size / 2), 40, 120);
   burst('debris', x, y, Math.round(size / 3), 80, 200, '#6e665c');
 }

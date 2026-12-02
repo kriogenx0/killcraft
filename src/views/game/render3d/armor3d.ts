@@ -1,7 +1,7 @@
-// Spikes and armour layers on units. Armoured units (swordsmen, knights, tanks, jeeps, catapults,
-// harvesters) always bristle with spikes; every other foot soldier grows them from the first armour
-// upgrade (Workers and Medics wear neither spikes nor armour). Each upgrade makes every spike
-// longer and adds more, in the style of the unit's age:
+// Spikes and armour layers on units. They show only on the units the Armory's armour upgrades
+// protect (game/upgrade.ts armorTrack: foot soldiers, knights, Guardians, ground war machines) and
+// only once their side has researched one, so a spiked unit is always an upgraded one. Each upgrade
+// makes every spike longer and adds more, in the style of the unit's age:
 // round iron spikes (Medieval), riveted steel ones and a spiked helmet (Industrial), and squat
 // faceted black blades (Modern). Each Armory armour upgrade also bolts on another visible
 // layer: infantry get pauldrons, then breast and back plates, then tassets and a collar; knights'
@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { UNIT, type UnitType } from '../../../data/unit.ts';
-import { G } from '../../../game/state.ts';
+import { armorLevelOf } from '../../../game/upgrade.ts';
 import { M, box, dome, teamMat } from './materials.ts';
 import { FRAME, framePoint } from './model_kit.ts';
 
@@ -92,6 +92,24 @@ function soldier(level: number, spiky: boolean, helmTop = 0, crest = helmTop || 
     p.push(plate(0.11, 0.035, 0.2, dark, [0, 0.415, 0])); // collar
     if (spiky) for (const x of helmTop ? [-0.04, 0.04] : [-0.03, 0, 0.03]) p.push(spike([x, crest, 0], [x * 6, 1, 0], 0.06)); // a crest of spikes on the helm
     if (spiky) p.push(...both((s) => [spike([0.06, 0.27, s * 0.06], [1, 0.3, s * 0.5], 0.045)])); // studs on the breastplate
+  }
+  return p;
+}
+
+/**
+ * A Guardian (the soldier frame inside its 1.85x body): its great pauldrons swallow a soldier's
+ * spikes, so they sprout from on top of them, then down its back and up its helm.
+ */
+function guardian(level: number): Piece[] {
+  const p: Piece[] = [];
+  p.push(...both((s) => [spike([0, 0.47, s * 0.15], [0, 1, s * 0.6], 0.09), spike([-0.05, 0.46, s * 0.16], [-0.5, 0.7, s * 0.6], 0.07), spike([0.05, 0.46, s * 0.16], [0.5, 0.7, s * 0.6], 0.07)])); // atop the great pauldrons
+  if (level >= 2) {
+    p.push(...both((s) => [spike([0, 0.43, s * 0.235], [0, 0.1, s], 0.06)])); // out of the pauldrons' rims
+    for (const y of [0.3, 0.36]) for (const z of [-0.045, 0.045]) p.push(spike([-0.085, y, z], [-1, 0.4, z * 4], 0.055)); // down the back plate
+  }
+  if (level >= 3) {
+    for (const x of [-0.04, 0, 0.04]) p.push(spike([x - 0.005, 0.6, 0], [x * 6, 1, 0], 0.06)); // a crest of spikes on the great helm
+    p.push(...both((s) => [spike([0.09, 0.27, s * 0.05], [1, 0.3, s * 0.5], 0.045)])); // studs on the breastplate
   }
   return p;
 }
@@ -196,15 +214,12 @@ export interface ArmorKit { root: THREE.Group; turret: THREE.Group | null }
 
 const cache = new Map<string, { root: THREE.Group; turret: THREE.Group | null }>();
 
-/** The upgrade level that shows on a unit (0-3). */
-export function armorLevel(type: UnitType, team: number): number {
-  const d = UNIT[type];
-  if (!d || d.cls === 'air') return 0;
-  return G.upg[team]?.[d.cls === 'vehicle' ? 'vehArmor' : 'infArmor'] ?? 0;
-}
+/** The upgrade level that shows on a unit (0-3): its side's level on the armour track that protects it. */
+export const armorLevel = (type: UnitType, team: number): number => armorLevelOf(team, type);
 
-/** Spikes and armour for a unit at an upgrade level, or null if it wears none. */
+/** Spikes and armour for a unit at an upgrade level, or null if it wears none (always none before the first upgrade). */
 export function armorKit(type: UnitType, team: number, level: number): ArmorKit | null {
+  if (level <= 0) return null;
   const look = (UNIT[type]?.look ?? type) as UnitType, key = `${look}|${team}|${level}`;
   let t = cache.get(key);
   if (!t) {
@@ -213,7 +228,8 @@ export function armorKit(type: UnitType, team: number, level: number): ArmorKit 
     style.grow = 1 + SPIKE_GROW * level;
     switch (look) {
       case 'swordsman': pieces = onFrame(soldier(level, true)); break;
-      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': pieces = onFrame(soldier(level, false, 0.565)); break;
+      case 'guardian': pieces = onFrame(guardian(level)); break;
+      case 'rifleman': case 'gunner': case 'rocket': case 'flamer': case 'grenadier': pieces = onFrame(soldier(level, false, 0.565)); break;
       case 'crossbowman': pieces = onFrame(soldier(level, false)); break;
       case 'knight': pieces = knight(level); break;
       case 'tank': case 'heavy': ({ hull: pieces, turret } = tank(level, team)); scale = look === 'heavy' ? 1.22 : 1; break;

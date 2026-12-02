@@ -32,7 +32,7 @@ const run = (secs: number) => { for (let i = 0; i < secs * 30; i++) update(1 / 3
 
 describe('advanced spells need research', () => {
   it('Shield and Freeze are advanced; Bloodlust, Slow and Douse are always known', () => {
-    expect(ADVANCED_SPELLS.sort()).toEqual(['freeze', 'shield']);
+    expect(ADVANCED_SPELLS.sort()).toEqual(['chain', 'freeze', 'shield']);
     for (const s of ['bloodlust', 'slow', 'douse'] as const) expect(knowsSpell(0, s)).toBe(true);
     expect(knowsSpell(0, 'shield')).toBe(false);
     expect(knowsSpell(0, 'freeze')).toBe(false);
@@ -72,8 +72,9 @@ describe('advanced spells need research', () => {
     G.era[0] = 1;
     expect(available(0, 'arcane')).toEqual([]);
     expect(lockedResearch(0)).toContain('freeze');
+    expect(lockedResearch(0)).toContain('chain');
     reachAge(0, 1);
-    expect(available(0, 'arcane')).toEqual(['freeze']);
+    expect(available(0, 'arcane')).toEqual(['freeze', 'chain']);
     expect(enqueue(0, 'freeze')).toBe(true);
     run(TECH.freeze.t * 1.5);
     expect(knowsSpell(0, 'freeze')).toBe(true);

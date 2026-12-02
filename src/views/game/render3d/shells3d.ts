@@ -1,4 +1,4 @@
-// Heavy shells: the Artillery Tank's howitzer and Big Bertha. Each is a real shell (steel body,
+// Heavy shells: the Artillery Tank's howitzer and Big Bertha, and the Grenadier's grenades. Each is a real shell (steel body,
 // copper driving band) flying nose first along its arc, its base glowing hot, a thin smoke trail
 // curling behind it. The gun belches a blast of flame and smoke as it fires, and where the shell
 // lands it bursts in a flash and a fireball, earth thrown up in a ring, a shockwave racing out over
@@ -16,7 +16,9 @@ import { surfaceY } from './heights.ts';
 import { PUFF, fireBudget, puff } from './burn3d.ts';
 
 /** how big each heavy shell is drawn and how hard it lands (1 = the Artillery Tank's) */
-const HEAVY: Partial<Record<string, number>> = { howitzer: 1, bertha: 1.7 };
+const HEAVY: Partial<Record<string, number>> = { howitzer: 1, bertha: 1.7, grenade: 0.5 };
+/** weapons whose rounds are drawn as a stubby grenade, not an artillery shell */
+const GRENADES = new Set(['grenade']);
 
 /** A shell the view draws itself (not as fx3d.ts's glowing dot). */
 export const heavyShell = (p: Proj): boolean => p.kind === 'shell' && p.gx != null && !!HEAVY[p.weapon];
@@ -34,6 +36,32 @@ const baseGeo = new THREE.CircleGeometry(0.047, 12).rotateY(-Math.PI / 2).transl
 const bodyMat = mat('#55584a', { metal: 0.55, rough: 0.4 });
 const bandMat = mat('#b8743c', { metal: 0.7, rough: 0.3 });
 const baseMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.75, 0.25), toneMapped: false });
+
+// a launcher grenade, nose along +x: brass cartridge case, olive body with a yellow band, rounded fuze
+// nose. Drawn at the Grenadier's scale (HEAVY.grenade), so it is built big here.
+function grenadeGeo(): THREE.BufferGeometry {
+  const pts: [number, number][] = [[0, -0.1], [0.07, -0.1], [0.072, 0.02], [0.068, 0.07], [0.055, 0.105], [0.03, 0.125], [0, 0.13]];
+  return new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 12).rotateZ(-Math.PI / 2);
+}
+const gBodyGeo = grenadeGeo();
+const gCaseGeo = new THREE.CylinderGeometry(0.074, 0.074, 0.06, 12).rotateZ(-Math.PI / 2).translate(-0.13, 0, 0);
+const gBandGeo = new THREE.CylinderGeometry(0.0735, 0.0735, 0.02, 12, 1, true).rotateZ(-Math.PI / 2).translate(0.03, 0, 0);
+const gBodyMat = mat('#4f5a2c', { metal: 0.2, rough: 0.55 });
+const gBandMat = mat('#d8b22a', { rough: 0.5 });
+const gCaseMat = mat('#c8a048', { metal: 0.75, rough: 0.3 });
+const gPool: THREE.Mesh[] = [];
+function grenadeMesh(i: number): THREE.Mesh {
+  let me = gPool[i];
+  if (!me) {
+    me = new THREE.Mesh(gBodyGeo, gBodyMat);
+    me.castShadow = true;
+    me.rotation.order = 'YZX';
+    me.add(new THREE.Mesh(gCaseGeo, gCaseMat), new THREE.Mesh(gBandGeo, gBandMat));
+    gPool.push(me);
+    layer.add(me);
+  }
+  return me;
+}
 
 const pool: THREE.Mesh[] = [];
 function shellMesh(i: number): THREE.Mesh {
@@ -127,7 +155,7 @@ const tint = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaterni
 
 /** Draw the heavy shells in flight and their smoke, and burst the ones that landed. `dt` 0 while paused. */
 export function updateShells3d(dt: number): void {
-  let n = 0;
+  let n = 0, ng = 0;
   const live = new Set<Proj>();
   for (const p of G.projs) {
     if (!heavyShell(p)) continue;
@@ -139,13 +167,14 @@ export function updateShells3d(dt: number): void {
       flying.set(p, { x, y, z, s });
     }
     if (!seenAt(p.x, p.y)) continue;
-    const me = shellMesh(n++);
+    const me = GRENADES.has(p.weapon) ? grenadeMesh(ng++) : shellMesh(n++);
     me.visible = true;
     me.position.set(x, y, z);
     me.rotation.set(0, -p.a, Math.atan(lobSlope(p)));
     me.scale.setScalar(s);
   }
   for (let i = n; i < pool.length; i++) pool[i].visible = false;
+  for (let i = ng; i < gPool.length; i++) gPool[i].visible = false;
   for (const [p, l] of flying) {
     if (live.has(p)) continue;
     flying.delete(p);
@@ -172,6 +201,7 @@ export function initShells3d(): void {
   S.scene.remove(layer);
   layer.clear();
   pool.length = 0;
+  gPool.length = 0;
   flying.clear();
   waves.length = 0;
   layer.add(rings);

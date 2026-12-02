@@ -1,14 +1,14 @@
 import type { Element } from './spells.ts';
 /** 'air' is anything flying: only weapons with an `air` multiplier above zero can hit it */
 export type ArmorClass = 'none' | 'light' | 'heavy' | 'building' | 'air';
-export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 'turretcannon' | 'sword' | 'greataxe' | 'flamethrower' | 'lance' | 'crossbow' | 'catapult' | 'ballista'
+export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 'turretcannon' | 'sword' | 'greataxe' | 'flamethrower' | 'grenade' | 'lance' | 'crossbow' | 'catapult' | 'ballista'
   | 'bomb' | 'planegun' | 'missile' | 'flak' | 'aam' | 'jetbomb' | 'carriergun' | 'hornetgun'
   | 'wraithlance' | 'hexrifle' | 'starbeam' | 'lmg' | 'dronegun' | 'pillboxmg' | 'atmissile' | 'bertha' | 'howitzer'
   | 'fireball' | 'lightning' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
   | 'centaurbow' | 'axe' | 'hurl' | 'hydrabite' | 'hellfire' | 'talons' | 'hoof' | 'griffclaw' | 'pick'
   | 'gaze' | 'lionclaw' | 'sphinxclaw' | 'thyrsus' | 'chimerafire' | 'phoenixfire' | 'dragonfire' | 'peck' | 'sting' | 'beesting'
   | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire'
-  | 'shipbow' | 'boatgun' | 'navalcannon' | 'torpedo' | 'navalgun' | 'cruisemissile';
+  | 'shipbow' | 'boatgun' | 'navalcannon' | 'torpedo' | 'navalgun' | 'cruisemissile' | 'chainspell';
 /** melee and bullets hit at once; the rest fly as projectiles */
 export type ProjectileKind = 'melee' | 'bullet' | 'shell' | 'rocket' | 'bolt' | 'boulder' | 'orb';
 
@@ -40,6 +40,9 @@ export interface WeaponDef {
   element?: Element;
   /** bullets: the hit leaps on to this many more foes, each within CHAIN_REACH of the last, at CHAIN_FALLOFF of the damage */
   chain?: number;
+  /** a chain's own leap (px) and falloff, in place of CHAIN_REACH and CHAIN_FALLOFF */
+  chainReach?: number;
+  chainFalloff?: number;
   /** seconds the target is turned to stone: it can't move or fight (the Medusa's gaze; see PETRIFY_IMMUNE in data/creatures.ts) */
   petrify?: number;
   /**
@@ -80,6 +83,9 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   // the Flamethrower's hose: a short jet of burning oil that washes over whatever stands near its target
   // and sets it all alight. Armor keeps the worst of it off, and it can't reach up at flyers.
   flamethrower: { element: 'fire', dmg: 11, range: 2, cd: 0.6, proj: 'orb', speed: 340, splash: 14, vs: { none: 1.2, light: 1, heavy: 0.45, building: 1.2, air: 0 } },
+  // the Grenadier's launcher: a grenade lobbed at the spot the target stood (it can't follow a dodge), bursting
+  // over a wide patch. Bites through infantry and light armor, barely dents tanks, and can't reach up at flyers.
+  grenade: { dmg: 32, range: 5, cd: 2.4, proj: 'shell', speed: 240, splash: 28, ground: true, vs: { none: 1, light: 0.85, heavy: 0.4, building: 0.9, air: 0 } },
   lance: { dmg: 30, range: 0.8, cd: 1.3, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 1, heavy: 0.45, building: 0.4, air: 0 } },
   crossbow: { dmg: 20, range: 4.5, cd: 1.6, proj: 'bolt', speed: 520, splash: 0, vs: { none: 1, light: 1.4, heavy: 0.35, building: 0.3, air: 1.35 } },
   ballista: { dmg: 20, range: 5.5, cd: 1.5, proj: 'bolt', speed: 560, splash: 0, vs: { none: 1, light: 1, heavy: 0.35, building: 0.3, air: 0.8 } },
@@ -147,6 +153,9 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   navalcannon: { dmg: 62, range: 6, cd: 2.6, proj: 'shell', speed: 600, splash: 18, vs: { none: 0.35, light: 1, heavy: 0.85, building: 1.2, air: 0 } },
   torpedo: { dmg: 120, range: 4.5, cd: 3.6, proj: 'rocket', speed: 170, splash: 0, deep: true, naval: true, vs: { none: 0, light: 1.2, heavy: 1.3, building: 0, air: 0 } },
   navalgun: { dmg: 24, range: 6, cd: 0.9, proj: 'shell', speed: 760, splash: 8, deep: true, depth: 1.6, vs: { none: 0.4, light: 1.4, heavy: 0.5, building: 0.5, air: 1.4 } },
+  // the Chain Lightning spell (cast with mana, never fired as a unit's weapon): a bolt that leaps
+  // through a packed crowd, losing a little at each jump: 60, 48, 38, 31, 25, 20
+  chainspell: { element: 'electric', dmg: 60, range: 6, cd: 9, proj: 'bullet', speed: 0, splash: 0, chain: 5, chainReach: 84, chainFalloff: 0.8, vs: { none: 1, light: 1, heavy: 0.7, building: 0, air: 1.1 } },
   cruisemissile: { dmg: 150, range: 10, minRange: 3, cd: 6, proj: 'rocket', speed: 260, splash: 30, vs: { none: 0.35, light: 0.7, heavy: 1, building: 1.6, air: 0 } },
 };
 
