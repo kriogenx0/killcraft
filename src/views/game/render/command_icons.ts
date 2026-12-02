@@ -19,6 +19,8 @@ export const COMMAND_GLYPH: Record<string, string> = {
   engage: svg(crosshair(12, 12, 6, 4)),
   skirmish: svg(`<path d="M3 19h10M10 16l3 3-3 3"/>${crosshair(15, 8.5, 4, 3)}`),
   passive: svg('<path d="M6 21V3"/><path d="M6 4h12l-3 4.5 3 4.5H6"/>'),
+  // a running figure with speed lines
+  evade: svg('<circle cx="15" cy="4.5" r="2"/><path d="M8 11l4-3.5 3 2.5 3 1"/><path d="M12 7.5l-1.5 6 3.5 2.5-1 5"/><path d="M10.5 13.5l-3 3H4"/><path d="M2 8h4M1 11h3"/>'),
   // Fix, then harvest: a hammer over a nugget of ore
   tend: svg('<path d="M3.5 20.5l9-9"/><path d="M11.8 6.6l5.6 5.6-2.2 2.2-5.6-5.6z"/><path d="M19 15.5l2.5 2.5-2.5 2.5-2.5-2.5z"/>'),
   // keep formation: a tidy block of troops

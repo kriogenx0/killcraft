@@ -294,7 +294,7 @@ export function updCaster(u: Ent, dt: number): void {
   for (const s of spells) {
     if (!ready(u, s) || !knowsSpell(u.team, s)) continue;
     if (s !== 'freeze' && s !== 'douse' && (u.mana ?? 0) - SPELL[s].mana < reserve) continue;
-    if (SPELL[s].on === 'enemy' && u.stance === 'passive') continue;
+    if (SPELL[s].on === 'enemy' && (u.stance === 'passive' || u.stance === 'evade')) continue;
     const t = spellTarget(u, s);
     if (t) { cast(u, s, t); return; }
   }

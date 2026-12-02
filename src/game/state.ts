@@ -21,11 +21,16 @@ export type EntType = UnitType | BldType | 'source' | 'aether' | 'shard';
 /**
  * How a unit fights. There is only one way to move; the stance decides what happens on the way.
  * engage: stop to fight enemies it meets (the default) · skirmish: shoot on the move without
- * stopping · passive: never attack, and run away from armed enemies · tend (Workers only, their
- * default): never attack; when idle, build, repair and patch up what's nearby, then harvest.
+ * stopping · passive (Don't attack): never attack, and stay where it is, even when attacked · evade:
+ * never attack, and run away from attackers and armed enemies that come near (Alex, 2026-12-02: Don't
+ * attack stays still, Evade runs) · tend (Workers only, their default): never attack; when idle, build,
+ * repair and patch up what's nearby, then harvest. New stances go on the end (saves and snapshots keep the index).
  */
-export const STANCES = ['engage', 'skirmish', 'passive', 'tend'] as const;
+export const STANCES = ['engage', 'skirmish', 'passive', 'tend', 'evade'] as const;
 export type Stance = (typeof STANCES)[number];
+
+/** Stances that never attack: Don't attack, Evade, and the Workers' Fix & Harvest. */
+export const holdsFire = (s: Stance): boolean => s === 'passive' || s === 'evade' || s === 'tend';
 
 /**
  * The stance a new unit starts on: Workers fix, then harvest; everyone else Attack & Pursue (engage),
@@ -35,7 +40,8 @@ export type Stance = (typeof STANCES)[number];
  * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
  * separate When attacked setting: Move & attack follows orders ('hold': a move you gave is carried out
  * whatever attacks it, and idle it stands its ground, firing at what's in range) · Attack & Pursue
- * ('pursue': goes after whoever attacks it) · Don't attack ('evade': runs from attackers).
+ * ('pursue': goes after whoever attacks it) · Don't attack ('hold': stays put, never fighting back) ·
+ * Evade ('evade': runs from attackers).
  */
 export const REACTS = ['pursue', 'hold', 'evade'] as const;
 export type React = (typeof REACTS)[number];
@@ -47,7 +53,8 @@ export type React = (typeof REACTS)[number];
  */
 export function reactOf(u: Ent): React {
   if (u.react) return u.react;
-  if (u.stance === 'passive') return 'evade';
+  if (u.stance === 'evade') return 'evade';
+  if (u.stance === 'passive') return 'hold';
   // Workers and Harvesters run from danger and go back to work after (Alex, 2026-11-27, game/evade.ts)
   // (a Worker the player put on an attack mode acts on it instead)
   if (u.kind === 'unit' && unitDef(u).haul && (u.stance === 'tend' || !unitDef(u).weapon)) return 'evade';

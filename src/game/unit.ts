@@ -14,7 +14,7 @@ import { DIRS, adjTile, edgeDist, los, nearestFree, pathFor, pathTo } from './pa
 import { approach, canStep, cruise, followPath, holdingFormation, narrow, turnToward } from './move.ts';
 import { blockFighting } from './formation.ts';
 import { canBreach, enemyWallAt, wallInWay } from './breach.ts';
-import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, isFoe, lookRange, nearestThreat } from './combat.ts';
+import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, hitBy, isFoe, lookRange, nearestThreat } from './combat.ts';
 import { groupMove, orderFlee, orderMove, setOrder, arrive } from './order.ts';
 import { backSpot, inWard, wardOf } from './ward.ts';
 import { cloakedFrom, shardFor, wantsHome } from './aether.ts';
@@ -37,7 +37,7 @@ const busy = new WeakSet<Ent>();
 import { HEAL_RATE, HOSPITAL_HEAL } from '../data/era.ts';
 import { MACHINE_REPAIR, MEDIC_HEAL, MEDIC_RANGE, MEDIC_REACH, WORKER_BUILD, WORKER_HEAL, WORKER_REPAIR } from '../data/unit.ts';
 import { advanceSite, mend } from './building.ts';
-import { bldDef, isJet, reactOf } from './state.ts';
+import { bldDef, holdsFire, isJet, reactOf } from './state.ts';
 import { hasBuilding, lowPower } from './entity.ts';
 import { callSwarm, stone, updBee, updWild } from './creatures.ts';
 import { updDemon } from './hell.ts';
@@ -850,7 +850,7 @@ function updEscort(u: Ent, o: EscortOrder, dt: number): void {
   let tm = escortT.get(u);
   if (!tm) { tm = { scan: 0, path: 0 }; escortT.set(u, tm); }
   const fromWard = (e: Ent) => Math.hypot(e.x - w.x, e.y - w.y);
-  const fights = !!d.weapon && u.stance !== 'passive' && u.stance !== 'tend';
+  const fights = !!d.weapon && !holdsFire(u.stance);
   let t = valid(o.sub);
   if (t && (!fights || fromWard(t) > ESCORT_LEASH * TS || fromWard(u) > ESCORT_LEASH * TS || !isFoe(u, t))) t = null;
   if (!t && o.sub != null) { o.sub = null; u.path = null; u.goal = null; }
@@ -950,7 +950,7 @@ function act(u: Ent, dt: number): void {
       // its group's wounded first (from further off), then anyone's; with nobody to heal, it keeps up with its group
       const t = hurtWard(u) ?? woundedNear(u, d.sight * TS);
       if (t) { setOrder(u, { t: 'heal', tgt: t.id, ox: u.x, oy: u.y, sent: false }); return; }
-      if (u.stance !== 'passive' && keepUp(u)) return;
+      if (u.stance !== 'passive' && u.stance !== 'evade' && keepUp(u)) return;
     }
     // a Worker sent to draw Aether stands at its deposit until it carries a full load, banks it, and goes back;
     // Aether dropped by the fallen nearby is quicker to take than drawing, so it fetches that first
@@ -965,24 +965,27 @@ function act(u: Ent, dt: number): void {
       else return; // drawing
     }
     // an idle Worker fetches dropped Aether nearby, and takes what it carries home to bank
-    if (u.type === 'worker' && (u.stance !== 'passive' || !nearestThreat(u, Math.min(d.sight, 7)))) {
+    if (u.type === 'worker' && (u.stance !== 'evade' || !nearestThreat(u, Math.min(d.sight, 7)))) {
       const s = shardFor(u, SHARD_PULL); // dropped Aether comes before anything else
       if (s) { orderMove(u, tileOf(s.x), tileOf(s.y)); return; }
       const home = u.ae ? dropAt(u, AETHER_BANKS) : null;
       if (home && edgeDist(u, home) > AETHER_BANK_REACH * TS * 0.8) { const t = adjTile(home, u, false); if (t) { orderMove(u, t[0], t[1]); return; } }
     }
     // fix, then harvest: an idle Worker first builds, repairs and patches up whatever needs it nearby
-    // (a passive one only when no enemy is about), and only then goes back to gathering
+    // (an evading one only when no enemy is about), and only then goes back to gathering
     if (u.type === 'worker' && fixNext(u)) return;
     // a Worker only fights back, or an enemy that comes right up to it
-    const foe = u.stance === 'passive' || u.stance === 'tend' || !d.weapon ? null : isHarvester(u) ? attacker(u) ?? acquire(u, 2) : attacker(u) ?? acquire(u, lookRange(u));
+    const foe = holdsFire(u.stance) || !d.weapon ? null : isHarvester(u) ? attacker(u) ?? acquire(u, 2) : attacker(u) ?? acquire(u, lookRange(u));
     // an evader that was just hit keeps away from whoever hit it rather than taking it on
-    const hitter = reactOf(u) === 'evade' ? attacker(u) : null;
+    // (on Evade: anyone still hitting it, even what it couldn't hit back)
+    const hitter = reactOf(u) === 'evade' ? attacker(u) ?? (u.stance === 'evade' ? hitBy(u) : null) : null;
     if (hitter && !isHarvester(u)) { orderFlee(u, hitter); return; }
-    // a passive unit set to evade runs from enemies, but a gatherer sticks to its work with them about
-    const threat = u.stance === 'passive' && reactOf(u) === 'evade' && !isHarvester(u) ? nearestThreat(u, Math.min(d.sight, 7)) : null;
+    // a unit on Evade keeps running until no armed enemy is in sight and nothing is hitting it
+    // (Alex, 2026-12-02), but a gatherer sticks to its work with them about
+    const threat = u.stance === 'evade' && reactOf(u) === 'evade' && !isHarvester(u) ? nearestThreat(u, d.sight) : null;
     if (threat) orderFlee(u, threat);
-    else if (u.stance === 'passive' && !isHarvester(u)) { /* nothing to do */ } else if (foe) {
+    // Don't attack: it stays where it was left, whatever comes at it (Alex, 2026-12-02)
+    else if ((u.stance === 'passive' || u.stance === 'evade') && !isHarvester(u)) { /* nothing to do */ } else if (foe) {
       setOrder(u, { t: 'attack', tgt: foe.id, auto: true, ox: u.x, oy: u.y });
     } else if (isHarvester(u)) {
       // nothing left to fix: after a moment's pause, go and gather what the side needs most
@@ -1026,7 +1029,7 @@ function act(u: Ent, dt: number): void {
         fireOnTheMove(u, dt);
         break;
       }
-      if (u.stance === 'passive' || u.stance === 'tend' || !d.weapon || o.flee) {
+      if (holdsFire(u.stance) || !d.weapon || o.flee) {
         // (and in a formation block while some of it fights: it goes to the wounded, and falls back in
         // once the fight is over)
         if (u.type === 'medic' && !o.pat && o.fid != null) {

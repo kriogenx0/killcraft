@@ -189,13 +189,13 @@ function otherFoesInReach(s: Ent, t: Ent, wt: WeaponType, n: number, arc = Math.
 /** How long (s) a unit remembers who hit it. */
 const FOE_MEMORY = 4;
 
-/** The enemy that is attacking this unit, if it hit lately and can be fought back. */
 /** Whoever hit `u` lately, whether or not `u` can answer it (a Minotaur hit by a Griffin can't). */
 export function hitBy(u: Ent): Ent | null {
   const f = valid(u.foe);
   return f && G.gameT - u.foeT <= FOE_MEMORY && isFoe(u, f) ? f : null;
 }
 
+/** The enemy that is attacking this unit, if it hit lately and can be fought back. */
 export function attacker(u: Ent): Ent | null {
   const f = valid(u.foe);
   // a dug-in gun can't answer an attacker inside its minimum range (it backs off from one it's already fighting)
@@ -398,11 +398,11 @@ export function fireOnTheMove(u: Ent, dt: number): void {
   if (aim(u, t, dt, d.turret) && u.cd <= 0 && dugIn(u)) { u.cd = w.cd; fire(u, d.weapon, t); }
 }
 
-/** The nearest armed enemy unit within a radius (tiles), for passive units to run from. */
+/** The nearest armed enemy unit within a radius (tiles), for units on Evade to run from. */
 export function nearestThreat(u: Ent, radiusTiles: number): Ent | null {
   let best: Ent | null = null, bd = radiusTiles * TS;
   for (const e of G.ents) {
-    if (e.dead || e.kind !== 'unit' || !hostile(e.team, u.team) || !unitDef(e).weapon) continue;
+    if (e.dead || e.kind !== 'unit' || !hostile(e.team, u.team) || !unitDef(e).weapon || cloakedFrom(e, u.team)) continue;
     const dist = Math.hypot(e.x - u.x, e.y - u.y);
     if (dist < bd) { bd = dist; best = e; }
   }
