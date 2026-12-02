@@ -323,20 +323,94 @@ function wallWanted(team: number, can: readonly string[]): BldType | null {
 }
 
 /**
- * A short stretch of wall across the approach from the enemy, a few tiles out from the yard, kept
- * off ore and clear of other structures so harvesters and new units can still get around it.
+ * Where the enemy's army would come at the base from: the point where the walking route from the
+ * foe's Town Hall (or the middle of the map, with no foe in sight) first gets within `r` tiles of
+ * the yard. Following the real route, not a straight line, puts walls on the side the attack comes
+ * from even when a lake or a cliff sends it round. Returns the bearing (radians) from the yard.
  */
-function wallSite(team: number, yard: Ent, foe: Ent | undefined): [Tile, Tile] | null {
-  for (let k = 0; k < 300; k++) {
-    const a = (foe ? Math.atan2(foe.y - yard.y, foe.x - yard.x) : Math.random() * Math.PI * 2) + (Math.random() - 0.5) * 2.4;
-    const rad = 5 + Math.random() * (3 + k / 60), cx = yard.x / TS + Math.cos(a) * rad, cy = yard.y / TS + Math.sin(a) * rad;
-    const px = -Math.sin(a), py = Math.cos(a), half = (AI_WALL_RUN - 1) / 2;
-    const x0 = Math.round(cx - px * half), y0 = Math.round(cy - py * half), x1 = Math.round(cx + px * half), y1 = Math.round(cy + py * half);
-    const line = wallLine(x0, y0, x1, y1);
-    if (line.length < 2) continue;
-    const ok = line.every(([x, y]) => canPlace(x, y, 1, team, false, true) && G.ore[y * MW + x] <= 0 && clearAround(x, y));
-    if (ok && !sealsIn(team, yard, line.map(([x, y]) => y * MW + x))) return [line[0], line[line.length - 1]];
+function approachBearing(team: number, yard: Ent, foe: Ent | undefined, r: number): number {
+  const cx = yard.tx + yard.w / 2, cy = yard.ty + yard.h / 2;
+  const [fx, fy] = foe ? [foe.tx + (foe.w >> 1), foe.ty + (foe.h >> 1)] : [MW >> 1, MH >> 1];
+  const path = findPath(fx, fy, Math.floor(cx), Math.floor(cy));
+  for (const [x, y] of path) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r) return Math.atan2(y + 0.5 - cy, x + 0.5 - cx);
+  return Math.atan2(fy + 0.5 - cy, fx + 0.5 - cx);
+}
+
+/** How far out (tiles from the yard's middle) the side's structures reach toward a bearing: walls go past them. */
+function baseReach(team: number, yard: Ent, bearing: number): number {
+  const cx = yard.tx + yard.w / 2, cy = yard.ty + yard.h / 2;
+  let r = 0;
+  for (const e of G.ents) {
+    if (e.dead || e.team !== team || e.kind !== 'bld' || isWall(e.type)) continue;
+    const dx = e.tx + e.w / 2 - cx, dy = e.ty + e.h / 2 - cy, d = Math.hypot(dx, dy);
+    // only the part of the base facing the approach, and not far-off expansions
+    if (d > 16 || (d > 0 && (dx * Math.cos(bearing) + dy * Math.sin(bearing)) / d < 0.5)) continue;
+    r = Math.max(r, d + Math.max(e.w, e.h) / 2);
   }
+  return r;
+}
+
+/** Is there ore, oil or salvage within `n` tiles of this one, or on it: Workers come and go there. */
+function nearDig(x: number, y: number, n: number): boolean {
+  for (let j = y - n; j <= y + n; j++)
+    for (let i = x - n; i <= x + n; i++) {
+      if (i < 0 || j < 0 || i >= MW || j >= MH) continue;
+      const k = j * MW + i;
+      if (G.ore[k] > 0 || G.oilField[k] > 0 || G.scrap[k]) return true;
+    }
+  return false;
+}
+
+/**
+ * Would a wall on this tile stand between the base and what its Workers gather: ore, oil or salvage
+ * lying farther out along the bearing from the yard (ux, uy), so every trip home walks round it.
+ */
+function cutsOffDig(x: number, y: number, ux: number, uy: number): boolean {
+  for (let k = 1; k <= 6; k++) {
+    const i = Math.round(x + ux * k), j = Math.round(y + uy * k);
+    if (i < 0 || j < 0 || i >= MW || j >= MH) break;
+    const t = j * MW + i;
+    if (G.ore[t] > 0 || G.oilField[t] > 0 || G.scrap[t]) return true;
+  }
+  return false;
+}
+
+/**
+ * A stretch of wall in the side's defensive line: an arc just outside the base, centred on where the
+ * enemy's route comes in, each stretch running across the approach (tangent to the arc). The first
+ * stretch goes straight across the route; later ones take the next places either side, leaving a
+ * two-tile gate between stretches for the side's own troops. Never on or in front of ore, oil or
+ * salvage (that would make every Worker trip go round it), clear of other structures, and never
+ * shutting anything of the side's in.
+ */
+/** The enemy base walls face: the side's chosen foe's Town Hall, else the nearest hostile one, else any hostile building. */
+function wallFoe(team: number, yard: Ent): Ent | undefined {
+  const theirs = (e: Ent) => !e.dead && e.kind === 'bld' && !isWall(e.type) && (ais[team].foe >= 0 ? e.team === ais[team].foe : hostile(e.team, team));
+  const dist = (e: Ent) => Math.hypot(e.tx - yard.tx, e.ty - yard.ty);
+  const halls = G.ents.filter((e) => theirs(e) && e.type === 'yard').sort((a, b) => dist(a) - dist(b));
+  return halls[0] ?? G.ents.filter(theirs).sort((a, b) => dist(a) - dist(b))[0];
+}
+
+function wallSite(team: number, yard: Ent, foe: Ent | undefined): [Tile, Tile] | null {
+  const cx = yard.tx + yard.w / 2, cy = yard.ty + yard.h / 2;
+  const bearing = approachBearing(team, yard, foe, 10);
+  const r0 = Math.max(6, Math.ceil(baseReach(team, yard, bearing) + 2.5)), half = (AI_WALL_RUN - 1) / 2;
+  // no more than about 80 degrees either side: walls round the back of the base guard nothing. Each
+  // place along the arc tries a little farther out before the next place: one line, not rows of them
+  for (const slot of [0, 1, -1, 2, -2])
+    for (const dr of [0, 1, 2, -1, 3, 4, 5, 6]) {
+      const r = r0 + dr, a = bearing + slot * (AI_WALL_RUN + 2.5) / r;
+      const ux = Math.cos(a), uy = Math.sin(a);
+      // across the approach, snapped to one of the eight directions so the stretch is a clean line
+      const ta = Math.round(Math.atan2(ux, -uy) / (Math.PI / 4)) * (Math.PI / 4), px = Math.cos(ta), py = Math.sin(ta);
+      for (const shift of [0, 1, -1]) {
+        const mx = cx + ux * r + px * shift, my = cy + uy * r + py * shift;
+        const line = wallLine(Math.round(mx - px * half), Math.round(my - py * half), Math.round(mx + px * half), Math.round(my + py * half));
+        if (line.length < AI_WALL_RUN - 1) continue;
+        const ok = line.every(([x, y]) => canPlace(x, y, 1, team, false, true) && !nearDig(x, y, 1) && !cutsOffDig(x, y, ux, uy) && clearAround(x, y));
+        if (ok && !sealsIn(team, yard, line.map(([x, y]) => y * MW + x)) && buildable(line)) return [line[0], line[line.length - 1]];
+      }
+    }
   return null;
 }
 
@@ -397,6 +471,18 @@ function reachableFromYard(team: number, yard: Ent, extra: number[]): number {
   }
   for (const i of extra) ex[i] = 0;
   return n;
+}
+
+/**
+ * Can a Worker from the yard walk up beside every one of these wall tiles, with the wall itself up?
+ * Uses the flood fill sealsIn just ran with them blocked. A segment wedged in among trees or rock was
+ * left a site nobody could reach, and Workers kept looking for a way to it all game.
+ */
+function buildable(tiles: Tile[]): boolean {
+  return tiles.every(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+    const i = x + dx, j = y + dy;
+    return i >= 0 && j >= 0 && i < MW && j < MH && fillSeen[j * MW + i] === 1;
+  }));
 }
 
 /** Would blocking these tiles shut any of the side's own units or structures off from its yard? */
@@ -717,7 +803,7 @@ function construction(team: number): void {
   if (!affordKeeping(team, t)) { ais[team].reserve = costOf(t); ais[team].reserveWood = priceOf(t).wood; aiNote(team, `saving for ${label(t)} (${shortOf(team, t)})`, `save ${t}`); return; }
   if (isWall(t)) {
     const own = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'bld');
-    const yard = own.find((e) => e.type === 'yard') ?? own[0], foe = G.ents.find((e) => !e.dead && e.kind === 'bld' && (ais[team].foe >= 0 ? e.team === ais[team].foe : hostile(e.team, team)));
+    const yard = own.find((e) => e.type === 'yard') ?? own[0], foe = yard && wallFoe(team, yard);
     const line = yard ? wallSite(team, yard, foe) : null;
     // nowhere to put a stretch: give up on walls for a while rather than hold up the base
     if (!line || !startSite(team, t, line[0][0], line[0][1], line[1][0], line[1][1])) { wallPause[team] = G.gameT + WALL_RETRY; aiNote(team, `no room for ${label(t)} line: walls wait`); }
