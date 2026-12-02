@@ -388,14 +388,15 @@ function ballista(team: number): { head: THREE.Group; bolt: THREE.Group } {
   return { head, bolt };
 }
 
-/** Watchtower: a round stone tower with a ballista on its battlements. */
+/** Watchtower: a round stone tower with a ballista on its flat-topped parapet. */
 function watchtower(L: Look): Model {
   const root = new THREE.Group(), parts: Parts = {}, team = L.team, W = L.wall;
   root.add(mesh(cyl(0.44, 0.46, 0.05, 14), M.dirt(), 0, 0.025, 0));
   root.add(mesh(lathe([[0.4, 0], [0.36, 0.25], [0.31, 0.6], [0.3, 1.0]], 14), W, 0, 0.04, 0));
   root.add(mesh(cyl(0.36, 0.3, 0.1, 14), M.darkStone(), 0, 1.07, 0)); // corbels
   root.add(mesh(cyl(0.36, 0.36, 0.16, 14), W, 0, 1.2, 0));
-  ringMerlons(root, 0, 0, 0.33, 1.28, 10, W);
+  // a flat parapet top (no merlons): a coping lip around the rim
+  root.add(mesh(cyl(0.375, 0.375, 0.03, 14), M.darkStone(), 0, 1.275, 0));
   root.add(mesh(cyl(0.3, 0.3, 0.02, 14), M.darkWood(), 0, 1.285, 0));
   for (const y of [0.35, 0.75]) root.add(mesh(lathe([[0.385 - y * 0.1, 0], [0.38 - y * 0.1, 0.03]], 14), M.darkStone(), 0, 0.04 + y, 0));
   door(root, 0, 0.04, 0.395, 0.16, 0.3);

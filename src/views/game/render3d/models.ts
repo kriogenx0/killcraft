@@ -2358,7 +2358,7 @@ function smoothTower(team: number): Model {
   m.root.traverse((o) => {
     if (o instanceof THREE.Mesh && !keep.has(o)) o.material = swap.get(o.material as THREE.Material) ?? o.material;
   });
-  // a top: a flat concrete roof over the battlements on four steel posts, with a team band, a light and a mast
+  // a top: a flat concrete roof over the parapet on four steel posts, with a team band, a light and a mast
   const y = 1.44, r = 0.27;
   for (const a of [0.4, 0.4 + Math.PI / 2, 0.4 + Math.PI, 0.4 + Math.PI * 1.5]) m.root.add(mesh(cyl(0.012, 0.012, 0.38, 6), M.steel(), Math.cos(a) * r, y + 0.19, Math.sin(a) * r));
   m.root.add(mesh(cyl(0.4, 0.38, 0.06, 20), smooth, 0, y + 0.41, 0));
@@ -2424,7 +2424,7 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
     return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team, 0))) : modernHospital(team)));
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
-  // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  // Industrial keeps the stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
   if (type === 'derrick' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => industrial(derrick(team)));
   if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? smoothTower(team) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {
