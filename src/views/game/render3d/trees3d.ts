@@ -43,8 +43,32 @@ function shaded(g: THREE.BufferGeometry, lo: number, hi: number, dark = 0.55): T
 }
 
 function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  return mergeGeometries(parts.map((p) => p.toNonIndexed())) ?? parts[0];
+  return solid(mergeGeometries(parts.map((p) => p.toNonIndexed())) ?? parts[0].toNonIndexed());
 }
+
+/**
+ * Drop the triangles with no area (a cone's side comes with one squashed flat at the tip per
+ * segment): they draw nothing but are still worked through in every pass, for every tree.
+ */
+function solid(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const pos = g.attributes.position, keep: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    if (b.sub(a).cross(c.sub(a)).lengthSq() > 1e-12) keep.push(t);
+  }
+  if (keep.length * 3 === pos.count) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(g.attributes)) {
+    const n = attr.itemSize, src = attr.array, arr = new (src.constructor as Float32ArrayConstructor)(keep.length * 3 * n);
+    keep.forEach((t, k) => arr.set(src.subarray(t * n, (t + 3) * n), k * 3 * n));
+    out.setAttribute(name, new THREE.BufferAttribute(arr, n, attr.normalized));
+  }
+  return out;
+}
+
+/** A layer of a conifer (its base shows as the dark ridge under the tier above, and casts the shadow). */
+const tier = (r: number, h: number, seg: number, y: number): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, seg).translate(0, y, 0);
 
 /** Lumpy blob for a broadleaf crown. */
 function blob(r: number, x: number, y: number, z: number, seed: number): THREE.BufferGeometry {
@@ -53,16 +77,16 @@ function blob(r: number, x: number, y: number, z: number, seed: number): THREE.B
 
 const LEAVES: Record<Kind, () => THREE.BufferGeometry> = {
   pine: () => shaded(merged([
-    new THREE.ConeGeometry(0.46, 0.55, 18).translate(0, 0.5, 0),
-    new THREE.ConeGeometry(0.38, 0.5, 18).translate(0, 0.78, 0),
-    new THREE.ConeGeometry(0.29, 0.45, 16).translate(0, 1.03, 0),
-    new THREE.ConeGeometry(0.18, 0.4, 14).translate(0, 1.27, 0),
+    tier(0.46, 0.55, 18, 0.5),
+    tier(0.38, 0.5, 18, 0.78),
+    tier(0.29, 0.45, 16, 1.03),
+    tier(0.18, 0.4, 14, 1.27),
   ]), 0.25, 1.4),
   fir: () => shaded(merged([
-    new THREE.ConeGeometry(0.34, 0.6, 16).translate(0, 0.55, 0),
-    new THREE.ConeGeometry(0.28, 0.55, 16).translate(0, 0.9, 0),
-    new THREE.ConeGeometry(0.2, 0.5, 14).translate(0, 1.22, 0),
-    new THREE.ConeGeometry(0.11, 0.42, 12).translate(0, 1.5, 0),
+    tier(0.34, 0.6, 16, 0.55),
+    tier(0.28, 0.55, 16, 0.9),
+    tier(0.2, 0.5, 14, 1.22),
+    tier(0.11, 0.42, 12, 1.5),
   ]), 0.3, 1.7),
   oak: () => shaded(merged([
     blob(0.38, 0, 0.82, 0, 1), blob(0.28, 0.24, 0.7, 0.1, 2), blob(0.29, -0.22, 0.68, -0.08, 3),
