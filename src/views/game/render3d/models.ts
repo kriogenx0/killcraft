@@ -141,12 +141,21 @@ const skirt = (y0: number, y1: number, flare: number, out = 0.006) => {
   return loft([[y0, x + flare * 0.8, z + flare], [y1, x + out * 2, z + out * 2]], 10, 2.2);
 };
 
+/**
+ * A soldier's leg hanging from the hip: [y, depth (x), width (z), x offset]. A full thigh narrowing
+ * to the knee (a touch forward), the calf swelling out behind it, then a slim ankle into the boot.
+ */
+const LEG = loft([
+  [-0.18, 0.046, 0.046, 0.002], [-0.15, 0.05, 0.05, -0.002], [-0.124, 0.066, 0.06, -0.007], [-0.097, 0.056, 0.052, 0.003],
+  [-0.07, 0.068, 0.062, 0.002], [-0.032, 0.08, 0.072], [0, 0.078, 0.074],
+], 12);
+
 /** A soldier about 0.62 tall: legs and arms swing from hip and shoulder pivots. */
 function soldier(look: SoldierLook): Model {
   const root = new THREE.Group(), parts: Parts = {};
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
-    const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
+    const leg = group(0, 0.21, side * 0.05, mesh(LEG, look.legs));
     // a rounded boot: round heel and toe, oval shaft
     leg.add(mesh(shoe(0.116, 0.072, 0.05, 0.072), look.boots, 0, -0.222, 0));
     parts[name] = leg;
