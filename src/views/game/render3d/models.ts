@@ -1310,25 +1310,45 @@ function refinery(team: number): Model {
   return { root, parts: { flue0: flue }, height: 1.5 };
 }
 
-function barracks(team: number): Model {
+/**
+ * Barracks, Industrial: a Quonset hut raised on a brick knee wall (`rise`, Alex wanted the Barracks
+ * taller), with roof vents. The Industrial Hospital reuses it at its old low height (rise 0).
+ */
+function barracks(team: number, rise = 0.32): Model {
   const root = new THREE.Group(), parts: Parts = {};
-  const tm = teamMat(team), olive = M.olive();
+  const tm = teamMat(team), olive = M.olive(), y0 = 0.06 + rise;
   root.add(pad(2));
   kerb(root, 2);
+  // knee wall (concrete here, brick once industrial() dresses it) with a capping course and small windows
+  if (rise > 0) {
+    root.add(mesh(box(1.16, rise, 1.4), M.concrete(), 0, 0.06 + rise / 2, -0.12));
+    root.add(mesh(box(1.2, 0.03, 1.44), M.lightConcrete(), 0, y0, -0.12));
+    for (const side of [-1, 1]) for (const z of [-0.55, -0.1, 0.3]) root.add(mesh(box(0.02, 0.1, 0.16), M.window(), side * 0.585, 0.06 + rise * 0.55, z));
+  }
   // Quonset hut with ribs, side windows and a front wall
-  root.add(mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.4, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), olive, 0, 0.06, -0.12));
-  root.add(mesh(new THREE.CircleGeometry(0.58, 16, 0, Math.PI), olive, 0, 0.06, 0.58));
-  for (let i = 0; i < 6; i++) root.add(mesh(torus(0.585, 0.014, Math.PI, 3, 16), M.darkSteel(), 0, 0.06, -0.8 + i * 0.27));
-  for (const side of [-1, 1]) for (const z of [-0.5, 0, 0.35]) root.add(rot(mesh(box(0.02, 0.1, 0.14), M.window(), side * 0.43, 0.45, z), 0, 0, side * 0.74));
-  // door with a frame, canopy and steps
-  root.add(mesh(box(0.3, 0.38, 0.03), M.darkWood(), 0, 0.25, 0.6));
-  root.add(mesh(box(0.36, 0.03, 0.04), M.darkSteel(), 0, 0.45, 0.6));
-  for (const x of [-0.165, 0.165]) root.add(mesh(box(0.03, 0.4, 0.04), M.darkSteel(), x, 0.26, 0.6));
-  root.add(rot(mesh(box(0.44, 0.02, 0.16), tm, 0, 0.5, 0.67), 0.25, 0, 0));
+  root.add(mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.4, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), olive, 0, y0, -0.12));
+  root.add(mesh(new THREE.CircleGeometry(0.58, 16, 0, Math.PI), olive, 0, y0, 0.58));
+  for (let i = 0; i < 6; i++) root.add(mesh(torus(0.585, 0.014, Math.PI, 3, 16), M.darkSteel(), 0, y0, -0.8 + i * 0.27));
+  for (const side of [-1, 1]) for (const z of [-0.5, 0, 0.35]) root.add(rot(mesh(box(0.02, 0.1, 0.14), M.window(), side * 0.43, rise + 0.45, z), 0, 0, side * 0.74));
+  // roof ventilators along the ridge
+  if (rise > 0) for (const z of [-0.6, 0.1]) {
+    root.add(mesh(cyl(0.05, 0.05, 0.12, 8), M.darkSteel(), 0, y0 + 0.62, z));
+    root.add(mesh(cone(0.08, 0.06, 8), M.darkSteel(), 0, y0 + 0.71, z));
+  }
+  // tall double door with a frame, canopy and steps
+  const dh = 0.38 + rise;
+  root.add(mesh(box(0.3, dh, 0.03), M.darkWood(), 0, 0.06 + dh / 2, 0.6));
+  if (rise > 0) root.add(mesh(box(0.012, dh, 0.035), M.darkSteel(), 0, 0.06 + dh / 2, 0.6));
+  root.add(mesh(box(0.36, 0.03, 0.04), M.darkSteel(), 0, 0.07 + dh, 0.6));
+  for (const x of [-0.165, 0.165]) root.add(mesh(box(0.03, dh + 0.02, 0.04), M.darkSteel(), x, 0.07 + dh / 2, 0.6));
+  root.add(rot(mesh(box(0.44, 0.02, 0.16), tm, 0, rise + 0.5, 0.67), 0.25, 0, 0));
   root.add(mesh(box(0.34, 0.04, 0.1), M.concrete(), 0, 0.08, 0.66));
-  root.add(mesh(sph(0.02, 6, 4), M.lamp(), 0, 0.52, 0.62));
-  for (const x of [-0.35, 0.35]) root.add(mesh(box(0.16, 0.12, 0.02), M.window(), x, 0.3, 0.59));
-  root.add(mesh(box(1.18, 0.05, 0.03), tm, 0, 0.5, 0.59));
+  root.add(mesh(sph(0.02, 6, 4), M.lamp(), 0, rise + 0.52, 0.62));
+  for (const x of [-0.35, 0.35]) {
+    root.add(mesh(box(0.16, 0.12, 0.02), M.window(), x, rise + 0.3, 0.59));
+    if (rise > 0) root.add(mesh(box(0.16, 0.1, 0.02), M.window(), x, 0.06 + rise * 0.55, 0.59));
+  }
+  root.add(mesh(box(1.18, 0.05, 0.03), tm, 0, rise + 0.5, 0.59));
   // sandbag walls, two courses, staggered
   for (const z of [0.86, -0.88]) for (let i = 0; i < 7; i++) {
     root.add(mesh(box(0.16, 0.08, 0.1), M.sandbag(), -0.75 + i * 0.25, 0.1, z));
@@ -1342,13 +1362,13 @@ function barracks(team: number): Model {
   root.add(mesh(box(0.3, 0.04, 0.04), M.darkWood(), 0.6, 0.3, 0.68));
   for (let i = 0; i < 4; i++) root.add(rot(mesh(box(0.012, 0.26, 0.02), M.gun(), 0.48 + i * 0.08, 0.2, 0.7), 0.15, 0, 0));
   // flagpole with a finial
-  root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, 0.75));
-  root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, 0.75));
+  root.add(mesh(cyl(0.015, 0.015, 1.3 + rise, 6), M.steel(), 0.85, 0.65 + rise / 2, 0.75));
+  root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31 + rise, 0.75));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, 0.75));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, 0.75);
+  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18 + rise, 0.75);
   parts.flag = flag;
   root.add(flag);
-  return { root, parts, height: 1.3 };
+  return { root, parts, height: 1.3 + rise };
 }
 
 function factory(team: number): Model {
@@ -2170,18 +2190,18 @@ function modernDepot(team: number): Model {
 }
 
 /**
- * Barracks, Modern: a two-storey concrete barrack block with a glass entrance under a team canopy,
+ * Barracks, Modern: a three-storey concrete barrack block with a glass entrance under a team canopy,
  * rooftop plant and a radio mast, a sentry box with a boom gate, jersey barriers and a flag.
  */
 function modernBarracks(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
   root.add(pad(2));
   kerb(root, 2);
-  const bx = -0.15, bz = -0.42, w = 1.45, h = 0.78, d = 0.7, front = bz + d / 2 + 0.005;
+  const bx = -0.15, bz = -0.42, w = 1.45, h = 1.15, d = 0.7, front = bz + d / 2 + 0.005;
   root.add(mesh(box(w, h, d), M.concrete(), bx, 0.06 + h / 2, bz));
   root.add(mesh(box(w + 0.04, 0.06, d + 0.04), M.lightConcrete(), bx, 0.06 + h + 0.03, bz)); // parapet
-  root.add(mesh(box(w + 0.01, 0.03, d + 0.01), mat('#9a968c', { rough: 0.95, tex: 'concrete' }), bx, 0.06 + h * 0.5, bz)); // floor band
-  for (const y of [0.25, 0.62]) {
+  for (const f of [1, 2]) root.add(mesh(box(w + 0.01, 0.03, d + 0.01), mat('#9a968c', { rough: 0.95, tex: 'concrete' }), bx, 0.06 + (h * f) / 3, bz)); // floor bands
+  for (const y of [0.25, 0.62, 0.99]) {
     windows(root, bx - 0.55, bx - 0.15, 3, y, front, 0.1, 0.1);
     windows(root, bx + 0.25, bx + 0.6, 3, y, front, 0.1, 0.1);
   }
@@ -2191,7 +2211,7 @@ function modernBarracks(team: number): Model {
   root.add(mesh(box(0.4, 0.035, 0.22), tm, bx + 0.05, 0.4, front + 0.11));
   for (const s of [-1, 1]) root.add(mesh(cyl(0.012, 0.012, 0.34, 6), M.steel(), bx + 0.05 + s * 0.17, 0.23, front + 0.2));
   root.add(mesh(box(0.3, 0.03, 0.12), M.lightConcrete(), bx + 0.05, 0.075, front + 0.06));
-  root.add(rot(mesh(cyl(0.07, 0.07, 0.015, 12), tm, bx - 0.35, 0.62, front + 0.01), Math.PI / 2, 0, 0)); // crest on the upper floor... over the windows' gap
+  root.add(rot(mesh(cyl(0.07, 0.07, 0.015, 12), tm, bx - 0.35, 0.99, front + 0.01), Math.PI / 2, 0, 0)); // crest on the top floor
   // roof: plant, a stair hut, a radio mast
   roofKit(root, bx - 0.3, 0.06 + h + 0.06, bz - 0.1);
   root.add(mesh(box(0.25, 0.18, 0.22), M.lightConcrete(), bx + 0.45, 0.06 + h + 0.15, bz - 0.1));
@@ -2212,13 +2232,13 @@ function modernBarracks(team: number): Model {
   for (let i = 0; i < 3; i++) root.add(mesh(box(0.14, 0.07, 0.09), M.sandbag(), 0.62 + (i % 2) * 0.05, 0.1 + Math.floor(i / 2) * 0.07, 0.2 + (i % 2 ? 0 : 0.08)));
   parkedCar(root, -0.75, 0.38, M.olive());
   // flagpole
-  root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, -0.05));
-  root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, -0.05));
+  root.add(mesh(cyl(0.015, 0.015, 1.7, 6), M.steel(), 0.85, 0.85, -0.05));
+  root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.71, -0.05));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, -0.05));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, -0.05);
+  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.58, -0.05);
   parts.flag = flag;
   root.add(flag);
-  return { root, parts, height: 1.3 };
+  return { root, parts, height: 1.75 };
 }
 
 /**
@@ -2349,7 +2369,7 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
   if (type === 'hospital') {
     // Medieval: its own infirmary chapel; later ages: a barracks-sized ward told apart by the red cross out front
     if (lk <= 1) return cached(`b:${type}:${team}:${lk}`, () => infirmary(team, lk === 1));
-    return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team))) : modernHospital(team)));
+    return cached(`b:${type}:${team}:${lk}`, () => (lk === 2 ? hospital(industrial(barracks(team, 0))) : modernHospital(team)));
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
   // Industrial keeps the battlemented stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
