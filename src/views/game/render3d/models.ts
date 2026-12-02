@@ -772,7 +772,7 @@ function artillery(team: number): Model {
  * times): Medieval a team-coloured hooded cowl over a wool tunic and hose; Industrial a flat cap,
  * waistcoat and neckerchief over a rolled-sleeve shirt; Modern a hard hat with a lamp, overalls
  * and gloves. All of them carry a pick (mining), a hammer (building and repairing: it hangs on the
- * belt until then) and a pouch, and carry what they gather on the shoulder.
+ * belt until then), a pouch, and a wicker basket on the back that fills with what they gather.
  */
 function worker(team: number, age = 0): Model {
   const tm = teamMat(team), td = teamMat(team, 'd');
@@ -833,8 +833,11 @@ function worker(team: number, age = 0): Model {
     mesh(box(0.05, 0.026, 0.026), M.iron(), 0, 0.068, 0)); // head
   m.parts.beltHammer = belted;
   r.add(belted);
-  // no basket (Alex, 2026-12-02): what it gathers rides on its left shoulder, and only while it carries some
-  const heap = mesh(gem(0.05, 1, 1, 1, 1), M.ore(), -0.01, 0.46, -0.1);
+  // wicker basket on the back with leather straps, heaped with ore as it fills
+  r.add(mesh(turned([[0, 0], [0.055, 0], [0.07, 0.14], [0.064, 0.14], [0, 0.1]], 8), M.wattle(), -0.11, 0.29, 0));
+  r.add(mesh(turned([[0.07, 0.13], [0.075, 0.13], [0.075, 0.145], [0.068, 0.145]], 8), M.leather(), -0.11, 0.29, 0)); // rim
+  for (const z of [-0.05, 0.05]) r.add(rod([-0.06, 0.41, z], [-0.08, 0.31, z], 0.007, M.leather(), 4));
+  const heap = mesh(gem(0.05, 1, 1, 1, 1), M.ore(), -0.11, 0.43, 0);
   m.parts.heap = heap;
   r.add(heap);
   // a pick held in the right fist: the haft runs through the hand (gripped near its butt) and

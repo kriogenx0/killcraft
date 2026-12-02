@@ -194,7 +194,7 @@ export function hammerSwing(t: number): number {
   return lerp(HAMMER_DOWN, HAMMER_UP, r * r * (3 - 2 * r)); // back up for the next
 }
 
-/** What a Worker's shoulder load looks like for each resource (shared, cached materials). */
+/** What a Worker's basket looks like holding each resource (shared, cached materials). */
 // wood a deep reddish brown so it stands out against the wicker; oil glossy black
 const CARGO_MAT: Record<Cargo, () => THREE.Material> = { ore: M.ore, wood: () => mat('#6b3414', { rough: 0.9, tex: 'wood', flat: true }), oil: () => mat('#0c0b0a', { rough: 0.12, metal: 0.4 }) };
 
@@ -263,7 +263,7 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
       recoil(P.gun, atk > 0 ? (1 - atk) * 0.08 : 0);
       break;
     case 'worker': {
-      // the load on its shoulder shows what it carries: gold ore, logs, or black oil, growing to a full load
+      // the basket shows what's in it: gold ore, logs, or black oil, filling to a full load of that
       const cargo = e.cargo ?? 'ore', load = Math.min(1, e.carry / (cargo === 'wood' ? WOOD_LOAD : loadOf(e)));
       P.heap.visible = load > 0.02;
       // heaped up over the rim, so what's in it shows from any side
