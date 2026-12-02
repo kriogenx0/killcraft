@@ -25,6 +25,7 @@ import { tube } from './beast_kit.ts';
 import { XBOW } from './crossbow3d.ts';
 import { GRENADE_GUN } from './grenadier3d.ts';
 import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
+import { addAll, emblem, emblemKey, flagEmblems, only } from './emblem3d.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
 export type { Model } from './model_kit.ts';
@@ -35,8 +36,16 @@ const templates = new Map<string, Model>();
 
 /** Build a model once per key, bake it, and hand out clones that share its geometry. */
 function cached(key: string, make: () => Model): Model {
+  key += `|${emblemKey()}`; // built again under other emblems (data/emblem.ts)
   let t = templates.get(key);
-  if (!t) { t = make(); bake(t); templates.set(key, t); }
+  if (!t) {
+    t = make();
+    // every flag flies the side's emblem
+    const [kind, , team] = key.split(/[:|]/);
+    if (kind === 'b' || kind === 'u') flagEmblems(t.parts, Number(team));
+    bake(t);
+    templates.set(key, t);
+  }
   const root = t.root.clone();
   const parts: Parts = {};
   for (const name of Object.keys(t.parts)) {
@@ -452,8 +461,7 @@ function swordsman(team: number): Model {
   // the tabard wraps the whole steel chest (narrower, the chest and belt stuck out through it as boxes)
   r.add(mesh(shell(0.205, 0.395, 0.008), teamMat(team))); // tabard
   r.add(mesh(shell(0.204, 0.224, 0.011), M.gold())); // tabard hem
-  r.add(mesh(box(0.004, 0.09, 0.03), M.white(), chest(0.32, 0.011), 0.32, 0)); // device on the tabard
-  r.add(mesh(box(0.004, 0.03, 0.08), M.white(), chest(0.34, 0.011), 0.34, 0));
+  addAll(r, [emblem(team, 0.1, 'w', chest(0.315, 0.013), 0.315, 0, Math.PI / 2)]); // the side's emblem on the tabard
   r.add(mesh(shell(0.222, 0.248, 0.013), M.leather())); // sword belt cinching the tabard
   r.add(mesh(box(0.012, 0.024, 0.03), M.gold(), chest(0.235, 0.016), 0.235, 0)); // its buckle
   r.add(mesh(skirt(0.15, 0.205, 0.04), M.mail())); // mail skirt
@@ -464,9 +472,7 @@ function swordsman(team: number): Model {
   const shield = group(0.07, -0.1, -0.02,
     rot(mesh(slab(KITE, 0.026, 0.008), M.gold(), -0.006, 0, 0), 0, Math.PI / 2, 0),
     rot(scl(mesh(slab(KITE, 0.026, 0.006), teamMat(team), 0.002, 0.006, 0), 0.88, 0.9, 1), 0, Math.PI / 2, 0),
-    mesh(box(0.03, 0.18, 0.024), M.white(), 0.004, -0.01, 0),
-    mesh(box(0.03, 0.024, 0.11), M.white(), 0.004, 0.03, 0),
-    mesh(gem(0.022), M.gold(), 0.02, 0.03, 0));
+    ...only(emblem(team, 0.15, 'w', 0.0175, 0.015, 0, Math.PI / 2))); // the side's emblem on its face
   m.parts.armL.add(shield);
   m.parts.armL.rotation.z = 0.9;
   // arming sword: pommel, grip, crossguard, blade with a fuller, point
@@ -521,8 +527,7 @@ function guardian(team: number): Model {
   const shield = group(0.075, -0.07, -0.02,
     rot(mesh(slab(TOWER, 0.03, 0.008), M.darkSteel(), -0.006, 0, 0), 0, Math.PI / 2, 0),
     rot(scl(mesh(slab(TOWER, 0.03, 0.006), tm, 0.003, 0.006, 0), 0.86, 0.9, 1), 0, Math.PI / 2, 0),
-    mesh(box(0.03, 0.21, 0.022), M.white(), 0.006, -0.02, 0),
-    mesh(gem(0.028, 0.7, 1, 1), M.gold(), 0.022, 0.01, 0));
+    ...only(emblem(team, 0.15, 'w', 0.0205, -0.01, 0, Math.PI / 2))); // the side's emblem on its face
   m.parts.armL.add(shield);
   m.parts.armL.rotation.z = 0.9;
   // giant double-bitted axe: a long haft, a broad crescent blade forward, a smaller one behind, a spike on top
@@ -667,7 +672,7 @@ function knight(team: number): Model {
   // heater shield on the left
   root.add(rot(mesh(slab(HEATER, 0.024, 0.007), M.gold(), -0.024, 0.7, -0.155), 0, Math.PI / 2, 0));
   root.add(rot(scl(mesh(slab(HEATER, 0.024, 0.005), tm, -0.018, 0.705, -0.155), 0.86, 0.88, 1), 0, Math.PI / 2, 0));
-  for (const s of [-1, 1]) root.add(rot(mesh(box(0.008, 0.11, 0.025), M.gold(), -0.006, 0.73, -0.155 + s * 0.03), s * 0.7, 0, 0)); // chevron
+  addAll(root, [emblem(team, 0.12, 'w', -0.0055, 0.71, -0.155, Math.PI / 2)]); // the side's emblem
   // lance with a vamplate and a pennon
   const lance = group(0.05, 0.78, 0.12,
     along(mesh(cyl(0.016, 0.024, 1.05, 8), M.wood(), 0.45, 0, 0)),
@@ -703,7 +708,7 @@ function jeep(team: number): Model {
   for (const z of [-0.11, 0.11]) root.add(along(mesh(cyl(0.025, 0.025, 0.02, 8), M.lamp(), 0.31, 0.23, z)));
   root.add(mesh(box(0.06, 0.04, 0.32), M.gun(), 0.33, 0.14, 0)); // bumper
   // team markings: a panel on the hood and a stripe down each side of the tub
-  root.add(rot(mesh(box(0.11, 0.004, 0.11), mark, 0.21, 0.303, 0), 0, 0, 0.1));
+  addAll(root, [rot(group(0.21, 0.305, 0, ...only(emblem(team, 0.12, 'm')).map((e) => rot(e, -Math.PI / 2, 0, Math.PI / 2))), 0, 0, 0.1)]); // the side's emblem on the hood
   for (const z of [-0.152, 0.152]) root.add(mesh(box(0.44, 0.026, 0.004), mark, -0.04, 0.215, z));
   // windshield frame and glass
   root.add(mesh(box(0.02, 0.11, 0.28), M.glass(), 0.09, 0.32, 0));
@@ -809,6 +814,7 @@ function tank(team: number, heavy: boolean): Model {
   for (let a = 0; a < 5; a++) tt.add(mesh(box(0.012, 0.016, 0.018), M.glass(), -0.06 + Math.cos(a * 1.26) * 0.05, 0.09, 0.07 + Math.sin(a * 1.26) * 0.05));
   tt.add(mesh(box(0.03, 0.025, 0.03), M.darkSteel(), 0.04, 0.075, -0.07)); // periscope
   tt.add(mesh(box(0.05, 0.05, 0.2), M.darkSteel(), -0.25, 0.0, 0)); // bustle rack
+  for (const side of [-1, 1]) addAll(tt, [emblem(team, heavy ? 0.075 : 0.12, 'm', heavy ? 0.01 : -0.07, 0.0, side * (heavy ? 0.2 : 0.184), side > 0 ? 0 : Math.PI)]); // the side's emblem on the turret's flanks (on the appliqué armour on a heavy)
   tt.add(mesh(loftX([[-0.04, 0.03, 0.2], [0, 0.045, 0.24], [0.04, 0.035, 0.2]], 6), M.tarp(), -0.24, 0.045, 0)); // stowage
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) tt.add(rot(mesh(cyl(0.012, 0.012, 0.05, 6), M.gun(), 0.06 + i * 0.02, 0.03, side * 0.17), side * 0.6, 0, -0.5));
   tt.add(mesh(cyl(0.004, 0.004, 0.45, 4), M.gun(), -0.14, 0.27, -0.1));
@@ -874,6 +880,7 @@ function artillery(team: number): Model {
   for (const z of [-0.163, 0.163]) {
     turret.add(mesh(box(0.3, 0.035, 0.004), M.hazard(), -0.02, 0.12, z)); // stripe down each side
     turret.add(mesh(box(0.1, 0.08, 0.004), M.darkSteel(), -0.13, 0.08, z * 1.01)); // side door
+    addAll(turret, [emblem(team, 0.09, 'm', 0.06, 0.065, z * 1.005, z > 0 ? 0 : Math.PI)]); // the side's emblem
   }
   turret.add(mesh(cyl(0.045, 0.05, 0.04, 10), td, -0.08, 0.22, 0.08)); // commander's cupola
   turret.add(mesh(box(0.03, 0.04, 0.03), M.darkSteel(), -0.08, 0.255, 0.08));
@@ -1014,6 +1021,7 @@ function harvester(team: number): Model {
   root.add(mesh(slab([[0.145, 0.505], [0.4, 0.505], [0.41, 0.52], [0.4, 0.535], [0.145, 0.535]], 0.4, 0.008), td));
   root.add(rot(mesh(box(0.012, 0.1, 0.32), M.glass(), 0.397, 0.445, 0), 0, 0, -0.23));
   for (const z of [-0.191, 0.191]) root.add(mesh(box(0.16, 0.09, 0.004), M.glass(), 0.3, 0.44, z));
+  for (const z of [-0.192, 0.192]) addAll(root, [emblem(team, 0.1, 'm', 0.235, 0.335, z, z > 0 ? 0 : Math.PI)]); // the side's emblem on the cab
   root.add(mesh(cyl(0.025, 0.025, 0.04, 8), M.beacon(), 0.22, 0.555, 0.12));
   root.add(mesh(box(0.03, 0.025, 0.28), M.gun(), 0.39, 0.545, 0));
   for (const z of [-0.09, -0.03, 0.03, 0.09]) root.add(mesh(box(0.006, 0.016, 0.04), M.lamp(), 0.406, 0.545, z));
@@ -1084,6 +1092,7 @@ function catapult(team: number): Model {
   for (const z of [0.215, -0.215]) {
     root.add(mesh(box(0.2, 0.12, 0.012), tm, -0.22, 0.31, z));
     root.add(mesh(box(0.2, 0.02, 0.014), M.gold(), -0.22, 0.37, z));
+    addAll(root, [emblem(team, 0.1, 'l', -0.22, 0.305, z + Math.sign(z) * 0.0075, z > 0 ? 0 : Math.PI)]);
   }
   root.add(mesh(cyl(0.008, 0.008, 0.3, 4), dw, 0.34, 0.38, 0.19));
   root.add(mesh(box(0.1, 0.06, 0.005), tm, 0.4, 0.5, 0.19));
@@ -1510,6 +1519,7 @@ function factory(team: number): Model {
   root.add(mesh(box(1.3, 0.72, 0.03), M.darkSteel(), 0, 0.42, 0.76));
   for (let i = 0; i < 12; i++) root.add(mesh(box(1.28, 0.012, 0.036), M.gun(), 0, 0.1 + i * 0.06, 0.77));
   root.add(mesh(box(1.3, 0.06, 0.04), M.hazard(), 0, 0.81, 0.76));
+  addAll(root, [emblem(team, 0.5, 'm', 0, 0.44, 0.79)]); // the side's emblem painted big across the door
   for (const x of [-0.68, 0.68]) {
     root.add(mesh(box(0.06, 0.78, 0.06), M.hazard(), x, 0.45, 0.77));
     for (let i = 0; i < 5; i++) root.add(mesh(box(0.062, 0.06, 0.062), M.dark(), x, 0.15 + i * 0.15, 0.77));
@@ -1781,8 +1791,7 @@ function arsenal(team: number): Model {
   root.add(group(0, 0.57, 0.0,
     mesh(box(0.24, 0.2, 0.03), tm, 0, 0.02, 0),
     rot(mesh(cone(0.12, 0.1, 4), tm, 0, -0.12, 0), Math.PI, Math.PI / 4, 0),
-    rot(mesh(box(0.03, 0.3, 0.04), M.steel(), 0, 0, 0.02), 0, 0, 0.7),
-    rot(mesh(box(0.03, 0.3, 0.04), M.steel(), 0, 0, 0.02), 0, 0, -0.7)));
+    ...only(emblem(team, 0.19, 'l', 0, 0.0, 0.017)))); // the side's emblem
   // foundry chimney at the back corner
   root.add(mesh(box(0.22, 1.5, 0.22), M.brick(), 0.62, 0.8, -0.72));
   for (const y of [1.2, 1.4]) root.add(mesh(box(0.235, 0.05, 0.235), tm, 0.62, y, -0.72));
@@ -1942,7 +1951,10 @@ function townHallBrick(team: number): Model {
   root.add(mesh(box(0.3, 0.46, 0.02), M.darkWood(), 0, 0.4, front + 0.005));
   root.add(mesh(box(0.008, 0.44, 0.024), M.dark(), 0, 0.4, front + 0.006));
   root.add(mesh(new THREE.CircleGeometry(0.15, 8, 0, Math.PI), M.window(), 0, 0.63, front + 0.006)); // fanlight
-  for (const x of [-0.27, 0.27]) root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.5, front + 0.012)); // banners
+  for (const x of [-0.27, 0.27]) {
+    root.add(mesh(box(0.12, 0.3, 0.012), tm, x, 0.5, front + 0.012)); // banners
+    addAll(root, [emblem(team, 0.1, 'l', x, 0.54, front + 0.02)]);
+  }
   // clock tower rising from the ridge
   const tz = hz - 0.1;
   root.add(mesh(box(0.44, 1.25, 0.44), M.brick(), 0, 1.45, tz));
@@ -2066,7 +2078,7 @@ function townHallModern(team: number): Model {
   root.add(mesh(box(1.38, 0.12, 0.4), M.lightConcrete(), 0, by + ch + 0.06, front + 0.17));
   root.add(mesh(box(1.4, 0.03, 0.41), tm, 0, by + ch - 0.005, front + 0.17));
   root.add(rot(mesh(cyl(0.11, 0.11, 0.02, 16), tm, 0, by + ch + 0.06, front + 0.375), Math.PI / 2, 0, 0));
-  root.add(rot(mesh(cyl(0.07, 0.07, 0.022, 5), M.gold(), 0, by + ch + 0.06, front + 0.38), Math.PI / 2, 0, 0));
+  addAll(root, [emblem(team, 0.17, 'l', 0, by + ch + 0.06, front + 0.387)]);
   // a broad flight of steps between the wings
   for (let i = 0; i < 4; i++) root.add(mesh(box(1.36, 0.04, 0.1), M.lightConcrete(), 0, 0.08 + i * 0.03, front + 0.66 - i * 0.08));
   // the dome: a tall drum ringed with windows, a ribbed glass dome, a steel lantern and the flag
@@ -2441,6 +2453,7 @@ function modernBarracks(team: number): Model {
   for (const s of [-1, 1]) root.add(mesh(cyl(0.012, 0.012, 0.34, 6), M.steel(), bx + 0.05 + s * 0.17, 0.23, front + 0.2));
   root.add(mesh(box(0.3, 0.03, 0.12), M.lightConcrete(), bx + 0.05, 0.075, front + 0.06));
   root.add(rot(mesh(cyl(0.07, 0.07, 0.015, 12), tm, bx - 0.35, 0.62, front + 0.01), Math.PI / 2, 0, 0)); // crest on the upper floor... over the windows' gap
+  addAll(root, [emblem(team, 0.11, 'l', bx - 0.35, 0.62, front + 0.019)]);
   // roof: plant, a stair hut, a radio mast
   roofKit(root, bx - 0.3, 0.06 + h + 0.06, bz - 0.1);
   root.add(mesh(box(0.25, 0.18, 0.22), M.lightConcrete(), bx + 0.45, 0.06 + h + 0.15, bz - 0.1));

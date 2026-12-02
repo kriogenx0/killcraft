@@ -1,6 +1,8 @@
 // The new game screen: how the sides line up (one vs one, two vs two or a free-for-all), the computer
 // in each seat (its difficulty, or closed), map, starting resources and units, game speed, fog of war and weather,
 // before a game against the computer (or a match to watch). The last choices are remembered.
+import { DEFAULT_EMBLEM, isEmblem } from '../../data/emblem.ts';
+import { emblemChoices, myEmblem, setMyEmblem } from '../../components/emblem/emblem.ts';
 import { AI_LEVEL, DEFAULT_SETUP, FOG_MODES, LANDS, MAPS, MODES, RANDOM_MAP, SEASONS_MODES, WEATHER_MODES, isLandPick, isMapId, isSeasonsMode, mapOptions, mapPickOf, DAYNIGHT_MODES, isDayNightMode, isFogMode, isWeatherMode, SPEEDS, START_ARMY, START_RESOURCES, isMode, isSeatPick, playable, type Difficulty, type GameSetup, type Mode, type SeatPick } from '../../data/setup.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { seatRows } from '../../components/seats/seats.ts';
@@ -27,6 +29,10 @@ const group = (name: string, label: string, choices: Choice[], short?: string): 
 const MARKUP = `
   <h2 class="setup-title">New game</h2>
   <form class="setup-form">
+    <div class="setup-row setup-row--emblem">
+      ${rowLabel('Your emblem', 'Emblem')}
+      ${emblemChoices('setup-emblem', DEFAULT_EMBLEM)}
+    </div>
     ${group('mode', 'Players', Object.entries(MODES).map(([value, m]) => ({ value, label: m.short, title: m.desc })))}
     <p class="setup-hint setup-mode-desc"></p>
     <div class="seats setup-seats" role="group" aria-label="Seats"></div>
@@ -143,7 +149,7 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
     const m = mode(), n = MODES[m].teams;
     desc.textContent = watch ? MODES[m].desc.replace('You against one computer.', 'Two computers against each other.') : MODES[m].desc;
     seatsEl.innerHTML = seatRows(m, Array.from({ length: n }, (_, t) => t === 0 && !watch
-      ? { team: t, kind: 'person' as const, name: 'You', you: true, editable: false }
+      ? { team: t, kind: 'person' as const, name: 'You', you: true, editable: false, emblem: myEmblem() }
       : { team: t, kind: seats[t] === 'closed' ? 'closed' as const : 'computer' as const, level: seats[t] === 'closed' ? undefined : seats[t], editable: true }));
     seatsEl.querySelectorAll<HTMLSelectElement>('.seat-select').forEach((sel) => {
       const t = Number(sel.name.slice(5));
@@ -175,6 +181,11 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
     };
   };
 
+  form.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    // your emblem is remembered on this device at once (online games use it too)
+    if (t.name === 'setup-emblem' && isEmblem(t.value)) { setMyEmblem(t.value); showSeats(); }
+  });
   form.addEventListener('change', (e) => { if ((e.target as HTMLElement).matches('input[name="setup-mode"]')) showSeats(); if ((e.target as HTMLElement).matches('input[name="setup-seasons"]')) showMap(); });
   form.addEventListener('submit', (e) => e.preventDefault());
   seed.addEventListener('input', () => { seed.value = seed.value.replace(/\D/g, ''); });
@@ -194,6 +205,9 @@ export function mountSetup(root: HTMLElement, opts: SetupOptions) {
       watch = watchAi;
       const s = load();
       set('mode', s.mode);
+      set('emblem', myEmblem());
+      // a match to watch has no side of yours to wear it
+      $('.setup-row--emblem').hidden = watchAi;
       seats = [...s.seats];
       set('resources', s.resources);
       set('army', s.army);

@@ -1,5 +1,6 @@
 // Who is online, who is looking for a game, and pairing players into matches.
 // Knows nothing about sockets or game simulation.
+import { isEmblem, type EmblemId } from '../../src/data/emblem.ts';
 import { randomUUID } from 'node:crypto';
 import type { LiveGame, LobbyMsg, LobbySummary, OnlinePlayer, OpenGame, PlayerStatus, RoomSeat, RoomView } from '../../src/net/protocol.ts';
 import { MODES, isFogMode, isLandPick, isMapPick, isSeasonsMode, isMode, isWeatherMode, isSeatPick, playable, seatOrder, type Difficulty, type FogMode, type LandPick, type MapPick, type Mode, type SeasonsMode, type WeatherMode } from '../../src/data/setup.ts';
@@ -14,6 +15,8 @@ export interface Player {
   opponent?: string;
   /** the player this one has challenged, waiting for an answer */
   inviting?: string;
+  /** the emblem they play under (data/emblem.ts) */
+  emblem?: EmblemId;
 }
 
 /** A seat in a game room: a person (by player id), a computer, open for a person to join, or closed. */
@@ -57,11 +60,19 @@ export class LobbyService {
     this.events = events;
   }
 
-  add(id: string, name: string): Player {
-    const p: Player = { id, name, status: 'idle' };
+  add(id: string, name: string, emblem?: unknown): Player {
+    const p: Player = { id, name, status: 'idle', ...(isEmblem(emblem) ? { emblem } : {}) };
     this.players.set(id, p);
     this.events.changed();
     return p;
+  }
+
+  /** A player picked another emblem: their game room shows it, and their next match uses it. */
+  setEmblem(id: string, emblem: unknown): void {
+    const p = this.players.get(id);
+    if (!p || !isEmblem(emblem) || p.emblem === emblem) return;
+    p.emblem = emblem;
+    this.events.changed();
   }
 
   remove(id: string): void {
@@ -278,7 +289,10 @@ export class LobbyService {
   /** A room as one of the people in it sees it. */
   private roomView(r: Room, id: string): RoomView {
     const seats: RoomSeat[] = this.used(r).map((s, team) => {
-      if (s.kind === 'person') return { team, kind: 'person', name: this.players.get(s.id)?.name ?? '?', ...(s.id === id ? { you: true } : {}) };
+      if (s.kind === 'person') {
+        const p = this.players.get(s.id);
+        return { team, kind: 'person', name: p?.name ?? '?', ...(p?.emblem ? { emblem: p.emblem } : {}), ...(s.id === id ? { you: true } : {}) };
+      }
       if (s.kind === 'computer') return { team, kind: 'computer', level: s.level };
       return { team, kind: s.kind };
     });

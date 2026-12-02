@@ -1,0 +1,70 @@
+@use '../../styles/tokens' as *;
+@use '../../styles/spacing' as *;
+
+// Player emblems (src/components/emblem/emblem.ts): an icon is a span masked by the emblem, so its
+// background colour is the emblem's colour.
+.emblem-icon {
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+// a row of emblem buttons that wraps onto a second row on narrow screens
+.emblem-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-1;
+  min-width: 0;
+
+  .emblem-choice {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    color: var(--color-text-muted);
+    background: var(--color-button-bottom);
+    border: 2px solid var(--color-rim);
+    border-radius: $radius;
+    cursor: pointer;
+    transition: filter $duration, border-color $duration;
+
+    &:hover {
+      filter: brightness(1.25);
+    }
+
+    input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &:has(input:checked) {
+      color: var(--color-button-text);
+      background: linear-gradient(var(--color-rim-hover), var(--color-button-top));
+      border-color: var(--color-gold);
+      box-shadow: inset 0 0 0 1px var(--color-gold);
+    }
+
+    &:has(input:focus-visible) {
+      box-shadow: inset 0 0 0 2px var(--color-focus);
+    }
+
+    .emblem-icon {
+      width: 26px;
+      height: 26px;
+    }
+  }
+}
+
+// on the New game screen: two even rows of six
+.setup-row--emblem .emblem-choices {
+  display: grid;
+  grid-template-columns: repeat(6, 38px);
+  gap: 6px;
+}

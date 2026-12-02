@@ -219,3 +219,24 @@
     background: none;
   }
 }
+
+// your emblem, under your name: two rows of six
+.view-lobby .lobby-emblem {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  width: 100%;
+  max-width: 320px;
+  text-align: left;
+
+  .lobby-emblem-label {
+    font-size: $font-sm;
+    color: var(--color-text-muted);
+  }
+
+  .emblem-choices {
+    display: grid;
+    grid-template-columns: repeat(6, 38px);
+    justify-content: space-between;
+  }
+}

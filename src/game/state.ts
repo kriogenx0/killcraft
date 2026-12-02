@@ -1,5 +1,6 @@
 // Shared mutable simulation state. Nothing under src/game touches the DOM;
 // views subscribe to engine events through `hooks`.
+import { defaultEmblems, type EmblemId } from '../data/emblem.ts';
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import type { StormKind } from '../data/weather.ts';
 import type { MapLayout } from '../data/map.ts';
@@ -500,6 +501,8 @@ export const G = {
   demo: false,
   /** reveal the whole map (fog of war Off, watching, or testing) */
   reveal: false,
+  /** each team's emblem (data/emblem.ts), painted on its flags, shields and vehicles; looks only */
+  emblems: defaultEmblems(4) as EmblemId[],
   /** fog of war: 'reveal' keeps explored ground fully visible; 'regrow' fogs it over again (troops hidden) once nobody on the side sees it */
   fog: 'reveal' as FogMode,
   /** rain and storms (game/weather.ts) */

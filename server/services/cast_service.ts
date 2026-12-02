@@ -1,6 +1,7 @@
 // Games a player's own browser runs (against the computer, or computers only), shared so anyone can
 // watch them. The server runs nothing here: the player's browser sends a snapshot of the whole map
 // while someone is watching, and the server hands it on, just like a server match's spectator snapshot.
+import { isEmblem, type EmblemId } from '../../src/data/emblem.ts';
 import { MAX_NAME, cleanName, sidesTitle, type LiveGame, type MatchShape, type ServerMsg, type SharedGame, type SnapMsg, type SoloWorld } from '../../src/net/protocol.ts';
 import type { SideSummary } from '../../src/game/stats.ts';
 import { isFogMode, isMapKind, isWeatherMode } from '../../src/data/setup.ts';
@@ -65,6 +66,7 @@ function cleanShape(raw: unknown, teams: number): MatchShape & SoloWorld {
     ...(isWeatherMode(s.weather) ? { weather: s.weather } : {}),
     ...(isMapKind(s.map) ? { map: s.map } : {}),
     ...(s.seasons ? { seasons: true } : {}),
+    ...(Array.isArray(s.emblems) && s.emblems.length === teams && s.emblems.every(isEmblem) ? { emblems: s.emblems as EmblemId[] } : {}),
     ...(s.snow ? { snow: true } : {}),
     ...(s.desert ? { desert: true } : {}),
     ...(s.forest ? { forest: true } : {}),

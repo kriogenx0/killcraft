@@ -1,6 +1,8 @@
 // The game view: wires the engine, renderer, sidebar, HUD and input to the page and runs the
 // frame loop. Solo and AI-vs-AI games simulate here; online games draw what the server sends.
 // The main menu (views/menu) loads this module, and three.js with it, only once a game starts.
+import { assignEmblems } from '../../data/emblem.ts';
+import { myEmblem } from '../../components/emblem/emblem.ts';
 import { G, allied, hooks, teamGame } from '../../game/state.ts';
 import { MH, MW, STEP, TS } from '../../game/const.ts';
 import { AI_LEVEL, DEFAULT_SETUP, START_ARMY, START_RESOURCES, isDayNightMode, isLandPick, isMode, isWeatherMode, landStart, mapPickOf, mapPlay, matchOf, seatTeams, type Difficulty, type GameSetup } from '../../data/setup.ts';
@@ -349,7 +351,9 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     // the named map picked on the New game screen gives the shape, land and map number (a campaign mission has its own)
     const play = mission ? null : mapPlay(s.map, s.seed, s.land);
     const land = play ? { map: play.map, ...landStart(play.terrain, s.seasons === 'on') } : {};
-    initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, ...land, ...(mission ? missionWorld(mission) : {}), locked });
+    // your emblem on your side; each computer one nobody else has
+    const emblems = assignEmblems(Array.from({ length: teams }, (_, t) => (t === me && !demo ? myEmblem() : null)));
+    initWorld(play?.seed ?? s.seed ?? Math.floor(Math.random() * 1e6), teams, { share: START_RESOURCES[s.resources].share, units: START_ARMY[s.army].units, ally, absent, fog: s.fog, weather: s.weather, emblems, ...land, ...(mission ? missionWorld(mission) : {}), locked });
     G.mission = mission?.id ?? null;
     // spectators see the whole map, so they can follow and inspect every side
     Object.assign(G, { demo, visualOnly: false, viewer: me, human: Array.from({ length: teams }, (_, t) => t === me && !demo), reveal: q.has('reveal') || demo || s.fog === 'off' });
@@ -591,7 +595,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     setWatchedGame(null);
     V.online = true;
     V.team = m.team;
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, ...landStart(m.terrain, !!m.seasons) });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, fog: m.fog, weather: m.weather, map: m.map, emblems: m.emblems, ...landStart(m.terrain, !!m.seasons) });
     for (const a of ais) a.on = false;
     G.reveal = q.has('reveal') || m.fog === 'off'; // not left over from a match watched before
     onlineNames = m.names ?? null;
@@ -644,7 +648,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     const mission = m.solo ? missionById(m.mission) : null;
     // a game from someone's browser names its land itself; a server match by its terrain
     const land = m.solo ? { snow: !!m.snow, desert: !!m.desert, forest: !!m.forest, seasons: !!m.seasons } : landStart(m.terrain, !!m.seasons);
-    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, ...land, ...(mission ? { ...missionWorld(mission), locked } : {}) });
+    initWorld(m.seed, m.teams ?? 2, { ally: m.ally, absent: m.absent, weather: m.weather, map: m.map, emblems: m.emblems, ...land, ...(mission ? { ...missionWorld(mission), locked } : {}) });
     for (const a of ais) a.on = false;
     setGameId(m.game);
     enterGameUrl(m.game);

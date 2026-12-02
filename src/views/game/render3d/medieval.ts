@@ -4,6 +4,7 @@
 // and named parts match the modern models in models.ts, so the animation code treats both alike.
 import * as THREE from 'three';
 import type { AetherBld, BldType } from '../../../data/building.ts';
+import { addAll, emblem } from './emblem3d.ts';
 import { across, along, group, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, prism, sph, teamMat, torus } from './materials.ts';
 import { turned } from './shapes.ts';
@@ -85,8 +86,7 @@ function banner(root: THREE.Object3D, team: number, x: number, y: number, z: num
   root.add(mesh(box(w + 0.06, 0.025, 0.025), M.timber(), x, y + h / 2 + 0.01, z + 0.015));
   root.add(mesh(box(w, h, 0.01), teamMat(team), x, y, z + 0.02));
   root.add(rot(mesh(box(w * 0.72, w * 0.72, 0.01), teamMat(team), x, y - h / 2, z + 0.02), 0, 0, Math.PI / 4));
-  root.add(mesh(box(w * 0.5, 0.025, 0.012), M.gold(), x, y + 0.03, z + 0.022));
-  root.add(mesh(box(0.025, w * 0.5, 0.012), M.gold(), x, y + 0.03, z + 0.022));
+  addAll(root, [emblem(team, w * 0.78, 'l', x, y + 0.02, z + 0.027)]); // the side's emblem
 }
 
 /** An arched doorway on a wall facing +z. */

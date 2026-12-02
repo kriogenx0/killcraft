@@ -1,6 +1,8 @@
 // The list of seats in a match: one row per side, with its colour, who it is (you, an ally, an enemy,
 // another player), and a choice of computer difficulty or Closed. Used by the new game screen and by
 // the online game room.
+import { emblemIcon } from '../emblem/emblem.ts';
+import type { EmblemId } from '../../data/emblem.ts';
 import { AI_LEVEL, MODES, seatOrder, type Mode } from '../../data/setup.ts';
 import { teamColors } from '../../data/team.ts';
 
@@ -19,6 +21,8 @@ export interface SeatView {
   openable?: boolean;
   /** it's you */
   you?: boolean;
+  /** the person's emblem, shown in the seat's colour */
+  emblem?: EmblemId;
 }
 
 /** "Team 1" / "Team 2" in a team game, else nothing. */
@@ -46,7 +50,7 @@ export function seatRows(mode: Mode, seats: SeatView[], me = 0): string {
     const c = teamColors(t);
     const role = s.you ? 'You' : mode === '2v2' ? (allyOf[t] === allyOf[me] ? 'Ally' : 'Enemy') : c.name;
     const side = sideLabel(mode, t);
-    const label = `<span class="seat-label"><span class="seat-swatch" style="background:${c.m}"></span><span class="seat-role">${role}</span>${side ? `<small class="seat-side">${side}</small>` : ''}</span>`;
+    const label = `<span class="seat-label">${s.emblem ? emblemIcon(s.emblem, c.m, 'emblem-icon seat-emblem') : `<span class="seat-swatch" style="background:${c.m}"></span>`}<span class="seat-role">${role}</span>${side ? `<small class="seat-side">${side}</small>` : ''}</span>`;
     let control: string;
     if (s.editable && s.kind !== 'person') control = `<select class="seat-select" name="seat-${t}" aria-label="${esc(`${c.name} seat`)}">${choiceList(s)}</select>`;
     else if (s.kind === 'person') control = `<span class="seat-name">${esc(s.name ?? 'Player')}</span>`;
