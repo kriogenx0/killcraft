@@ -572,6 +572,8 @@ export const hooks = {
   gain: (_team: number, _x: number, _y: number, _kind: 'ore' | 'wood' | 'oil' | 'aether', _amount: number, _by: number): void => {},
   /** a side was paid a bounty for destroying something of the leader's */
   bounty: (_team: number, _amount: number): void => {},
+  /** something worth hearing happened at a spot (px): a blast of `size` px, a rock landing, a spell, a meteor coming down */
+  sfx: (_kind: 'explosion' | 'impact' | 'spell' | 'meteor', _x: number, _y: number, _size?: number): void => {},
   error: (err: unknown): void => { console.error(err); },
 };
 

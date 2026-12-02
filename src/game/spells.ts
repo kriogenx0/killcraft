@@ -5,7 +5,7 @@
 // Slow and Freeze on an enemy, Douse on a friend that's burning or poisoned. Elements stick to what
 // they hit: fire burns, poison eats at living things, sludge slows and makes fire worse, water puts
 // out fire and poison and washes off sludge but leaves its target wet, and lightning punishes wet.
-import { G, allied, demonAfter, fair, altOf, isAir, isVehicle, unitDef, valid, type Ent } from './state.ts';
+import { G, hooks, allied, demonAfter, fair, altOf, isAir, isVehicle, unitDef, valid, type Ent } from './state.ts';
 import { TS } from './const.ts';
 import { burst, part } from './fx.ts';
 import { cloakedFrom, hex } from './aether.ts';
@@ -259,6 +259,7 @@ export function cast(u: Ent, s: SpellType, t: Ent): void {
   part('tracer', u.x, u.y - 8, { ex: t.x, ey: t.y - 6, ez: z1, max: 0.3, z: z0, col: d.col, size: 2 });
   part('flash', t.x, t.y - 6, { max: 0.35, size: 20, z: z1, col: d.col });
   burst('spark', t.x, t.y - 6, 8, 40, 110, d.col, z1);
+  hooks.sfx('spell', u.x, u.y);
   const now = G.gameT;
   switch (s) {
     case 'bloodlust': t.lustT = now + d.dur; break;

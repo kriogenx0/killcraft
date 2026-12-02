@@ -1,5 +1,5 @@
 // Particles and ground decals. Simulated here so they age with game time; drawn by the view.
-import { G, tileOf, type FxKind, type Particle } from './state.ts';
+import { G, hooks, tileOf, type FxKind, type Particle } from './state.ts';
 import { MW } from './const.ts';
 import { lerp, TAU } from '../util/math.ts';
 
@@ -33,6 +33,7 @@ export function burst(kind: FxKind, x: number, y: number, n: number, v0: number,
 export function explosion(x: number, y: number, size: number): void {
   if (G.headless) return;
   if (!visible(x, y)) return;
+  hooks.sfx('explosion', x, y, size);
   part('flash', x, y, { max: 0.15, size: size * 2.2 });
   const n = Math.round(4 + size / 3);
   for (let i = 0; i < n; i++) {
@@ -53,6 +54,7 @@ export function warpFx(x: number, y: number): void {
 /** A heavy rock landing: dust and flying stones, no fire. */
 export function impact(x: number, y: number, size: number): void {
   if (G.headless) return;
+  if (visible(x, y)) hooks.sfx('impact', x, y, size);
   burst('dust', x, y, Math.round(size / 2), 40, 120);
   burst('debris', x, y, Math.round(size / 3), 80, 200, '#6e665c');
 }
