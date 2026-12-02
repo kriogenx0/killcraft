@@ -22,7 +22,7 @@ export const ERA: EraDef[] = [
 export const START_ERA = 0;
 export const LAST_ERA = ERA.length - 1;
 
-export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward' | 'shield' | 'freeze'
+export type TechType = 'age1' | 'age2' | 'heal1' | 'heal2' | 'heal3' | 'mech' | 'ward' | 'shield' | 'freeze' | 'chain'
   | 'infWeapon1' | 'infWeapon2' | 'infWeapon3' | 'infArmor1' | 'infArmor2' | 'infArmor3'
   | 'vehWeapon1' | 'vehWeapon2' | 'vehWeapon3' | 'vehArmor1' | 'vehArmor2' | 'vehArmor3'
   | 'engine1' | 'engine2' | 'engine3' | 'powder1' | 'powder2' | 'powder3';
@@ -104,15 +104,15 @@ export const TECH: Record<TechType, TechDef> = {
   infWeapon1: { name: 'Tempered Steel', era: 0, upg: { track: 'infWeapon', level: 1 }, at: 'armory', cost: 300, wood: 100, t: 25, requires: ['armory'], desc: 'Infantry and knights deal 10% more damage.' },
   infWeapon2: { name: 'Rifled Barrels', era: 1, upg: { track: 'infWeapon', level: 2 }, at: 'armory', cost: 700, wood: 100, t: 35, requires: ['armory'], desc: 'Infantry and knights deal 10% more damage again (+20%).' },
   infWeapon3: { name: 'Smart Optics', era: 2, upg: { track: 'infWeapon', level: 3 }, at: 'armory', cost: 1200, oil: 200, t: 45, requires: ['armory'], desc: 'Infantry and knights deal 10% more damage again (+30%).' },
-  infArmor1: { name: 'Chainmail', era: 0, upg: { track: 'infArmor', level: 1 }, at: 'armory', cost: 300, wood: 50, t: 25, requires: ['armory'], desc: 'Infantry and knights take 10% less damage.' },
-  infArmor2: { name: 'Steel Helmets', era: 1, upg: { track: 'infArmor', level: 2 }, at: 'armory', cost: 700, t: 35, requires: ['armory'], desc: 'Infantry and knights take 10% less damage again (-20%).' },
-  infArmor3: { name: 'Kevlar Vests', era: 2, upg: { track: 'infArmor', level: 3 }, at: 'armory', cost: 1200, oil: 200, t: 45, requires: ['armory'], desc: 'Infantry and knights take 10% less damage again (-30%).' },
+  infArmor1: { name: 'Chainmail', era: 0, upg: { track: 'infArmor', level: 1 }, at: 'armory', cost: 300, wood: 50, t: 25, requires: ['armory'], desc: 'Soldiers, knights and Guardians take 10% less damage and wear spikes.' },
+  infArmor2: { name: 'Steel Helmets', era: 1, upg: { track: 'infArmor', level: 2 }, at: 'armory', cost: 700, t: 35, requires: ['armory'], desc: 'Soldiers, knights and Guardians take 10% less damage again (-20%), with more spikes.' },
+  infArmor3: { name: 'Kevlar Vests', era: 2, upg: { track: 'infArmor', level: 3 }, at: 'armory', cost: 1200, oil: 200, t: 45, requires: ['armory'], desc: 'Soldiers, knights and Guardians take 10% less damage again (-30%), with more spikes.' },
   vehWeapon1: { name: 'Siege Engineering', era: 0, upg: { track: 'vehWeapon', level: 1 }, at: 'armory', cost: 250, wood: 300, t: 25, requires: ['armory'], desc: 'Vehicles and aircraft deal 10% more damage.' },
   vehWeapon2: { name: 'High-Explosive Shells', era: 1, upg: { track: 'vehWeapon', level: 2 }, at: 'armory', cost: 800, oil: 150, t: 40, requires: ['armory'], desc: 'Vehicles and aircraft deal 10% more damage again (+20%).' },
   vehWeapon3: { name: 'Guided Munitions', era: 2, upg: { track: 'vehWeapon', level: 3 }, at: 'armory', cost: 1400, oil: 300, t: 50, requires: ['armory'], desc: 'Vehicles and aircraft deal 10% more damage again (+30%).' },
-  vehArmor1: { name: 'Iron Banding', era: 0, upg: { track: 'vehArmor', level: 1 }, at: 'armory', cost: 350, wood: 200, t: 25, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage.' },
-  vehArmor2: { name: 'Riveted Plate', era: 1, upg: { track: 'vehArmor', level: 2 }, at: 'armory', cost: 800, oil: 150, t: 40, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-20%).' },
-  vehArmor3: { name: 'Composite Armor', era: 2, upg: { track: 'vehArmor', level: 3 }, at: 'armory', cost: 1400, oil: 300, t: 50, requires: ['armory'], desc: 'Vehicles and aircraft take 10% less damage again (-30%).' },
+  vehArmor1: { name: 'Iron Banding', era: 0, upg: { track: 'vehArmor', level: 1 }, at: 'armory', cost: 350, wood: 200, t: 25, requires: ['armory'], desc: 'Tanks, jeeps, siege engines and Harvesters take 10% less damage and wear spikes.' },
+  vehArmor2: { name: 'Riveted Plate', era: 1, upg: { track: 'vehArmor', level: 2 }, at: 'armory', cost: 800, oil: 150, t: 40, requires: ['armory'], desc: 'Tanks, jeeps, siege engines and Harvesters take 10% less damage again (-20%), with more spikes.' },
+  vehArmor3: { name: 'Composite Armor', era: 2, upg: { track: 'vehArmor', level: 3 }, at: 'armory', cost: 1400, oil: 300, t: 50, requires: ['armory'], desc: 'Tanks, jeeps, siege engines and Harvesters take 10% less damage again (-30%), with more spikes.' },
   // Engine Works (Alex, 2026-12-01: give it a real use): one level per age, paid mostly in oil after the Medieval level, gated by the side's age only (the Engine Works isn't upgraded)
   engine1: { name: 'Greased Axles', era: 0, upg: { track: 'engine', level: 1 }, at: 'works', cost: 250, wood: 150, t: 25, requires: ['works'], desc: 'Machines move 10% faster: vehicles, siege engines, Harvesters, aircraft and ships.' },
   engine2: { name: 'Combustion Engines', era: 1, upg: { track: 'engine', level: 2 }, at: 'works', cost: 400, oil: 250, t: 35, requires: ['works'], desc: 'Machines move 10% faster again (+20%): vehicles, Harvesters, aircraft and ships.' },
@@ -121,9 +121,10 @@ export const TECH: Record<TechType, TechDef> = {
   powder2: { name: 'Cordite', era: 1, upg: { track: 'powder', level: 2 }, at: 'works', cost: 500, oil: 250, t: 35, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+20%).' },
   powder3: { name: 'Thermobaric Charges', era: 2, upg: { track: 'powder', level: 3 }, at: 'works', cost: 700, oil: 400, t: 45, requires: ['works'], desc: 'Towers, turrets and every other defense deal 10% more damage again (+30%).' },
   // advanced spells, at the Arcane Temple (Alex 2026-12-01: "Advanced spells require research"). Bloodlust,
-  // Slow and Douse are basic and always known; Freeze needs the Temple upgraded to Industrial
+  // Slow and Douse are basic and always known; Freeze and Chain Lightning need the Temple upgraded to Industrial
   shield: { name: 'Warding Runes', era: 0, spell: 'shield', at: 'arcane', cost: 350, wood: 120, t: 30, requires: ['magetower'], desc: 'Teaches the Shield spell: Tide Callers and Archmages wrap friends under fire in a golden bubble that soaks up damage.' },
   freeze: { name: 'Frost Lore', era: 1, spell: 'freeze', at: 'arcane', cost: 700, wood: 150, t: 45, requires: ['magetower'], desc: 'Teaches the Freeze spell: Tide Callers and Archmages lock a strong enemy in ice, so it can\'t move or fight. Needs the Arcane Temple upgraded to the Industrial age.' },
+  chain: { name: 'Storm Lore', era: 1, spell: 'chain', at: 'arcane', cost: 600, wood: 150, t: 40, requires: ['magetower'], desc: 'Teaches Chain Lightning: Storm Callers hurl a bolt that leaps through up to six enemies packed together, weaker with each jump. Needs the Arcane Temple upgraded to the Industrial age.' },
   ward: { name: 'Aether Ward', era: 0, ward: true, group: 'Aether', cost: 500, aether: 100, t: 40, requires: [], desc: 'Aether woven into the walls: your buildings take 10% less damage.' },
 };
 

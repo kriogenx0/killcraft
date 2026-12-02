@@ -10,7 +10,7 @@ import { angleDiff, approach, steer, stepOf, turnToward } from './move.ts';
 import { kill, lowPower } from './entity.ts';
 import { dropSalvage } from './economy.ts';
 import { payBounty } from './bounty.ts';
-import { burst, explosion, impact, part } from './fx.ts';
+import { burst, explosion, impact, part, zap } from './fx.ts';
 import { orderFlee, setOrder } from './order.ts';
 import { evade, evades, mayRun } from './evade.ts';
 import { cloakedFrom, hex, unveil, wardDamage } from './aether.ts';
@@ -35,7 +35,7 @@ export const MELEE_LAND = 0.15;
 /** how far a target may step away mid-swing and still be struck (px) */
 const MELEE_SLACK = 12;
 /** tracer and flash colours for weapons that don't fire plain lead */
-const BEAM_COL: Partial<Record<WeaponType, string>> = { starbeam: '#c9a8ff', hexrifle: '#9dff8a', lightning: '#bfe4ff', railgun: '#8ad8ff', gaze: '#b8ff70' };
+const BEAM_COL: Partial<Record<WeaponType, string>> = { starbeam: '#c9a8ff', hexrifle: '#9dff8a', lightning: '#bfe4ff', chainspell: '#a8dcff', railgun: '#8ad8ff', gaze: '#b8ff70' };
 
 export const armorOf = (e: Ent): ArmorClass => (e.kind === 'unit' ? unitDef(e).armor : 'building');
 export const weaponOf = (e: Ent): WeaponType | null => (e.kind === 'unit' ? unitDef(e).weapon : e.kind === 'bld' ? bldDef(e).weapon ?? null : null);
@@ -143,7 +143,9 @@ export function fire(s: Ent, wt: WeaponType, t: Ent): void {
     if (w.proj !== 'bullet') part('smoke', mx, my, { max: 0.9, size: 4, soft: true, vz: 12, z: air ? z : 0 });
   }
   if (w.proj === 'bullet') {
-    part('tracer', mx, my, { ex: t.x + (Math.random() - 0.5) * 8, ey: t.y - 6 + (Math.random() - 0.5) * 8, ez: altOf(t), max: wt === 'starbeam' ? 0.25 : 0.13, z: air ? z : 0, col: BEAM_COL[wt] ?? null, size: wt === 'starbeam' ? 3 : 1 });
+    // lightning crackles down in a jagged arc; everything else streaks straight
+    if (w.element === 'electric') zap(mx, my, air ? z : 8, t.x, t.y - 6, altOf(t) + 4, BEAM_COL[wt] ?? '#bfe4ff', 0.24, w.chain && w.chain > 2 ? 1.5 : 1);
+    else part('tracer', mx, my, { ex: t.x + (Math.random() - 0.5) * 8, ey: t.y - 6 + (Math.random() - 0.5) * 8, ez: altOf(t), max: wt === 'starbeam' ? 0.25 : 0.13, z: air ? z : 0, col: BEAM_COL[wt] ?? null, size: wt === 'starbeam' ? 3 : 1 });
     hit(wt, t, s, t.x, t.y);
     if (w.chain) chainOn(s, wt, t, w.chain);
     return;
@@ -153,21 +155,23 @@ export function fire(s: Ent, wt: WeaponType, t: Ent): void {
 }
 
 /** Lightning leaps from the foe it struck to the nearest other foe, and on again, weaker each time. */
-function chainOn(s: Ent, wt: WeaponType, first: Ent, leaps: number): void {
-  const w = WEAPON[wt], struck = new Set([first.id]);
+export function chainOn(s: Ent, wt: WeaponType, first: Ent, leaps: number): void {
+  const w = WEAPON[wt], struck = new Set([first.id]), reach = w.chainReach ?? CHAIN_REACH, falloff = w.chainFalloff ?? CHAIN_FALLOFF;
   let from = first, dmg = w.dmg;
   for (let i = 0; i < leaps; i++) {
-    let next: Ent | null = null, best = CHAIN_REACH;
+    let next: Ent | null = null, best = reach;
     for (const e of G.ents) {
       if (e.dead || e.kind !== 'unit' || struck.has(e.id) || allied(e.team, s.team) || !fair(e) || kneeling(e) || !canHit(wt, e)) continue;
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       if (d < best) { best = d; next = e; }
     }
     if (!next) return;
-    dmg *= CHAIN_FALLOFF;
+    dmg *= falloff;
     struck.add(next.id);
-    part('tracer', from.x, from.y - 6, { ex: next.x, ey: next.y - 6, ez: altOf(next), max: 0.18, z: altOf(from), col: BEAM_COL[wt] ?? null, size: 2 });
-    part('flash', next.x, next.y - 6, { max: 0.1, size: 10, z: altOf(next), col: BEAM_COL[wt] ?? null });
+    // each leap arcs over from the last foe to the next, a beat after the one before
+    zap(from.x, from.y - 6, altOf(from) + 6, next.x, next.y - 6, altOf(next) + 6, BEAM_COL[wt] ?? '#bfe4ff', 0.26 + i * 0.04, leaps > 2 ? 1.3 : 1);
+    part('flash', next.x, next.y - 6, { max: 0.12, size: leaps > 2 ? 16 : 10, z: altOf(next), col: BEAM_COL[wt] ?? null });
+    if (leaps > 2) burst('spark', next.x, next.y - 6, 5, 40, 120, BEAM_COL[wt] ?? null, altOf(next));
     if (!G.visualOnly) { dealDamage(next, dmg * w.vs[armorOf(next)] * elementMult(w.element, next) * hideFactor(wt, next), s); applyElement(next, w.element, s); }
     from = next;
   }
