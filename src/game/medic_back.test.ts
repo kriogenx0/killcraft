@@ -1,7 +1,7 @@
 // Medics keep behind the fighting (Alex, 2026-12-02: "Medics should evade attackers while healing
 // troops. They keep ending up in front, when they should be back"). game/medic_back.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { G, hooks } from './state.ts';
+import { hooks } from './state.ts';
 import { STEP, TS } from './const.ts';
 import { ais } from './ai.ts';
 import { update } from './world.ts';

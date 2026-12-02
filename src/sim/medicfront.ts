@@ -5,7 +5,7 @@
 // their own fighters (nearer the closest enemy than any of them) and in an enemy's reach, and how
 // many Medics fall.
 // Used by medic_back.test.ts and by `node src/sim/medicfront.ts [scenario|all] [seed...]` (MF_DEBUG=1 each second).
-import { G, isHarvester, unitDef, type Ent } from '../game/state.ts';
+import { isHarvester, unitDef, type Ent } from '../game/state.ts';
 import { STEP, TS } from '../game/const.ts';
 import { update } from '../game/world.ts';
 import { addUnit } from '../game/entity.ts';
