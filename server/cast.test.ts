@@ -38,7 +38,7 @@ const share = (over: Partial<SharedGame> = {}): SharedGame => ({
   game: GAME, key: 'k'.repeat(32), seed: 1234, players: ['Ana', 'Computer (Hard)'], secs: 65, you: 0,
   shape: { teams: 2, ally: [0, 1], absent: [false, false], map: 'classic', snow: true }, ...over,
 });
-const snap = (t: number): SnapMsg => ({ k: 'snap', t, credits: 1, wood: 2, oil: 3, aether: 0, aetherFound: false, ward: false, tamed: [], era: 0, heal: 0, prod: {} as SnapMsg['prod'], ents: [[1, 0, 0, 10, 10, 50, 0, 0, 0, 0, 0, -1, -1, 0, -1]], ev: [] });
+const snap = (t: number): SnapMsg => ({ k: 'snap', t, credits: 1, wood: 2, oil: 3, aether: 0, aetherFound: false, ward: false, era: 0, heal: 0, prod: {} as SnapMsg['prod'], ents: [[1, 0, 0, 10, 10, 50, 0, 0, 0, 0, 0, -1, -1, 0, -1]], ev: [] });
 const lobby = async (): Promise<LiveGame[]> => (await (await fetch(`http://localhost:${srv.port}/lobby`)).json()).live;
 
 describe('shared games', () => {

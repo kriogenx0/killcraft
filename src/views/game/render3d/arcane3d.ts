@@ -9,7 +9,7 @@ import type { UnitType } from '../../../data/unit.ts';
 import { lerp } from '../../../util/math.ts';
 import { along, group, limb, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, octa, sph, teamMat, torus } from './materials.ts';
-import { gem, loft, slab, turned } from './shapes.ts';
+import { gem, loft, shoe, slab, turned } from './shapes.ts';
 
 const C = {
   ember: () => mat('#ffd080', { rough: 0.2, emissive: '#ff7a10', emissiveIntensity: 2.2 }),
@@ -54,7 +54,7 @@ function caster(look: CasterLook): Model {
   const root = new THREE.Group(), parts: Parts = {}, skin = look.skin ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
     const leg = limb(0, 0.21, side * 0.05, 0.19, 0.07, look.robe);
-    leg.add(mesh(slab([[-0.03, -0.222], [0.06, -0.222], [0.075, -0.208], [0.03, -0.185], [-0.03, -0.18]], 0.07, 0.008), M.leather()));
+    leg.add(mesh(shoe(0.11, 0.07, 0.045, 0.042), M.leather(), 0, -0.222, 0));
     parts[name] = leg;
     root.add(leg);
   }

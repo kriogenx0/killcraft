@@ -30,6 +30,7 @@ import { sidesTitle, type ServerMsg, type SideStock, type SnapMsg } from '../../
 import { applySnapshot, decodeOre, interpolate, resetSnapshots } from '../../net/snapshot.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { ctx2d } from '../../util/canvas.ts';
+import { afterPaint } from '../../util/paint.ts';
 import { copyText, setupCopyButton } from '../../components/copy_button/copy_button.ts';
 import { hostedGame, storedName, type Lobby } from '../lobby/lobby_view.ts';
 import { captureWorld, restoreWorld } from '../../game/save.ts';
@@ -441,7 +442,6 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.oil[team] = s.oil ?? 0;
     G.aether[team] = s.aether ?? 0;
     G.aetherFound[team] = !!s.aetherFound;
-    G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
     G.spells[team] = s.spells ?? [];
@@ -681,8 +681,8 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       leaveGameUrl();
     }
     const mission = watch ? null : missionById(s.mission);
-    if (!mission) { startSolo(watch, s); return; }
-    hold(); // while the mission's map comes in
+    hold(); // and let it paint before setting the game up blocks the page (a mission also waits for its map)
+    if (!mission) { afterPaint(() => startSolo(watch, s)); return; }
     // a campaign mission plays its saved map (game/map_lock.ts); without it, the map from its seed
     fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
       .then((locked) => startSolo(false, s, locked));

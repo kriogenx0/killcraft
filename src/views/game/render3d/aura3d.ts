@@ -4,7 +4,7 @@
 // can see it isn't gone for good. (Its health bar stays hidden meanwhile: overlay.ts.)
 import * as THREE from 'three';
 import { G, type Ent } from '../../../game/state.ts';
-import { MW, TS } from '../../../game/const.ts';
+import { TS } from '../../../game/const.ts';
 import { UNIT, type UnitType } from '../../../data/unit.ts';
 import { mkCanvas, ctx2d } from '../../../util/canvas.ts';
 import { surfaceY } from './heights.ts';
@@ -77,19 +77,13 @@ export const fallenCreature = (e: Ent): boolean => !!e.wild?.down;
 export function resetAuras(): void { pool.length = 0; }
 
 /**
- * Place an aura on each kneeling creature the player can see, and on each lair waiting for its
- * creature to come back. `seen(e)` says whether the creature's model is on screen.
+ * Place an aura on each kneeling creature the player can see. `seen(e)` says whether the creature's model is on screen.
  */
 export function updateAuras(layer: THREE.Group, seen: (e: Ent) => boolean): void {
   const spots: { x: number; z: number; r: number; seed: number }[] = [];
   for (const e of G.ents) {
     if (e.dead || !fallenCreature(e) || !seen(e)) continue;
     spots.push({ x: e.x / TS, z: e.y / TS, r: size(e.type as string), seed: e.id });
-  }
-  for (const [i, r] of G.respawns.entries()) {
-    const x = r.x / TS, z = r.y / TS;
-    if (!G.vis[Math.floor(z) * MW + Math.floor(x)]) continue;
-    spots.push({ x, z, r: size(r.type), seed: i * 7 + 3 });
   }
   const now = performance.now() / 1000;
   spots.forEach((s, i) => {

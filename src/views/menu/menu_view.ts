@@ -7,6 +7,7 @@ import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { liveText, mountLobby } from '../lobby/lobby_view.ts';
 import { mountSetup } from '../setup/setup_view.ts';
 import { mountCampaign } from '../campaign/campaign_view.ts';
+import { afterPaint } from '../../util/paint.ts';
 import { gameIdFromUrl, installedApp, rememberOnline, resumableGame } from '../game/resume.ts';
 import { takeUpdate } from '../../pwa/register.ts';
 import type { GameBoot, GameView } from '../game/game_view.ts';
@@ -87,8 +88,9 @@ export function mountMenu(root: HTMLElement): Promise<void> {
     if (game) { start(game); return; }
     buffering = true;
     root.classList.add('view-game--loading');
-    // the game view takes the loader down once its first real frame is drawn (see GameView.hold)
-    mountGame(null).then((g) => {
+    // the game view takes the loader down once its first real frame is drawn (see GameView.hold); the
+    // game's code is often cached already, so let the loader paint before building the game blocks the page
+    new Promise<void>((r) => afterPaint(r)).then(() => mountGame(null)).then((g) => {
       buffering = false;
       start(g);
       for (const m of buffered.splice(0)) g.feed(m);
@@ -215,7 +217,8 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   const resume = () => {
     // a refresh of a game's address: the game view rejoins or reloads it
     closeModal(startModal);
-    return mountGame('resume').then(() => {}, (err) => { console.error(err); openMenu(); });
+    root.classList.add('view-game--loading');
+    return new Promise<void>((r) => afterPaint(r)).then(() => mountGame('resume')).then(() => {}, (err) => { console.error(err); openMenu(); });
   };
   if (gameIdFromUrl()) return resume();
 
