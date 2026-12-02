@@ -1811,9 +1811,11 @@ function townHallBrick(team: number): Model {
   for (const s of [-1, 1]) {
     const px = s * 0.93, pz = hz + 0.06, pw = 0.46, pd = 1.22, ph = 1.05;
     root.add(mesh(box(pw, ph, pd), M.brick(), px, 0.12 + ph / 2, pz));
-    for (const sx of [-1, 1]) root.add(mesh(box(0.06, ph, pd + 0.02), M.dressedStone(), px + sx * pw / 2, 0.12 + ph / 2, pz)); // quoins
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.07, ph, 0.07), M.dressedStone(), px + sx * pw / 2, 0.12 + ph / 2, pz + sz * pd / 2)); // corner quoins
     root.add(mesh(box(pw + 0.08, 0.06, pd + 0.08), M.dressedStone(), px, 0.12 + ph, pz));
-    root.add(scl(mesh(turned([[0.36, 0], [0.24, 0.32], [0.001, 0.33]], 4), M.slate(), px, 0.15 + ph, pz).rotateY(Math.PI / 4), (pw + 0.04) / 0.5, 1, (pd + 0.04) / 0.5));
+    // mansard: the 4-sided lathe already sits square (half-side 0.36·sin45°), so only scale it to the cornice
+    const half = 0.36 * Math.SQRT1_2;
+    root.add(scl(mesh(turned([[0.36, 0], [0.24, 0.32], [0.001, 0.33]], 4), M.slate(), px, 0.15 + ph, pz), (pw + 0.06) / 2 / half, 1, (pd + 0.06) / 2 / half));
     root.add(mesh(box(0.2, 0.04, 0.6), M.iron(), px, 0.49 + ph, pz)); // flat top with cresting
     for (let i = 0; i < 4; i++) root.add(mesh(cone(0.014, 0.06, 4), M.iron(), px, 0.53 + ph, pz - 0.24 + i * 0.16));
     const pf = pz + pd / 2 + 0.005;
