@@ -21,6 +21,8 @@ import { groundY, heightAt, slopeAt, standLift, surfaceY } from './heights.ts';
 
 /** most drops in the air at once, and most stains on the ground (the oldest gives way) */
 const DROPS = 1400, STAINS = 420;
+/** how many of the oldest stain slots fade out ahead of being reused when the ring is full */
+const RECYCLE_FADE = 90;
 /** tiles per second squared */
 const GRAVITY = 16;
 /** stain kinds: 0 blood, 1 oil */
@@ -349,15 +351,20 @@ function drawDrops(): void {
 }
 
 function drawStains(): void {
-  const now = G.gameT;
+  const now = G.gameT, full = nStains === STAINS;
   for (let i = 0; i < nStains; i++) {
     const age = now - sBorn[i], k = age / sLife[i];
     if (k >= 1) { stainMesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; }
+    // fades out over the last 40% of its life (Alex 2026-12-02: fade, never just vanish)
+    let fade = Math.min(1, (1 - k) / 0.4);
+    // once the ring is full, the oldest slots are next to be reused: fade them ahead of time, by how
+    // soon they'll be taken, so a busy fight recycles stains that are already gone instead of popping them
+    if (full) fade = Math.min(fade, ((i - nextStain + STAINS) % STAINS) / RECYCLE_FADE);
+    fade = fade * fade * (3 - 2 * fade);
     // spreads out to full size, then shrinks a touch as it fades
-    const grow = Math.min(1, 0.3 + 0.7 * Math.sqrt(age / sGrow[i])), r = sR[i] * grow;
+    const grow = Math.min(1, 0.3 + 0.7 * Math.sqrt(age / sGrow[i])), r = sR[i] * grow * (0.8 + 0.2 * fade);
     q.set(sTilt[i * 4], sTilt[i * 4 + 1], sTilt[i * 4 + 2], sTilt[i * 4 + 3]);
     stainMesh.setMatrixAt(i, m4.compose(pos.set(sX[i], sY[i] + 0.03, sZ[i]), q, scl.set(r, 1, r)));
-    const fade = Math.min(1, (1 - k) / 0.35);
     const dried = Math.min(1, age / 30), show = 1 - fade * (sKind[i] === OIL ? 0.8 : 0.92);
     if (sKind[i] === OIL) { col.copy(S_OIL); wcol.copy(S_OIL); } else { col.copy(S_FRESH).lerp(S_DRIED, dried); wcol.copy(W_FRESH).lerp(W_DRIED, dried); }
     col.lerp(GREY, show);

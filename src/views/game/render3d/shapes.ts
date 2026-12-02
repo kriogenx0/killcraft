@@ -3,7 +3,7 @@
 // gems. They are flat shaded, so a model reads as a set of clean polygons rather than smooth
 // balls and blocks. Every shape is cached by its parameters and shared like the primitives.
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { geo } from './materials.ts';
 
 /** A cross-section: [position along the axis, size along x, size along z, x offset, z offset]. */
@@ -84,6 +84,27 @@ export function slab(profile: [number, number][], depth: number, bevel = 0): THR
       depth: depth - b * 2, bevelEnabled: b > 0, bevelSegments: 1, bevelSize: b, bevelThickness: b, bevelOffset: -b,
     });
     return facet(g.translate(0, 0, -(depth - b * 2) / 2));
+  });
+}
+
+/**
+ * A rounded boot or shoe, toe along +x with the sole on y = 0: a rounded heel, an instep that
+ * slopes down to a broad ball and a round toe, and an oval shaft up to `cuff`. `len` heel to toe,
+ * `wide` across the ball, `tall` the height of the foot part.
+ */
+export function shoe(len: number, wide: number, tall: number, cuff: number): THREE.BufferGeometry {
+  return geo(`SH${len},${wide},${tall},${cuff}`, () => {
+    // [along the foot, height, width] as fractions of len / tall / wide
+    const foot: [number, number, number][] = [
+      [-0.32, 0.5, 0.5], [-0.28, 0.82, 0.8], [-0.14, 0.9, 0.86], [0.08, 0.7, 0.98], [0.34, 0.54, 1],
+      [0.52, 0.46, 0.9], [0.63, 0.34, 0.68], [0.69, 0.16, 0.34],
+    ];
+    const body = loftX(foot.map(([x, h, w]) => {
+      const fh = +(h * tall).toFixed(4);
+      return [+(x * len).toFixed(4), fh, +(w * wide).toFixed(4), +(fh / 2).toFixed(4)];
+    }), 10, 2.3);
+    const shaft = loft([[+(tall * 0.3).toFixed(4), +(len * 0.6).toFixed(4), +(wide * 0.9).toFixed(4), +(-len * 0.03).toFixed(4)], [cuff, +(len * 0.64).toFixed(4), +(wide * 0.96).toFixed(4), +(-len * 0.025).toFixed(4)]], 12, 2);
+    return mergeGeometries([body, shaft])!;
   });
 }
 

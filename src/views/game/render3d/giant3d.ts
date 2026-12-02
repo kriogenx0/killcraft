@@ -9,7 +9,7 @@ import { clamp, lerp } from '../../../util/math.ts';
 import { WEAPON } from '../../../data/weapon.ts';
 import { group, limb, mesh, rot, scl, type Model, type Parts } from './model_kit.ts';
 import { box, cone, cyl, dodeca, octa, teamMat, mat } from './materials.ts';
-import { ball, cap } from './shapes.ts';
+import { ball, cap, loft, shoe } from './shapes.ts';
 
 /** How tall the Titan stands, in tiles, before the shared unit scale. */
 const TITAN_HEIGHT = 7;
@@ -34,11 +34,11 @@ function leg(root: THREE.Object3D, parts: Parts, side: -1 | 1): void {
   hip.add(scl(mesh(ball(0.065), skin, 0.02, -0.09, 0), 1, 1.5, 1)); // a thick thigh
   const knee = group(0, -0.22, 0);
   knee.add(mesh(ball(0.05), skin, 0, 0, 0));
-  knee.add(mesh(box(0.075, 0.2, 0.075), skin, 0, -0.1, 0));
+  knee.add(mesh(loft([[-0.215, 0.06, 0.058, 0.004], [-0.15, 0.068, 0.064], [-0.07, 0.082, 0.078, -0.006], [0, 0.074, 0.074]], 12), skin)); // shin
   knee.add(scl(mesh(ball(0.045), skin, -0.02, -0.06, 0), 1, 1.6, 1)); // calf
   knee.add(mesh(cyl(0.05, 0.048, 0.09, 8), C.fur(), 0, -0.17, 0)); // fur wrapped round the shin
   for (const y of [-0.14, -0.2]) knee.add(mesh(cyl(0.052, 0.052, 0.008, 8), leather, 0, y, 0)); // thongs binding it
-  knee.add(mesh(box(0.13, 0.035, 0.085), leather, 0.025, -0.225, 0)); // a big sandalled foot
+  knee.add(mesh(shoe(0.15, 0.09, 0.045, 0.05), leather, 0.01, -0.2425, 0)); // a big sandalled foot
   hip.add(knee);
   parts[side < 0 ? 'legL' : 'legR'] = hip;
   parts[side < 0 ? 'kneeL' : 'kneeR'] = knee;

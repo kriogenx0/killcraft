@@ -457,9 +457,7 @@ export const G = {
   aether: [] as number[],
   /** each team has drawn Aether at least once, revealing its hidden units */
   aetherFound: [] as boolean[],
-  /** creature kinds each team has captured, and so can train (data/creatures.ts) */
-  tamed: [] as string[][],
-  /** creatures that died and come back wild at their lair at game time `t` */
+  /** creatures from lairs that died; each comes back wild, somewhere away from everyone, at game time `t` (x, y: its old lair, if the map has no room) */
   respawns: [] as { type: string; x: number; y: number; t: number }[],
   /** the Gate of Hell (game/hell.ts) */
   hell: { gate: false, spawnT: 0, raidT: Infinity, archT: Infinity, prey: -1 } as Hell,
