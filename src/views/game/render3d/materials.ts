@@ -157,4 +157,6 @@ export function teamPaint(team: number, shade: 'm' | 'd' | 'l' = 'm'): THREE.Mes
  * copies of a part together, each with its own colour.
  */
 const tintOf = new WeakMap<THREE.Material, { base: THREE.Material; color: THREE.Color }>();
+/** Mark `m` as `base` tinted to m.color, so the batches draw it with the other teams' copies. */
+export const tintAs = (m: THREE.Material & { color: THREE.Color }, base: THREE.Material): void => { if (!tintOf.has(m)) tintOf.set(m, { base, color: m.color }); };
 export const teamTint = (m: THREE.Material): { base: THREE.Material; color: THREE.Color } | undefined => tintOf.get(m);

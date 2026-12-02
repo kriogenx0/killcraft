@@ -1,4 +1,5 @@
 // Setting up a match and advancing the simulation by one fixed step.
+import { defaultEmblems, isEmblem, type EmblemId } from '../data/emblem.ts';
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import { isWall } from '../data/building.ts';
 import { placeSeaCatch, waterBodies } from './sea_map.ts';
@@ -49,6 +50,8 @@ export interface StartOptions {
   absent?: readonly boolean[];
   /** fog of war; Off is G.reveal, which the caller sets */
   fog?: FogMode;
+  /** each team's emblem (looks only); left out, one each in order */
+  emblems?: readonly EmblemId[];
   /** rain and storms (default Storms) */
   weather?: WeatherMode;
   /** the latest age a side may research (default Modern, so every age); campaign missions cap it */
@@ -143,7 +146,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   const dry = !hasSea(start.map ?? 'classic') || !!start.layout || !!start.small;
   Object.assign(G, {
     ents: [], projs: [], fx: [], decals: [], nextId: 1, gameT: 0, over: false, winner: -1, outLog: [], aiLog: [],
-    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, cutOff: !!start.cutOff, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
+    alertT: each(() => -99), powerT: each(() => -99), lastAlert: null, fog: start.fog ?? 'reveal', emblems: Array.from({ length: n }, (_, t) => (isEmblem(start.emblems?.[t]) ? start.emblems[t] : defaultEmblems(n)[t])), maxEra: start.maxEra ?? 2, banned: [...(start.ban ?? []), ...(dry ? SEA_BANS : [])], snow: !!start.snow && !start.desert, desert: !!start.desert, forest: !!start.forest && !start.snow && !start.desert, seasons: !!start.seasons && !start.snow && !start.desert, map: start.map ?? 'classic', small: start.small ?? 0, layout: start.layout ?? null, islands: !!start.islands, cutOff: !!start.cutOff, raids: !!start.raiders, rush: start.rush ?? null, calm: start.calm ?? 0, camps: start.camps ?? 0, oneWood: !!start.oneWood, goals: [...(start.goals ?? [])], goalsDone: [], wild: start.wild ?? true, mission: null, leader: -1, fogT: 0, aiT: 0, endT: 0, oreT: 0, teams: n,
     ally: Array.from({ length: n }, (_, t) => start.ally?.[t] ?? t), absent: Array.from({ length: n }, (_, t) => !!start.absent?.[t]),
     credits: each(() => Math.round(START_CREDITS * share)), wood: each(() => Math.round(START_WOOD * share)), oil: each(() => START_OIL), era: each(() => START_ERA), heal: each(() => 0), rally: each(() => null), upg: each(noUpgrades), prod: each(emptyProduction),
   });

@@ -50,7 +50,7 @@ function shared(): SharedGame | null {
   return {
     game, key, seed: G.seed, players: players(), secs: Math.floor(G.gameT), you,
     shape: {
-      teams: G.teams, ally: [...G.ally], absent: [...G.absent], fog: G.fog, weather: G.weather.mode, map: G.map,
+      teams: G.teams, ally: [...G.ally], absent: [...G.absent], fog: G.fog, weather: G.weather.mode, map: G.map, emblems: [...G.emblems],
       ...(G.seasons ? { seasons: true } : {}), ...(G.snow ? { snow: true } : {}), ...(G.desert ? { desert: true } : {}), ...(G.forest ? { forest: true } : {}),
       ...(G.mission ? { mission: G.mission } : {}),
     },

@@ -1,4 +1,5 @@
 // Running matches: one worker thread per match, routing commands in and snapshots out.
+import { assignEmblems, defaultEmblems, type EmblemId } from '../../src/data/emblem.ts';
 import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -44,6 +45,8 @@ interface Match {
   players: (Player | null)[];
   /** each team's name as shown to everyone: the person's, "Computer (Hard)", or '' for a closed seat */
   names: string[];
+  /** each team's emblem: the person's pick, computers one nobody else has */
+  emblems: EmblemId[];
   setup: MatchSetup;
   worker: Worker;
   seed: number;
@@ -79,7 +82,7 @@ const SAVED_EXT = '.match';
 const MATCH_ID = /^[0-9a-f-]{8,64}$/i;
 
 /** What a saved match file holds. */
-interface SavedMatch { id: string; seed: number; keys: (string | null)[]; names: string[]; setup?: MatchSetup; started: number; savedAt: number; world: SavedWorld }
+interface SavedMatch { id: string; seed: number; keys: (string | null)[]; names: string[]; emblems?: EmblemId[]; setup?: MatchSetup; started: number; savedAt: number; world: SavedWorld }
 
 /** How many people can watch one match. */
 export const MAX_WATCHERS = 50;
@@ -140,7 +143,8 @@ export class MatchService {
     const setup: MatchSetup = Object.keys(extra).length ? { ...base, ...extra } : base;
     const players = Array.from({ length: setup.teams }, (_, t) => { const s = room.seats[t]; return s && typeof s === 'object' ? s : null; });
     const names = players.map((p, t) => p?.name ?? (setup.levels[t] ? computerName(setup.levels[t] as Difficulty) : ''));
-    const m = this.run(room.id, players, names, setup, seed, players.map((p) => (p ? randomUUID() : null)), Date.now());
+    const emblems = assignEmblems(players.map((p) => p?.emblem), setup.teams);
+    const m = this.run(room.id, players, names, emblems, setup, seed, players.map((p) => (p ? randomUUID() : null)), Date.now());
     players.forEach((p, team) => {
       if (!p) return;
       this.byPlayer.set(p.id, m);
@@ -156,14 +160,14 @@ export class MatchService {
 
   /** What a client needs to set up anything but a plain one against one. */
   private shape(m: Match): MatchShape {
-    const fog = { ...(m.setup.fog && m.setup.fog !== 'reveal' ? { fog: m.setup.fog } : {}), ...(m.setup.weather && m.setup.weather !== 'storms' ? { weather: m.setup.weather } : {}), ...land(m.setup) };
+    const fog = { ...(m.setup.fog && m.setup.fog !== 'reveal' ? { fog: m.setup.fog } : {}), ...(m.setup.weather && m.setup.weather !== 'storms' ? { weather: m.setup.weather } : {}), ...land(m.setup), emblems: m.emblems };
     return m.setup === ONE_V_ONE || (m.setup.teams === 2 && m.setup.levels.every((l) => !l)) ? fog : { teams: m.setup.teams, ally: m.setup.ally, absent: m.setup.absent, names: m.names, ...fog };
   }
 
   /** Start a match's thread (with the saved world, for a match carried through a restart). */
-  private run(id: string, players: (Player | null)[], names: string[], setup: MatchSetup, seed: number, keys: (string | null)[], started: number, saved?: SavedWorld): Match {
+  private run(id: string, players: (Player | null)[], names: string[], emblems: EmblemId[], setup: MatchSetup, seed: number, keys: (string | null)[], started: number, saved?: SavedWorld): Match {
     const worker = new Worker(new URL('../workers/match_worker.ts', import.meta.url), { workerData: { seed, saved, setup } });
-    const m: Match = { id, players, names, setup, worker, seed, keys, away: players.map(() => false), resigned: new Set(), abandon: null, over: false, started, watchers: new Set() };
+    const m: Match = { id, players, names, emblems, setup, worker, seed, keys, away: players.map(() => false), resigned: new Set(), abandon: null, over: false, started, watchers: new Set() };
     this.matches.set(m.id, m);
     worker.on('message', (msg: WorkerOut) => this.fromWorker(m, msg));
     worker.on('error', (err) => { console.error('match worker failed', err); this.end(m, -1, 'left', ['The game server hit an error and stopped the match.']); });
@@ -194,7 +198,7 @@ export class MatchService {
       m.worker.postMessage({ k: 'save' } satisfies WorkerIn);
     });
     if (!world) return false;
-    const file: SavedMatch = { id: m.id, seed: m.seed, keys: m.keys, names: m.names, setup: m.setup, started: m.started, savedAt: Date.now(), world };
+    const file: SavedMatch = { id: m.id, seed: m.seed, keys: m.keys, names: m.names, emblems: m.emblems, setup: m.setup, started: m.started, savedAt: Date.now(), world };
     try { await mkdir(dir, { recursive: true }); await writeFile(join(dir, m.id + SAVED_EXT), serialize(file)); return true; } catch (err) { console.error(`could not save match ${m.id}`, err); return false; }
   }
 
@@ -243,7 +247,7 @@ export class MatchService {
     if (s.id !== game || Date.now() - s.savedAt > KEEP_SAVED) return null;
     const placeholder = (name: string): Player => ({ id: `saved-${randomUUID()}`, name, status: 'playing' });
     const setup = s.setup ?? ONE_V_ONE;
-    const m = this.run(s.id, s.keys.map((k, t) => (k ? placeholder(s.names[t]) : null)), s.names, setup, s.seed, s.keys, s.started, s.world);
+    const m = this.run(s.id, s.keys.map((k, t) => (k ? placeholder(s.names[t]) : null)), s.names, s.emblems ?? defaultEmblems(setup.teams), setup, s.seed, s.keys, s.started, s.world);
     m.keys.forEach((k, team) => { if (!k) return; m.away[team] = true; m.worker.postMessage({ k: 'ai', team, on: true } satisfies WorkerIn); });
     this.idle(m, 'Every player was away too long.');
     console.info(`match ${s.id} picked up from disk`);
