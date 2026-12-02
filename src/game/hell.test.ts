@@ -5,9 +5,9 @@ import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addUnit } from './entity.ts';
 import { acquire, dealDamage } from './combat.ts';
-import { demonPrey, demons, gateCentre, onBrink, onGate, spawnDemon, updHell } from './hell.ts';
+import { demonPrey, demons, ffaGame, gateCentre, onBrink, onGate, spawnDemon, updHell } from './hell.ts';
 import { addBuilding } from './entity.ts';
-import { BRINK_AFTER, RAID_LIMIT, RAID_REST, RESCUE_COOLDOWN, RESCUE_DRAKES } from '../data/hell.ts';
+import { BRINK_AFTER, FFA, RAID_LIMIT, RAID_REST, RESCUE_COOLDOWN, RESCUE_DRAKES } from '../data/hell.ts';
 import { wildBeasts } from './creatures.ts';
 import { visibleTo } from '../net/snapshot.ts';
 import { ARCHFIEND_FIRST, BURST_GAP, DEMON_CAP, GATE_OPENS, GATE_SIZE, GATE_TILE, LEADER_TRAINED, RAID_SIZE, RAID_WARNING, WANDER_EVERY, WANDER_SIZE, WANDER_STAY } from '../data/hell.ts';
@@ -189,6 +189,41 @@ describe('the Gate of Hell', () => {
     updHell();
     expect(G.hell.prey).toBe(0);
     expect(G.hell.raidT).toBeGreaterThanOrEqual(G.gameT + RAID_REST - 1);
+  });
+
+  it('is fiercer in a free-for-all: a leader sooner, bigger packs, raids more often, shorter rests', () => {
+    expect(ffaGame()).toBe(false); // one against one
+    initWorld(1234, 4, { ally: [0, 1, 0, 1] });
+    expect(ffaGame()).toBe(false); // team game
+    initWorld(1234, 4);
+    for (const a of ais) a.on = false;
+    for (const b of wildBeasts()) { b.dead = true; G.byId.delete(b.id); }
+    G.ents = G.ents.filter((e) => !e.dead);
+    G.hell.spawnT = Infinity;
+    expect(ffaGame()).toBe(true);
+    // fewer troops trained are enough to be hunted
+    const mine = army(0, FFA.leaderTrained, 10);
+    army(1, FFA.leaderTrained, 6);
+    for (const u of G.ents) if (u.kind === 'unit' && u.team >= 0) u.stance = 'passive';
+    expect(FFA.leaderTrained).toBeLessThan(LEADER_TRAINED);
+    updHell();
+    expect(G.hell.prey).toBe(0);
+    expect(G.hell.raidT).toBeLessThanOrEqual(G.gameT + FFA.firstRaid);
+    // a bigger pack climbs out
+    G.hell.raidT = G.gameT + RAID_WARNING + 1;
+    run(RAID_WARNING + 2);
+    const pack = demons();
+    expect(pack.length).toBeGreaterThanOrEqual(FFA.raidSize[0]);
+    expect(pack.length).toBeLessThanOrEqual(FFA.demonCap);
+    expect(pack.every((d) => d.demon?.raid === 0)).toBe(true);
+    // more raids in a row, and a shorter rest after
+    G.hell.raids = 0;
+    for (let i = 0; i < FFA.raidLimit - 1; i++) { G.hell.raidT = G.gameT; updHell(); expect(G.hell.raidT).toBeLessThanOrEqual(G.gameT + FFA.raidEvery[1]); }
+    G.hell.raidT = G.gameT;
+    updHell();
+    expect(G.hell.raidT).toBeCloseTo(G.gameT + FFA.raidRest);
+    expect(mine.length).toBe(10);
+    expect(errors).toEqual([]);
   });
 
   it('can be fought by the side it raids, and sends the giant Archfiend out now and then', () => {
