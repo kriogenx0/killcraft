@@ -194,7 +194,7 @@ export function initWorld(seed: number, teams = 2, start: StartOptions = {}): vo
   placeAether(G.seed, start.aether ?? true);
   rebuildBlk();
   if (wild) placeCreatures(G.seed);
-  else { G.tamed = Array.from({ length: n }, () => []); G.respawns = []; }
+  else G.respawns = [];
   // creatures guarding the middle (campaign, The Last Grove): in a ring around it, each on open ground
   if (start.guards?.length) {
     const [cx, cy] = mapLayout().forests[0] ?? [MW / 2, MH / 2];

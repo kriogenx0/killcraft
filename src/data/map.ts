@@ -146,6 +146,14 @@ const BAY_MOVE: Record<string, Tile> = { '6,47': [28, 47], '89,48': [67, 48], '4
 export const ISLAND_R = 22;
 export const ISLAND_MID = 10;
 export const ISLET_R = 8;
+/**
+ * The campaign's sea missions (Shipwrights, Fleet Command) are mostly open water (Alex, 2026-12-02:
+ * "Water mission map should have much less land"): a home island just big enough for a town, a small
+ * middle island and little ore islets.
+ */
+export const SEA_ISLAND_R = 13;
+export const SEA_ISLAND_MID = 5;
+export const SEA_ISLET_R = 4.5;
 
 /** Spots this close (layout tiles) to a Town Hall belong to its base and keep their place beside it. */
 const HOME_NEAR = 16;

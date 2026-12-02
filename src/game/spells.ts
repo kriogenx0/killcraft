@@ -2,20 +2,20 @@
 //
 // Spellcasters regain mana on their own and cast by themselves: Bloodlust on a friend in a fight,
 // Shield on a friend taking hits,
-// Slow and Freeze on an enemy, Douse on a friend that's burning or poisoned. Elements stick to what
+// Slow and Freeze on an enemy, Chain Lightning into a packed crowd of them, Douse on a friend that's burning or poisoned. Elements stick to what
 // they hit: fire burns, poison eats at living things, sludge slows and makes fire worse, water puts
 // out fire and poison and washes off sludge but leaves its target wet, and lightning punishes wet.
-import { G, allied, demonAfter, fair, altOf, isAir, isVehicle, unitDef, valid, type Ent } from './state.ts';
+import { G, hooks, allied, demonAfter, fair, altOf, isAir, isVehicle, unitDef, valid, type Ent } from './state.ts';
 import { TS } from './const.ts';
 import { burst, part } from './fx.ts';
 import { cloakedFrom, hex } from './aether.ts';
 import { kneeling } from './creatures.ts';
-import { dealDamage } from './combat.ts';
+import { canHit, dealDamage, fire } from './combat.ts';
 import { UNIT } from '../data/unit.ts';
 import { WEAPON } from '../data/weapon.ts';
 import { ADVANCED_SPELLS } from '../data/era.ts';
 import {
-  BURN_COOL, BURN_DPS, BURN_MAX, BURN_REACH, BURN_REST, MEDIC_DOUSE, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
+  BURN_COOL, BURN_DPS, CHAIN_SPELL_MIN, BURN_MAX, BURN_REACH, BURN_REST, MEDIC_DOUSE, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
   SHIELD_HP, SLOW_ATTACK, SLUDGE_FIRE, SLUDGE_RELOAD, WATER_VS_FIRE, SLUDGE_SPEED, SLUDGE_TIME, SPELL, WET_SHOCK, WET_TIME, type Element, type SpellType,
 } from '../data/spells.ts';
 
@@ -241,11 +241,43 @@ function spellTarget(u: Ent, s: SpellType): Ent | null {
       if (e.demon && !demonAfter(e, u.team) && e.foe !== u.id && u.foe !== e.id) continue; // let demons that aren't after us be
       if (s === 'freeze' && priceOf(e) < FREEZE_WORTH && e.maxhp < FREEZE_HP) continue;
       if (s === 'slow' && on(e.slowT)) continue;
-      const score = priceOf(e) + e.maxhp;
+      let score = priceOf(e) + e.maxhp;
+      if (s === 'chain') {
+        // the bolt is only worth its mana where it can leap through a crowd: aim at the one it reaches most from
+        if (!canHit('chainspell', e)) continue;
+        const n = chainReach(u, e);
+        if (n < CHAIN_SPELL_MIN) continue;
+        score += n * 10000;
+      }
       if (score > bs) { bs = score; best = e; }
     }
   }
   return best;
+}
+
+/** Is `e` a foe of `u` that Chain Lightning would leap to? */
+const chainable = (u: Ent, e: Ent): boolean =>
+  !e.dead && e.kind === 'unit' && !allied(e.team, u.team) && fair(e) && !kneeling(e) && canHit('chainspell', e) && (!e.demon || demonAfter(e, u.team));
+
+/**
+ * How many foes a Chain Lightning bolt striking `first` would reach (it included), following the same
+ * nearest-next leaps as the bolt itself (combat.ts chainOn).
+ */
+export function chainReach(u: Ent, first: Ent): number {
+  const w = WEAPON.chainspell, reach = w.chainReach ?? 0, struck = new Set([first.id]);
+  let from = first;
+  for (let i = 0; i < (w.chain ?? 0); i++) {
+    let next: Ent | null = null, best = reach;
+    for (const e of G.ents) {
+      if (struck.has(e.id) || Math.abs(e.x - from.x) > reach || Math.abs(e.y - from.y) > reach || !chainable(u, e)) continue;
+      const d = Math.hypot(e.x - from.x, e.y - from.y);
+      if (d < best) { best = d; next = e; }
+    }
+    if (!next) break;
+    struck.add(next.id);
+    from = next;
+  }
+  return struck.size;
 }
 
 /** Cast a spell on a target: pay the mana, show it, and put the effect on. */
@@ -255,10 +287,13 @@ export function cast(u: Ent, s: SpellType, t: Ent): void {
   (u.spellCd ??= {})[s] = G.gameT + d.cd;
   u.atkT = Math.max(u.atkT, 0.25); // the staff goes up
   if (u !== t && !u.moving) u.face = u.tface = Math.atan2(t.y - u.y, t.x - u.x);
+  // Chain Lightning is a bolt from the staff, leaping on through the crowd (and seen online, as a shot)
+  if (s === 'chain') { fire(u, 'chainspell', t); return; }
   const z0 = isAir(u) ? altOf(u) : 14, z1 = altOf(t);
   part('tracer', u.x, u.y - 8, { ex: t.x, ey: t.y - 6, ez: z1, max: 0.3, z: z0, col: d.col, size: 2 });
   part('flash', t.x, t.y - 6, { max: 0.35, size: 20, z: z1, col: d.col });
   burst('spark', t.x, t.y - 6, 8, 40, 110, d.col, z1);
+  hooks.sfx('spell', u.x, u.y);
   const now = G.gameT;
   switch (s) {
     case 'bloodlust': t.lustT = now + d.dur; break;
@@ -277,9 +312,12 @@ export function cast(u: Ent, s: SpellType, t: Ent): void {
 /** Has the team learned this spell? Basic spells are always known; advanced ones are researched at the Arcane Temple. */
 export const knowsSpell = (team: number, s: SpellType): boolean => !ADVANCED_SPELLS.includes(s) || !!G.spells[team]?.includes(s);
 
+/** Big spells a caster saves its mana for, once its side knows them. */
+const SAVE_FOR: SpellType[] = ['freeze', 'chain'];
+
 /**
  * A caster regains mana, and now and then looks for something worth a spell. Advanced spells wait on
- * the side's research. One that knows Freeze
+ * the side's research. One that knows Freeze or Chain Lightning
  * keeps enough mana for it, spending only what's above that on its other spells.
  */
 export function updCaster(u: Ent, dt: number): void {
@@ -290,10 +328,10 @@ export function updCaster(u: Ent, dt: number): void {
   // a cheap clock: look every CAST_SCAN seconds, staggered by id
   if (Math.floor((G.gameT + u.id * 0.13) / CAST_SCAN) === Math.floor((G.gameT - dt + u.id * 0.13) / CAST_SCAN)) return;
   // advanced spells (Shield, Freeze) only once the side has researched them at its Arcane Temple
-  const reserve = spells.includes('freeze') && knowsSpell(u.team, 'freeze') ? SPELL.freeze.mana : 0;
+  const reserve = Math.max(0, ...SAVE_FOR.filter((s) => spells.includes(s) && knowsSpell(u.team, s)).map((s) => SPELL[s].mana));
   for (const s of spells) {
     if (!ready(u, s) || !knowsSpell(u.team, s)) continue;
-    if (s !== 'freeze' && s !== 'douse' && (u.mana ?? 0) - SPELL[s].mana < reserve) continue;
+    if (!SAVE_FOR.includes(s) && s !== 'douse' && (u.mana ?? 0) - SPELL[s].mana < reserve) continue;
     if (SPELL[s].on === 'enemy' && u.stance === 'passive') continue;
     const t = spellTarget(u, s);
     if (t) { cast(u, s, t); return; }

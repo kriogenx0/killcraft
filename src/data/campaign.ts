@@ -28,7 +28,7 @@ export const UNLOCKS: Thing[][] = [
   // 3: healing and siege (Alex: no vehicle upgrades yet; they come with the vehicles on 4)
   ['hospital', 'medic', 'heal1', 'guardian', 'factory', 'catapult'],
   // 4: oil and engines; the Industrial age (Alex: all about finding oil)
-  ['derrick', 'works', 'age1', 'rifleman', 'gunner', 'flamer', 'jeep', 'tank', 'turret', 'pillbox', 'concretewall', 'heal2', 'mech', 'infWeapon2', 'infArmor2', 'vehWeapon1', 'vehArmor1', 'vehWeapon2', 'vehArmor2',
+  ['derrick', 'works', 'age1', 'rifleman', 'gunner', 'flamer', 'grenadier', 'jeep', 'tank', 'turret', 'pillbox', 'concretewall', 'heal2', 'mech', 'infWeapon2', 'infArmor2', 'vehWeapon1', 'vehArmor1', 'vehWeapon2', 'vehArmor2',
     'engine1', 'engine2', 'powder1', 'powder2'],
   // 5: air power (Alex: islands, airplanes)
   ['airfield', 'balloon', 'biplane', 'flak'],
@@ -40,7 +40,7 @@ export const UNLOCKS: Thing[][] = [
   // 8: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
   ['bertha'],
   // 9: magic (Alex: "Discover magic": the Arcane Temple and the spellcasters of the first two ages)
-  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch', 'shield', 'freeze'],
+  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch', 'shield', 'freeze', 'chain'],
   // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
   ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3', 'engine3', 'powder3',

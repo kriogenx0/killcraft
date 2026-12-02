@@ -50,11 +50,11 @@ export const priceOf = (t: Buildable): Price => { const d = defOf(t); return { o
 /** Does the team have enough of every resource for the whole price? */
 export const canAfford = (team: number, t: Buildable): boolean => { if (freeWorker(team, t)) return true; const p = priceOf(t); return G.credits[team] >= p.ore && G.wood[team] >= p.wood && G.oil[team] >= p.oil && (G.aether[team] ?? 0) >= p.aether; };
 /**
- * Things that cost Aether stay hidden until the side first finds some. Creatures of myth only show
- * once the side has captured one of their kind (data/creatures.ts).
+ * Things that cost Aether stay hidden until the side first finds some. Creatures of myth are never
+ * trained: a side gets one only by capturing it at its lair (or from a Mystery Egg).
  */
 const revealed = (team: number, t: Buildable): boolean => G.banned.includes(t) ? false :
-  isUnitType(t) && UNIT[t].demon ? false : isUnitType(t) && UNIT[t].beast ? !!G.tamed[team]?.includes(t) : priceOf(t).aether <= 0 || !!G.aetherFound[team];
+  isUnitType(t) && (UNIT[t].demon || UNIT[t].beast) ? false : priceOf(t).aether <= 0 || !!G.aetherFound[team];
 /** base seconds to train, build (with one Worker) or research it, before power, upgrades or army size */
 export const timeOf = (t: Buildable): number => defOf(t).t;
 /** "Train 3s", "Build 1m 30s", "Research 40s" */

@@ -176,8 +176,6 @@ export interface SnapMsg {
   mech?: boolean;
   /** the advanced spells the team has researched */
   spells?: SpellType[];
-  /** creature kinds the team has captured, and so can train */
-  tamed: string[];
   /** the army rally point (world px), if set */
   rally?: { x: number; y: number } | null;
   /** the team's age of technology */
@@ -209,7 +207,6 @@ export interface SideStock {
   mech?: boolean;
   /** the advanced spells the team has researched */
   spells?: SpellType[];
-  tamed: string[];
   /** the army rally point (world px), if set */
   rally?: { x: number; y: number } | null;
   era: number;

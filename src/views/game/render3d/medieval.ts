@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { AetherBld, BldType } from '../../../data/building.ts';
 import { across, along, group, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, prism, sph, teamMat, torus } from './materials.ts';
+import { turned } from './shapes.ts';
 
 /** The look of one age: `gun` is the Gunpowder age. */
 interface Look { gun: boolean; team: number; wall: Mat; roof: Mat; thatch: Mat }
@@ -388,14 +389,15 @@ function ballista(team: number): { head: THREE.Group; bolt: THREE.Group } {
   return { head, bolt };
 }
 
-/** Watchtower: a round stone tower with a ballista on its battlements. */
+/** Watchtower: a round stone tower with a ballista on its flat-topped parapet. */
 function watchtower(L: Look): Model {
   const root = new THREE.Group(), parts: Parts = {}, team = L.team, W = L.wall;
   root.add(mesh(cyl(0.44, 0.46, 0.05, 14), M.dirt(), 0, 0.025, 0));
   root.add(mesh(lathe([[0.4, 0], [0.36, 0.25], [0.31, 0.6], [0.3, 1.0]], 14), W, 0, 0.04, 0));
   root.add(mesh(cyl(0.36, 0.3, 0.1, 14), M.darkStone(), 0, 1.07, 0)); // corbels
   root.add(mesh(cyl(0.36, 0.36, 0.16, 14), W, 0, 1.2, 0));
-  ringMerlons(root, 0, 0, 0.33, 1.28, 10, W);
+  // a flat parapet top (no merlons): a coping lip around the rim
+  root.add(mesh(cyl(0.375, 0.375, 0.03, 14), M.darkStone(), 0, 1.275, 0));
   root.add(mesh(cyl(0.3, 0.3, 0.02, 14), M.darkWood(), 0, 1.285, 0));
   for (const y of [0.35, 0.75]) root.add(mesh(lathe([[0.385 - y * 0.1, 0], [0.38 - y * 0.1, 0.03]], 14), M.darkStone(), 0, 0.04 + y, 0));
   door(root, 0, 0.04, 0.395, 0.16, 0.3);
@@ -587,48 +589,77 @@ function postMill(team: number): Model {
   return { root, parts, height: 1.6 };
 }
 
-/** Refinery: a clay bloomery furnace under a thatched shed, with a log landing for ore. */
+/**
+ * Refinery, Medieval: a stone bloomery. Two rubble-stone shaft furnaces glowing at the top and the
+ * mouth (the big one's `flue0` smokes), a timber smelting shed with a shingle roof on a stone footing,
+ * leather bellows, a charcoal heap, an anvil stone, and a log landing out front where ore is tipped.
+ */
 function bloomery(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 3, 81);
-  // log landing where harvesters unload
+  // log landing where ore is tipped, with a heap of it
   for (let i = 0; i < 7; i++) root.add(along(mesh(cyl(0.05, 0.05, 1.3, 6), M.log(), 0, 0.08, 0.78 + i * 0.1)));
-  root.add(scl(mesh(sph(0.22, 10, 6), M.ore(), -0.75, 0.1, 0.25), 1.3, 0.5, 1));
-  // clay furnaces: squat cones with glowing mouths
-  for (const [x, z, k] of [[0.6, -0.6, 1], [1.0, -0.15, 0.75]] as const) {
-    root.add(mesh(lathe([[0.32 * k, 0], [0.3 * k, 0.25 * k], [0.18 * k, 0.6 * k], [0.1 * k, 0.75 * k]], 10), M.clay(), x, 0.05, z));
-    root.add(mesh(cyl(0.08 * k, 0.08 * k, 0.02, 8), M.ember(), x, 0.05 + 0.75 * k, z));
-    root.add(mesh(box(0.14 * k, 0.12 * k, 0.1), M.ember(), x, 0.1 + 0.05 * k, z + 0.27 * k));
+  for (const x of [-0.68, 0.68]) root.add(mesh(box(0.08, 0.1, 0.72), M.timber(), x, 0.08, 1.08));
+  root.add(scl(mesh(sph(0.22, 10, 6), M.ore(), -0.95, 0.1, 0.35), 1.3, 0.5, 1));
+  // stone shaft furnaces: tapering rubble towers with glowing tops and arched mouths, iron hoops
+  for (const [x, z, k] of [[0.6, -0.55, 1], [1.05, 0.05, 0.72]] as const) {
+    root.add(mesh(turned([[0.001, 0], [0.38 * k, 0], [0.34 * k, 0.45 * k], [0.22 * k, 1.0 * k], [0.15 * k, 1.0 * k], [0.15 * k, 0.9 * k]], 8), M.stone(), x, 0.05, z));
+    root.add(mesh(box(0.8 * k, 0.1, 0.8 * k), M.darkStone(), x, 0.1, z));
+    for (const y of [0.35, 0.7]) root.add(mesh(torus((0.36 - 0.14 * y) * k, 0.012, Math.PI * 2, 3, 10), M.iron(), x, 0.05 + y * k, z).rotateX(Math.PI / 2));
+    root.add(mesh(cyl(0.13 * k, 0.13 * k, 0.02, 8), M.ember(), x, 0.04 + 1.0 * k, z));
+    root.add(mesh(box(0.16 * k, 0.14 * k, 0.06), M.ember(), x, 0.14 + 0.07 * k, z + 0.36 * k));
+    root.add(mesh(box(0.24 * k, 0.04, 0.08), M.darkStone(), x, 0.17 + 0.16 * k, z + 0.36 * k)); // lintel
   }
-  // thatched shed on posts over the workshop
-  for (const [x, z] of [[-1.15, -1.1], [-0.05, -1.1], [-1.15, -0.25], [-0.05, -0.25]]) root.add(mesh(cyl(0.04, 0.045, 0.65, 6), M.log(), x, 0.37, z));
-  gable(root, -0.6, 0.68, -0.68, 1.2, 1.0, 0.4, M.thatch(), M.wattle());
-  banner(root, team, -0.6, 0.55, -0.22, 0.16, 0.2);
-  // charcoal heap, anvil stone, bellows, ingots
-  root.add(scl(mesh(sph(0.2, 10, 6), M.dark(), -0.85, 0.05, -0.75), 1, 0.6, 1));
-  root.add(mesh(box(0.16, 0.12, 0.12), M.darkStone(), -0.35, 0.11, -0.6));
-  root.add(mesh(box(0.1, 0.03, 0.06), M.iron(), -0.35, 0.18, -0.6));
-  root.add(rot(mesh(box(0.22, 0.05, 0.14), M.leather(), 0.25, 0.12, -0.5), 0, 0.4, 0.1));
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 2 - i; j++) root.add(mesh(box(0.1, 0.035, 0.05), M.iron(), 0.2 + j * 0.06 + i * 0.03, 0.07 + i * 0.035, 0.25));
-  clutter(root, -1.1, 0.4, 82);
-  return { root, parts, height: 1.2 };
+  const flue = new THREE.Object3D();
+  flue.position.set(0.6, 1.08, -0.55);
+  root.add(flue);
+  parts.flue0 = flue;
+  // the smelting shed: a stone footing and back wall, timber posts and braces, a shingle roof
+  const sx = -0.6, sz = -0.68;
+  root.add(mesh(box(1.25, 0.12, 1.05), M.darkStone(), sx, 0.08, sz));
+  root.add(mesh(box(1.2, 0.55, 0.14), M.stone(), sx, 0.4, sz - 0.45));
+  for (const [x, z] of [[-1.15, -1.1], [-0.05, -1.1], [-1.15, -0.25], [-0.05, -0.25]]) root.add(mesh(box(0.07, 0.62, 0.07), M.timber(), x, 0.45, z));
+  for (const x of [-1.15, -0.05]) root.add(mesh(box(0.06, 0.06, 0.9), M.timber(), x, 0.74, sz));
+  for (const z of [-1.1, -0.25]) root.add(mesh(box(1.16, 0.06, 0.06), M.timber(), sx, 0.74, z));
+  for (const s of [-1, 1]) root.add(rot(mesh(box(0.04, 0.3, 0.04), M.timber(), sx + s * 0.45, 0.62, -0.25), 0, 0, s * 0.8));
+  gable(root, sx, 0.76, sz, 1.2, 1.0, 0.42, M.shingle(), M.timber());
+  banner(root, team, sx, 0.55, -0.22, 0.16, 0.2);
+  // charcoal heap, anvil stone, bellows, ingots, a quench trough
+  root.add(scl(mesh(sph(0.2, 10, 6), M.dark(), -0.95, 0.07, -0.75), 1, 0.6, 1));
+  root.add(mesh(box(0.16, 0.14, 0.12), M.darkStone(), -0.35, 0.12, -0.6));
+  root.add(mesh(box(0.1, 0.03, 0.06), M.iron(), -0.35, 0.2, -0.6));
+  root.add(rot(mesh(box(0.22, 0.05, 0.14), M.leather(), 0.2, 0.12, -0.45), 0, 0.4, 0.1));
+  root.add(rod([0.28, 0.13, -0.48], [0.45, 0.2, -0.45], 0.015, M.timber(), 4));
+  root.add(mesh(box(0.34, 0.1, 0.14), M.timber(), -0.25, 0.1, -0.05));
+  root.add(mesh(box(0.3, 0.02, 0.1), M.window(), -0.25, 0.15, -0.05));
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2 - i; j++) root.add(mesh(box(0.1, 0.035, 0.05), M.iron(), 0.2 + j * 0.06 + i * 0.03, 0.07 + i * 0.035, 0.3));
+  clutter(root, -1.1, 0.35, 82);
+  return { root, parts, height: 1.3 };
 }
 
-/** Barracks: a round wattle hut with a conical thatched roof and a training ground. */
+/** Barracks: a tall, wide round wattle hall with a steep conical thatched roof and a training ground. */
 function roundhouse(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 2, 91);
-  const hz = -0.2;
-  root.add(mesh(cyl(0.5, 0.52, 0.45, 14), M.wattle(), 0, 0.27, hz));
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    root.add(mesh(cyl(0.02, 0.02, 0.46, 4), M.timber(), Math.cos(a) * 0.51, 0.27, hz + Math.sin(a) * 0.51));
+  // Alex: the Medieval Barracks should be taller and wider (walls 0.8 high, 0.66 across the radius)
+  const hz = -0.25, r = 0.66, wh = 0.8, top = 0.045 + wh, n = 18;
+  root.add(mesh(cyl(r, r + 0.02, wh, n), M.wattle(), 0, 0.045 + wh / 2, hz));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    root.add(mesh(cyl(0.022, 0.022, wh + 0.01, 4), M.timber(), Math.cos(a) * (r + 0.01), 0.045 + wh / 2, hz + Math.sin(a) * (r + 0.01)));
   }
-  for (const y of [0.15, 0.32]) root.add(mesh(torus(0.515, 0.015, Math.PI * 2, 3, 14), M.timber(), 0, y, hz).rotateX(Math.PI / 2));
-  root.add(mesh(cone(0.68, 0.7, 14), M.thatch(), 0, 0.84, hz));
-  root.add(mesh(cyl(0.03, 0.03, 0.15, 5), M.timber(), 0, 1.24, hz));
-  hideDoor(root, 0, 0.05, hz + 0.5, 0.2, 0.33);
-  banner(root, team, 0.28, 0.32, hz + 0.43, 0.12, 0.18);
+  for (const y of [0.15, 0.42, 0.7]) root.add(mesh(torus(r + 0.015, 0.015, Math.PI * 2, 3, n), M.timber(), 0, y, hz).rotateX(Math.PI / 2));
+  // a steep thatch cone with a timber ridge cap
+  root.add(mesh(cone(r + 0.22, 0.95, n), M.thatch(), 0, top + 0.475 - 0.01, hz));
+  root.add(mesh(cyl(0.03, 0.03, 0.18, 5), M.timber(), 0, top + 0.96, hz));
+  hideDoor(root, 0, 0.05, hz + r, 0.26, 0.44);
+  // shuttered loft windows under the eaves
+  for (const a of [0.6, Math.PI - 0.6]) {
+    const x = Math.cos(a) * r, z = hz + Math.sin(a) * r;
+    root.add(rot(mesh(box(0.13, 0.11, 0.03), M.dark(), x, 0.62, z), 0, Math.PI / 2 - a, 0));
+    root.add(rot(mesh(box(0.16, 0.025, 0.05), M.timber(), x, 0.69, z), 0, Math.PI / 2 - a, 0));
+  }
+  banner(root, team, 0.3, 0.4, hz + r - 0.04, 0.12, 0.22);
   // training ground: a straw dummy, spears stuck in the earth, a log bench
   root.add(mesh(cyl(0.02, 0.02, 0.45, 6), M.timber(), -0.55, 0.27, 0.55));
   root.add(mesh(box(0.03, 0.03, 0.3), M.timber(), -0.55, 0.4, 0.55));
@@ -639,9 +670,9 @@ function roundhouse(team: number): Model {
     root.add(rot(mesh(cone(0.016, 0.06, 4), M.iron(), 0.5 + i * 0.07 + 0.028, 0.59, 0.55 + (i % 2) * 0.05 + 0.04 * (i - 1.5)), 0.1 * (i - 1.5), 0, 0.1));
   }
   root.add(along(mesh(cyl(0.05, 0.05, 0.5, 6), M.log(), 0.1, 0.1, 0.8)));
-  campfire(root, -0.6, -0.65);
-  flagpole(root, parts, team, 0.8, 0.05, -0.75, 1.0);
-  return { root, parts, height: 1.3 };
+  campfire(root, -0.8, -0.82);
+  flagpole(root, parts, team, 0.85, 0.05, -0.85, 1.5);
+  return { root, parts, height: 1.85 };
 }
 
 /** War Factory: an open shelter of poles and thatch with a siege engine half built. */
@@ -725,10 +756,15 @@ function sawmill(L: Look): Model {
   gable(root, -0.2, 0.5, z0, 1.0, 0.7, 0.32, L.thatch);
   door(root, -0.35, 0.05, z0 + 0.36, 0.22, 0.32);
   banner(root, team, 0.08, 0.32, z0 + 0.36, 0.16, 0.24);
-  // the saw wheel on an axle beside the shed
-  root.add(mesh(box(0.06, 0.5, 0.06), M.darkWood(), 0.55, 0.3, z0 - 0.08));
-  root.add(mesh(box(0.06, 0.5, 0.06), M.darkWood(), 0.55, 0.3, z0 + 0.2));
-  const wheel = group(0.55, 0.5, z0 + 0.06, across(mesh(cyl(0.05, 0.05, 0.3, 8), M.iron())));
+  // the saw wheel on an axle out of the shed's gable end, turning clear of the wall and the eaves
+  const wx = 0.52, wy = 0.5, wz = z0 + 0.06;
+  root.add(along(mesh(cyl(0.035, 0.035, wx + 0.1 - 0.3, 8), M.iron(), (0.3 + wx + 0.1) / 2, wy, wz)));
+  for (const s of [-1, 1]) root.add(rot(mesh(box(0.05, 0.56, 0.05), M.darkWood(), wx + 0.12, 0.31, wz + s * 0.09), -s * 0.18, 0, 0));
+  root.add(mesh(box(0.06, 0.05, 0.08), M.darkWood(), wx + 0.12, wy - 0.02, wz));
+  const hub = group(wx, wy, wz);
+  hub.rotation.y = Math.PI / 2;
+  root.add(hub);
+  const wheel = group(0, 0, 0, across(mesh(cyl(0.05, 0.05, 0.16, 8), M.iron())));
   wheel.add(mesh(torus(0.36, 0.03, Math.PI * 2, 4, 18), M.darkWood()));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2, spoke = new THREE.Group();
@@ -739,7 +775,7 @@ function sawmill(L: Look): Model {
   }
   wheel.add(mesh(cyl(0.12, 0.12, 0.01, 18), M.iron(), 0, 0, 0.08).rotateX(Math.PI / 2));
   parts.sails = wheel;
-  root.add(wheel);
+  hub.add(wheel);
   // log pile and stacked planks out front
   for (const [x, y, z] of [[-0.55, 0.1, 0.5], [-0.35, 0.1, 0.5], [-0.15, 0.1, 0.5], [-0.45, 0.25, 0.5], [-0.25, 0.25, 0.5]]) {
     root.add(across(mesh(cyl(0.09, 0.09, 0.5, 8), M.wood(), x, y, z)));

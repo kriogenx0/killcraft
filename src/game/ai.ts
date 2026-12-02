@@ -124,6 +124,9 @@ const GUARD_ARMY = 5;
 const HUNTERS = 5;
 const MIN_HUNTERS = 3;
 const HUNT_ARMY = 9;
+/** Troops within this many tiles of a creature that kneels stay to capture it, this many of them. */
+const CLAIM_REACH = 12;
+const CLAIMERS = 2;
 
 const PLAN: BldType[] = ['power', 'refinery', 'mill', 'barracks', 'tower', 'power', 'factory', 'derrick', 'works', 'hospital', 'armory', 'barracks', 'mill', 'tower', 'turret', 'power', 'refinery', 'magetower', 'turret', 'factory', 'derrick', 'power', 'airfield', 'pillbox', 'turret', 'flak', 'power', 'atturret', 'pillbox', 'atturret', 'bertha'];
 const MAX_WAVE = 30;
@@ -1095,7 +1098,7 @@ function training(team: number): void {
   if (!saving && !groundFull && !forVehicle && hasBuilding(team, 'barracks') && prod.infantry.length < infantryQueue && credits > 150) {
     // about one medic for every six fighters on foot
     const medics = countOf(team, 'medic'), foot = G.ents.filter((e) => !e.dead && e.team === team && isOrganic(e) && e.type !== 'medic').length;
-    const t = pick(team, 'infantry', [['medic', medics * 6 < foot ? 2.5 : 0], ['knight', credits > 700 ? 1.5 : 0], ['swordsman', 2.5], ['guardian', credits > 800 ? 1.5 : 0], ['crossbowman', 2], ['flamer', 1.5], ['rocket', 2], ['rifleman', 3], ['gunner', 1.5], ['wraith', credits > 700 ? 1.5 : 0], ['hexblade', 1.5], ['mage', 1.5], ['stormcaller', 1.5], ['archmage', credits > 900 ? 1.2 : 0], ['tidecaller', 1.2], ['plaguewitch', 1.2], ['sludgewarlock', credits > 900 ? 1 : 0],
+    const t = pick(team, 'infantry', [['medic', medics * 6 < foot ? 2.5 : 0], ['knight', credits > 700 ? 1.5 : 0], ['swordsman', 2.5], ['guardian', credits > 800 ? 1.5 : 0], ['crossbowman', 2], ['flamer', 1.5], ['grenadier', 1.5], ['rocket', 2], ['rifleman', 3], ['gunner', 1.5], ['wraith', credits > 700 ? 1.5 : 0], ['hexblade', 1.5], ['mage', 1.5], ['stormcaller', 1.5], ['archmage', credits > 900 ? 1.2 : 0], ['tidecaller', 1.2], ['plaguewitch', 1.2], ['sludgewarlock', credits > 900 ? 1 : 0],
       ['centaur', 2], ['minotaur', 1.5], ['cyclops', credits > 900 ? 1.5 : 0], ['hydra', credits > 900 ? 1.5 : 0], ['cerberus', 1.5], ['giant', credits > 4200 ? 1 : 0], ['mystery', credits > 1200 ? 0.6 : 0],
       ['medusa', 1.5], ['nemean', 1.5], ['sphinx', 1], ['chimera', 1.5], ['satyr', countOf(team, 'satyr') * 8 < foot ? 1.5 : 0]]);
     if (t) enqueue(team, t);
@@ -1223,6 +1226,23 @@ function huntBeasts(team: number, army: Ent[], home: Ent | undefined): void {
   for (const id of A.hunters) { const h = G.byId.get(id); if (!h || h.dead || h.team !== team) A.hunters.delete(id); }
   let prey = A.prey != null ? G.byId.get(A.prey) : undefined;
   if (!prey || prey.dead || !prey.wild || !A.hunters.size) { prey = undefined; A.prey = null; A.hunters.clear(); }
+  // a creature our troops knocked down in passing (a wave, a defence, one that chased them): the
+  // nearest of them stay and hold it until it's ours, rather than leave it to get back up
+  // (Alex 2026-12-02: the computer didn't wait to capture; capturing is now the only way to get one)
+  if (!prey?.wild?.down) {
+    for (const b of wildBeasts()) {
+      const w = b.wild;
+      if (!w?.down || w.guard || (w.by >= 0 && w.by !== team)) continue;
+      const d = (u: Ent) => Math.hypot(u.x - b.x, u.y - b.y);
+      const party = army.filter((u) => u.order?.t !== 'attack' && d(u) < CLAIM_REACH * TS).sort((a, c) => d(a) - d(c)).slice(0, CLAIMERS);
+      if (!party.length) continue;
+      for (const id of A.hunters) { const h = G.byId.get(id); if (h?.order?.t === 'move') setOrder(h, null); }
+      prey = b;
+      A.prey = b.id;
+      for (const u of party) { if (!A.hunters.has(u.id) && u.order?.t === 'move') setOrder(u, null); A.hunters.add(u.id); }
+      break;
+    }
+  }
   if (!prey && home && army.length >= HUNT_ARMY) {
     const near = (e: Ent) => Math.hypot(e.x - home.x, e.y - home.y);
     for (const b of wildBeasts().filter((x) => !x.wild?.guard).sort((a, c) => near(a) - near(c))) {

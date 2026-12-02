@@ -31,8 +31,28 @@ export const engineFactor = (team: number, type: UnitType): number => (engined(t
 /** A unit's top speed in tiles per second, with its side's engines. */
 export const speedOf = (e: Ent): number => (UNIT[e.type as UnitType]?.spd ?? 0) * engineFactor(e.team, e.type as UnitType);
 
+/**
+ * The units the Armory's armour upgrades protect, by look: exactly the ones that show its spikes and
+ * plates (render3d/armor3d.ts). Foot soldiers, knights and Guardians take infantry armour; ground
+ * war machines take vehicle armour. Workers, Medics, Spies, mages, creatures, demons, giants,
+ * cyborgs, aircraft and ships wear none and get no armour upgrades.
+ */
+const ARMOR_TRACK: Partial<Record<UnitType, 'infArmor' | 'vehArmor'>> = {
+  swordsman: 'infArmor', crossbowman: 'infArmor', rifleman: 'infArmor', gunner: 'infArmor', rocket: 'infArmor', flamer: 'infArmor', knight: 'infArmor', guardian: 'infArmor',
+  tank: 'vehArmor', heavy: 'vehArmor', artillery: 'vehArmor', jeep: 'vehArmor', harvester: 'vehArmor', catapult: 'vehArmor',
+};
+
+/** Which armour track protects a unit type, or null if armour upgrades don't touch it. */
+export const armorTrack = (type: UnitType): 'infArmor' | 'vehArmor' | null => {
+  const d = UNIT[type];
+  return d ? ARMOR_TRACK[(d.look ?? type) as UnitType] ?? null : null;
+};
+
+/** A team's armour upgrade level on a unit type (0 when armour upgrades don't touch it). */
+export const armorLevelOf = (team: number, type: UnitType): number => { const t = armorTrack(type); return t ? upgradeOf(team, t) : 0; };
+
 /** Damage multiplier for what this unit takes. */
 export function armorFactor(e: Ent): number {
-  const s = side(e);
-  return s ? Math.max(0.1, 1 - ARMOR_BONUS * upgradeOf(e.team, `${s}Armor`)) : 1;
+  if (e.kind !== 'unit') return 1;
+  return Math.max(0.1, 1 - ARMOR_BONUS * armorLevelOf(e.team, e.type as UnitType));
 }

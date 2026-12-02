@@ -30,6 +30,7 @@ import { sidesTitle, type ServerMsg, type SideStock, type SnapMsg } from '../../
 import { applySnapshot, decodeOre, interpolate, resetSnapshots } from '../../net/snapshot.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
 import { ctx2d } from '../../util/canvas.ts';
+import { afterPaint } from '../../util/paint.ts';
 import { copyText, setupCopyButton } from '../../components/copy_button/copy_button.ts';
 import { hostedGame, storedName, type Lobby } from '../lobby/lobby_view.ts';
 import { captureWorld, restoreWorld } from '../../game/save.ts';
@@ -75,6 +76,7 @@ import { clearAlerts, initAlerts, pushAlert } from './alerts.ts';
 import { ageMarkers, centerCam, clampCam, toggleBlood, V } from './view_state.ts';
 import { perfEnd, perfLap, perfStart } from './perf.ts';
 import { initPerfReport } from './perf_report.ts';
+import { initSound, setSoundOn, setVolume, sound, uiSound, updateSound } from './sound/sound.ts';
 import { stageBattle } from '../../sim/stage.ts';
 
 /** The top bar's season icons: a flower, a full tree, a falling leaf, a snowflake. */
@@ -251,6 +253,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   hooks.notify = (team, msg) => { if (team === V.team && !G.demo) show(msg); };
   hooks.alert = (team, x, y, id, what) => { if (team === V.team) { V.pings.push({ x, y, t: 0 }); if (!G.demo) pushAlert(x, y, id, what); } };
   hooks.error = (err) => { console.error(err); root.dataset.errors = String(++errors); };
+  initSound(); // after the hooks above: it listens alongside them
 
   /** Build everything drawn for the current map: terrain art, fog, and the 3D layers. */
   const setupWorldView = (daynight = isDayNightMode(q.get('daynight')) ? q.get('daynight') as 'cycle' | 'day' : savedDayNight()) => {
@@ -441,7 +444,6 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.oil[team] = s.oil ?? 0;
     G.aether[team] = s.aether ?? 0;
     G.aetherFound[team] = !!s.aetherFound;
-    G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
     G.spells[team] = s.spells ?? [];
@@ -681,8 +683,8 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       leaveGameUrl();
     }
     const mission = watch ? null : missionById(s.mission);
-    if (!mission) { startSolo(watch, s); return; }
-    hold(); // while the mission's map comes in
+    hold(); // and let it paint before setting the game up blocks the page (a mission also waits for its map)
+    if (!mission) { afterPaint(() => startSolo(watch, s)); return; }
     // a campaign mission plays its saved map (game/map_lock.ts); without it, the map from its seed
     fetch(`/campaign/${mission.id}.json`).then((r) => (r.ok ? r.json() as Promise<LockedMap> : null)).catch(() => null)
       .then((locked) => startSolo(false, s, locked));
@@ -706,6 +708,14 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const showBlood = () => { bloodBtn.textContent = V.blood ? 'Blood: On' : 'Blood: Off'; bloodBtn.setAttribute('aria-pressed', String(V.blood)); };
   showBlood();
   bloodBtn.addEventListener('click', () => { toggleBlood(); showBlood(); });
+  // Sound on or off and how loud, remembered on this device
+  const soundBtn = must<HTMLButtonElement>(root, '.game-paused-sound'), volume = must<HTMLInputElement>(root, '.game-paused-volume');
+  const showSound = () => { soundBtn.textContent = sound.on ? 'Sound: On' : 'Sound: Off'; soundBtn.setAttribute('aria-pressed', String(sound.on)); volume.disabled = !sound.on; };
+  volume.value = String(Math.round(sound.volume * 100));
+  showSound();
+  soundBtn.addEventListener('click', () => { setSoundOn(!sound.on); showSound(); });
+  volume.addEventListener('input', () => setVolume(Number(volume.value) / 100));
+  volume.addEventListener('change', () => uiSound('select', 1)); // a click at the new loudness
   must(root, '.game-paused-new').addEventListener('click', () => { V.paused = true; setup.open(false); });
   // End Game: a second tap confirms, then the game is dropped (save and address) for the main menu
   const quitBtn = must<HTMLButtonElement>(root, '.game-paused-quit');
@@ -805,6 +815,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     }
     if (G.over && !shownEnd) {
       shownEnd = true;
+      if (!G.demo && !watchingNames && G.winner >= 0) uiSound(allied(G.winner, V.team) ? 'victory' : 'defeat', 0.9);
       // a game this screen ran: say who was knocked out, when and why
       if (!endReason && !V.online) endReason = outReasons((t) => `${watchingNames?.[t] ?? teamColors(t).name}${t === V.team && !G.demo ? ' (you)' : ''}`).join(' ');
       if (root.dataset.gameId && !restartEnd) void forgetGame(root.dataset.gameId).catch(() => {});
@@ -863,6 +874,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
       animatePortals3d(dt);
       animateHellGate3d(dt);
       updateWeather3d(V.paused ? 0 : dt);
+      updateSound(dt);
       updateFlood3d();
       updateAetherBeams();
       updateAetherGlows();
