@@ -7,7 +7,7 @@ import { hash, mulberry32 } from '../util/math.ts';
 import { SEA_SHAPES, type MapKind } from '../data/setup.ts';
 import {
   SPARSE, smallBounds, smallSize,
-  layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, ISLET_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
+  layoutFor, LAKE_IN, LAKE_OUT, ISLAND_MID, ISLAND_R, ISLET_R, SEA_ISLAND_MID, SEA_ISLAND_R, SEA_ISLET_R, SEA_BAY, SEA_COAST, type MapLayout, PORTAL_CHANCE, PORTAL_DOUBLE_CHANCE, PORTAL_CLEAR, WATER_LEVEL, HILL_HEIGHT, PLATEAU_HEIGHT, RIVER_CHANCE, COAST_CHANCE,
 } from '../data/map.ts';
 import { OIL_TILE_MAX, OIL_WELL_RADIUS, TREE_WOOD } from '../data/economy.ts';
 import { ORE_FIELD_RADIUS, ORE_TILE_MAX } from '../data/ore.ts';
@@ -226,12 +226,14 @@ function shapeAt(kind: MapKind, x: number, y: number, n: number, ph: number): { 
     const r = (n - 0.5) * 6 + Math.sin(Math.atan2(by - bc, bx - bc) * 4 + ph) * 1.5;
     const { yards, ore } = mapLayout();
     const home = yards.map(([yx, yy]) => [(yx + 1.5) * f, (yy + 1.5) * f]);
-    let d = ISLAND_MID + r - Math.hypot(bx - bc, by - bc);
-    for (const [hx, hy] of home) d = Math.max(d, ISLAND_R + r - Math.hypot(bx - hx, by - hy));
+    // the campaign's sea missions are mostly open water
+    const [homeR, midR, isletR, wob] = G.cutOff ? [SEA_ISLAND_R, SEA_ISLAND_MID, SEA_ISLET_R, 0.5] : [ISLAND_R, ISLAND_MID, ISLET_R, 1];
+    let d = midR + r * wob - Math.hypot(bx - bc, by - bc);
+    for (const [hx, hy] of home) d = Math.max(d, homeR + r * wob - Math.hypot(bx - hx, by - hy));
     for (const [ox, oy] of ore) {
       const cx = (ox + 0.5) * f, cy = (oy + 0.5) * f;
-      if (home.some(([hx, hy]) => Math.hypot(cx - hx, cy - hy) < ISLAND_R - 4) || Math.hypot(cx - bc, cy - bc) < ISLAND_MID) continue;
-      d = Math.max(d, ISLET_R + r * 0.5 - Math.hypot(bx - cx, by - cy));
+      if (home.some(([hx, hy]) => Math.hypot(cx - hx, cy - hy) < homeR - 4) || Math.hypot(cx - bc, cy - bc) < midR) continue;
+      d = Math.max(d, isletR + r * 0.5 * wob - Math.hypot(bx - cx, by - cy));
     }
     return { wet: d > 1.4 ? 0 : d > 0 ? 0.7 : 1.2, wall: false };
   }

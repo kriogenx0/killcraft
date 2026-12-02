@@ -1,5 +1,7 @@
 // The online lobby: pick a name, see who's online, then quick match, host/join a public game,
 // or challenge a specific player.
+import { DEFAULT_EMBLEM, isEmblem } from '../../data/emblem.ts';
+import { emblemChoices, myEmblem, setMyEmblem } from '../../components/emblem/emblem.ts';
 import { net } from '../../net/client.ts';
 import { MAX_NAME, cleanName, type LiveGame, type LobbyMsg, type OnlinePlayer, type RoomView, type ServerMsg } from '../../net/protocol.ts';
 import { FOG_MODES, LANDS, MODES, SEASONS_MODES, WEATHER_MODES, isFogMode, isLandPick, isMapPick, isMode, isWeatherMode, mapOptions } from '../../data/setup.ts';
@@ -38,6 +40,10 @@ const MARKUP = `
     <span class="ui-text-field-label">Your name</span>
     <input class="ui-text-field-input lobby-name" maxlength="${MAX_NAME}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
   </label>
+  <div class="lobby-emblem">
+    <span class="lobby-emblem-label">Your emblem</span>
+    ${emblemChoices('lobby-emblem', DEFAULT_EMBLEM)}
+  </div>
   <div class="ui-modal-actions lobby-actions">
     <button type="button" class="ui-button ui-button--secondary lobby-create">Create game</button>
     <button type="button" class="ui-button lobby-quick">Quick match</button>
@@ -182,6 +188,14 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   let last: LobbyMsg | null = null, lastAt = 0;
   const link = $('.lobby-invite-box'), linkUrl = $<HTMLInputElement>('.lobby-link-url'), copy = $<HTMLButtonElement>('.lobby-copy');
   const share = $<HTMLButtonElement>('.lobby-share');
+  // your emblem: remembered on this device, and the server told at once so your game room shows it
+  const emblemBox = $('.lobby-emblem');
+  emblemBox.addEventListener('change', (e) => {
+    const v = (e.target as HTMLInputElement).value;
+    if (!isEmblem(v)) return;
+    setMyEmblem(v);
+    if (net.connected) net.send({ k: 'emblem', emblem: v });
+  });
   share.hidden = typeof navigator.share !== 'function';
   /** joined from an invite link: if that fails, the address goes back to the start screen's */
   let joiningLink = false;
@@ -452,6 +466,7 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
      */
     open(o: { quick?: boolean; join?: string; host?: string; watch?: string; named?: boolean } = {}): void {
       name.value = storedName();
+      emblemBox.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === myEmblem(); });
       setWaiting(null);
       openModal(root);
       joiningLink = !!(o.join || o.watch);

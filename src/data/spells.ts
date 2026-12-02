@@ -5,7 +5,7 @@
 // wet, and lightning hits wet things far harder.
 
 export type Element = 'fire' | 'electric' | 'poison' | 'sludge' | 'water';
-export type SpellType = 'bloodlust' | 'slow' | 'freeze' | 'douse' | 'shield';
+export type SpellType = 'bloodlust' | 'slow' | 'freeze' | 'douse' | 'shield' | 'chain';
 
 export interface SpellDef {
   name: string;
@@ -29,6 +29,7 @@ export const SPELL: Record<SpellType, SpellDef> = {
   slow: { name: 'Slow', mana: 35, range: 6, cd: 5, dur: 8, on: 'enemy', col: '#b890ff', desc: 'an enemy moves at half speed and attacks 25% slower' },
   freeze: { name: 'Freeze', mana: 90, range: 6, cd: 15, dur: 5, on: 'enemy', col: '#a8f0ff', desc: 'locks a strong enemy in ice: it can\'t move or fight' },
   shield: { name: 'Shield', mana: 40, range: 6, cd: 5, dur: 12, on: 'ally', col: '#ffd860', desc: 'wraps a friend under fire in a golden bubble that soaks up the next 90 damage (not burning or poison)' },
+  chain: { name: 'Chain Lightning', mana: 70, range: 6, cd: 9, dur: 0, on: 'enemy', col: '#a8dcff', desc: 'a crackling bolt that leaps through up to 6 enemies packed together, a little weaker with each jump' },
   douse: { name: 'Douse', mana: 10, range: 5, cd: 1.5, dur: 0, on: 'ally', col: '#60b8ff', desc: 'puts out a burning or poisoned friend' },
 };
 
@@ -45,6 +46,12 @@ export const SLOW_ATTACK = 0.75;
 /** A unit worth freezing: one that costs at least this much ore, or has this much health. */
 export const FREEZE_WORTH = 400;
 export const FREEZE_HP = 300;
+
+/**
+ * Chain Lightning (the spell; data/weapon.ts `chainspell`): only worth its mana on a crowd, so a caster
+ * waits until the bolt would reach at least this many enemies (the first one counted).
+ */
+export const CHAIN_SPELL_MIN = 3;
 
 /** Shield: how much damage the bubble soaks up before it bursts. */
 export const SHIELD_HP = 90;

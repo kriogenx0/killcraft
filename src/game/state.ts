@@ -1,5 +1,6 @@
 // Shared mutable simulation state. Nothing under src/game touches the DOM;
 // views subscribe to engine events through `hooks`.
+import { defaultEmblems, type EmblemId } from '../data/emblem.ts';
 import type { FogMode, MapKind, WeatherMode } from '../data/setup.ts';
 import type { StormKind } from '../data/weather.ts';
 import type { MapLayout } from '../data/map.ts';
@@ -21,11 +22,16 @@ export type EntType = UnitType | BldType | 'source' | 'aether' | 'shard';
 /**
  * How a unit fights. There is only one way to move; the stance decides what happens on the way.
  * engage: stop to fight enemies it meets (the default) · skirmish: shoot on the move without
- * stopping · passive: never attack, and run away from armed enemies · tend (Workers only, their
- * default): never attack; when idle, build, repair and patch up what's nearby, then harvest.
+ * stopping · passive (Don't attack): never attack, and stay where it is, even when attacked · evade:
+ * never attack, and run away from attackers and armed enemies that come near (Alex, 2026-12-02: Don't
+ * attack stays still, Evade runs) · tend (Workers only, their default): never attack; when idle, build,
+ * repair and patch up what's nearby, then harvest. New stances go on the end (saves and snapshots keep the index).
  */
-export const STANCES = ['engage', 'skirmish', 'passive', 'tend'] as const;
+export const STANCES = ['engage', 'skirmish', 'passive', 'tend', 'evade'] as const;
 export type Stance = (typeof STANCES)[number];
+
+/** Stances that never attack: Don't attack, Evade, and the Workers' Fix & Harvest. */
+export const holdsFire = (s: Stance): boolean => s === 'passive' || s === 'evade' || s === 'tend';
 
 /**
  * The stance a new unit starts on: Workers fix, then harvest; everyone else Attack & Pursue (engage),
@@ -35,7 +41,8 @@ export type Stance = (typeof STANCES)[number];
  * What a unit does when it's attacked. Since 2026-11-30 (Alex) the attack mode alone decides it, with no
  * separate When attacked setting: Move & attack follows orders ('hold': a move you gave is carried out
  * whatever attacks it, and idle it stands its ground, firing at what's in range) · Attack & Pursue
- * ('pursue': goes after whoever attacks it) · Don't attack ('evade': runs from attackers).
+ * ('pursue': goes after whoever attacks it) · Don't attack ('hold': stays put, never fighting back) ·
+ * Evade ('evade': runs from attackers).
  */
 export const REACTS = ['pursue', 'hold', 'evade'] as const;
 export type React = (typeof REACTS)[number];
@@ -47,7 +54,8 @@ export type React = (typeof REACTS)[number];
  */
 export function reactOf(u: Ent): React {
   if (u.react) return u.react;
-  if (u.stance === 'passive') return 'evade';
+  if (u.stance === 'evade') return 'evade';
+  if (u.stance === 'passive') return 'hold';
   // Workers and Harvesters run from danger and go back to work after (Alex, 2026-11-27, game/evade.ts)
   // (a Worker the player put on an attack mode acts on it instead)
   if (u.kind === 'unit' && unitDef(u).haul && (u.stance === 'tend' || !unitDef(u).weapon)) return 'evade';
@@ -460,9 +468,7 @@ export const G = {
   aether: [] as number[],
   /** each team has drawn Aether at least once, revealing its hidden units */
   aetherFound: [] as boolean[],
-  /** creature kinds each team has captured, and so can train (data/creatures.ts) */
-  tamed: [] as string[][],
-  /** creatures that died and come back wild at their lair at game time `t` */
+  /** creatures from lairs that died; each comes back wild, somewhere away from everyone, at game time `t` (x, y: its old lair, if the map has no room) */
   respawns: [] as { type: string; x: number; y: number; t: number }[],
   /** the Gate of Hell (game/hell.ts) */
   hell: { gate: false, spawnT: 0, raidT: Infinity, archT: Infinity, prey: -1 } as Hell,
@@ -498,6 +504,8 @@ export const G = {
   demo: false,
   /** reveal the whole map (fog of war Off, watching, or testing) */
   reveal: false,
+  /** each team's emblem (data/emblem.ts), painted on its flags, shields and vehicles; looks only */
+  emblems: defaultEmblems(4) as EmblemId[],
   /** fog of war: 'reveal' keeps explored ground fully visible; 'regrow' fogs it over again (troops hidden) once nobody on the side sees it */
   fog: 'reveal' as FogMode,
   /** rain and storms (game/weather.ts) */
@@ -577,6 +585,8 @@ export const hooks = {
   gain: (_team: number, _x: number, _y: number, _kind: 'ore' | 'wood' | 'oil' | 'aether', _amount: number, _by: number): void => {},
   /** a side was paid a bounty for destroying something of the leader's */
   bounty: (_team: number, _amount: number): void => {},
+  /** something worth hearing happened at a spot (px): a blast of `size` px, a rock landing, a spell, a meteor coming down */
+  sfx: (_kind: 'explosion' | 'impact' | 'spell' | 'meteor', _x: number, _y: number, _size?: number): void => {},
   error: (err: unknown): void => { console.error(err); },
 };
 
@@ -667,8 +677,12 @@ export function say(team: number, msg: string): void {
   if (!G.demo) hooks.notify(team, msg);
 }
 
-export const unitDef = (e: Ent) => UNIT[e.type as UnitType];
-export const bldDef = (e: Ent) => BUILDING[e.type as BldType];
+// a Map looks a def up much faster than indexing the 70-key UNIT object by a changing string (it's
+// called thousands of times a step)
+const UNIT_BY_TYPE = new Map<string, (typeof UNIT)[UnitType]>(Object.entries(UNIT));
+export const unitDef = (e: Ent) => UNIT_BY_TYPE.get(e.type) as (typeof UNIT)[UnitType];
+const BLD_BY_TYPE = new Map<string, (typeof BUILDING)[BldType]>(Object.entries(BUILDING));
+export const bldDef = (e: Ent) => BLD_BY_TYPE.get(e.type) as (typeof BUILDING)[BldType];
 /** Living units (infantry and knights) bleed and heal; vehicles don't. */
 /** Anything that gathers ore: Workers until the Modern age, Harvesters after. */
 export const isHarvester = (e: Ent): boolean => e.kind === 'unit' && !!unitDef(e).haul;

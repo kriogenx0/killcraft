@@ -18,9 +18,11 @@ import { MARKER_LIFE, V, spectating } from '../view_state.ts';
 import { ageRoutes, routeUnits } from '../routes.ts';
 import { eraOf } from '../../../game/production.ts';
 import { S, onBeforeDraw, raycastObjects, screenToWorld, worldToScreen } from './scene.ts';
+import { grenadierPose } from './grenadier3d.ts';
+import { crossbowPose } from './crossbow3d.ts';
 import { borrowMaterial, instanceModels, resetInstances, returnMaterial, SHADOW_ONLY_LAYER } from './instancer.ts';
 import { waygateLinked } from '../../../game/aether.ts';
-import { shardModel, aetherModel, bldLook, buildingModel, sourceModel, unitModel, type Model } from './models.ts';
+import { shardModel, aetherModel, bldLook, buildingModel, sourceModel, unitModel, GUN_AIM, type Model } from './models.ts';
 import { M, mat, teamMat } from './materials.ts';
 import { animateCreature } from './creatures3d.ts';
 import { animateDemon } from './demons3d.ts';
@@ -141,7 +143,7 @@ function create(e: Ent, wallMask: number): Model {
   m.root.userData.id = e.id;
   if (e.kind === 'unit') {
     const kit = armorKit(e.type as UnitType, e.team, armorLevel(e.type as UnitType, e.team));
-    if (kit) { m.root.add(kit.root); if (kit.turret) (m.parts.turret ?? m.root).add(kit.turret); }
+    if (kit) { (e.type === 'guardian' ? m.parts.body : m.root).add(kit.root); if (kit.turret) (m.parts.turret ?? m.root).add(kit.turret); }
   }
   if (e.kind === 'unit') { const k = UNIT_SCALE * (UNIT[e.type as UnitType]?.beast ? CREATURE_SCALE : 1); m.root.scale.setScalar(k); m.height *= k; }
   for (const p of Object.values(m.parts)) p.userData.rest = p.position.clone();
@@ -229,15 +231,19 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
       else if (p < 0.4) { const k = Math.sin((p / 0.4) * Math.PI / 2); P.armR.rotation.z = lerp(GUARDIAN_REST, 3.0, k); P.body.rotation.y = 0.5 * k; }
       else if (p < 0.55) { const k = ((p - 0.4) / 0.15) ** 2; P.armR.rotation.z = lerp(3.0, 0.15, k); P.body.rotation.y = lerp(0.5, -0.35, k); }
       else { const k = ease((p - 0.55) / 0.45); P.armR.rotation.z = lerp(0.15, GUARDIAN_REST, k); P.body.rotation.y = lerp(-0.35, 0, k); }
-      P.armL.rotation.z = 0.9 - swing * 0.2;
+      P.armL.rotation.z = lerp(0.35, 0.9, up) - swing * 0.2; // the free arm hangs at ease, comes up to fight
       break;
     }
-    case 'swordsman':
+    case 'swordsman': {
       // overhead cut when striking, sword lowered and swaying when not
       // the blade comes down just as the blow lands (MELEE_LAND), then rests
       P.armR.rotation.z = atk > 0 ? (atk < STRIKE ? lerp(2.8, 0.2, (atk / STRIKE) ** 2) : 0.2) : 0.35 + swing * 0.3;
-      P.armL.rotation.z = 0.9 - swing * 0.2;
+      // the shield hangs at his side at ease and on the march, and comes up in front once there's a fight
+      const d = m.root.userData as { guard?: number };
+      const g = d.guard = clamp((d.guard ?? 0) + (readied(e) ? dt * 4 : -dt * 1.5), 0, 1);
+      P.armL.rotation.z = lerp(0.3, 0.9, g * g * (3 - 2 * g)) - swing * 0.2;
       break;
+    }
     case 'knight':
       for (const [k, s] of [['legFL', 1], ['legBR', 1], ['legFR', -1], ['legBL', -1]] as const) P[k].rotation.z = (e.moving ? Math.sin(w * 1.3) * 0.7 : 0) * s;
       m.root.position.y = e.moving ? Math.abs(Math.sin(w * 1.3)) * 0.04 : 0;
@@ -258,10 +264,41 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
     case 'rifleman':
     case 'gunner':
     case 'flamer':
-    case 'rocket':
-    case 'crossbowman':
-      recoil(P.gun, atk > 0 ? (1 - atk) * 0.08 : 0);
+    case 'rocket': {
+      // the gun is carried in the right hand, finger on the trigger (models.ts inRightHand): lowered with
+      // the muzzle down on the march, raised to the shoulder and levelled once stopped to fight or firing
+      const d = m.root.userData as { aim?: number };
+      const want = e.atkT > 0 || (!e.moving && readied(e));
+      const aim = d.aim = clamp((d.aim ?? 0) + (want ? dt * 4 : -dt * 1.5), 0, 1), up = aim * aim * (3 - 2 * aim);
+      const hand = P.wrist.userData as { aim?: number; low?: number };
+      const arm = lerp(0.15 - swing * 0.15, hand.aim ?? GUN_AIM, up);
+      P.armR.rotation.z = arm;
+      P.wrist.rotation.z = -arm + lerp(hand.low ?? -0.55, 0, up); // the gun's pitch: muzzle down, then level
+      P.armL.rotation.z = lerp(-swing * 0.5, 0.5, up); // the free arm swings with the stride
+      recoil(P.gun, atk > 0 ? (1 - atk) * 0.05 : 0);
       break;
+    }
+    case 'grenadier': {
+      // each shot starts a reload over the weapon's cooldown (grenadier3d.ts); between fights the
+      // launcher is held low
+      const d = m.root.userData as { shotAt?: number; lastAtk?: number; ready?: number };
+      if (e.atkT > (d.lastAtk ?? 0) + 1e-4) d.shotAt = G.gameT;
+      d.lastAtk = e.atkT;
+      const ready = d.ready = clamp((d.ready ?? 0) + (readied(e) ? dt * 2.5 : -dt * 0.8), 0, 1);
+      grenadierPose(P, d.shotAt == null ? Infinity : G.gameT - d.shotAt, ready, swing, Math.min(WEAPON.grenade.cd, 2.4));
+      break;
+    }
+    case 'crossbowman': {
+      // each shot starts a reload cycle over the weapon's cooldown (crossbow3d.ts); between fights the
+      // bow comes down to be carried low in the left hand
+      const d = m.root.userData as { shotAt?: number; lastAtk?: number; ready?: number };
+      if (e.atkT > (d.lastAtk ?? 0) + 1e-4) d.shotAt = G.gameT;
+      d.lastAtk = e.atkT;
+      const ready = d.ready = clamp((d.ready ?? 0) + (readied(e) ? dt * 2.5 : -dt * 0.8), 0, 1);
+      const cd = WEAPON[UNIT[e.type as UnitType]?.weapon ?? 'crossbow']?.cd ?? 1.6;
+      crossbowPose(P, d.shotAt == null ? Infinity : G.gameT - d.shotAt, ready, swing, Math.min(cd, 1.6));
+      break;
+    }
     case 'worker': {
       // the basket shows what's in it: gold ore, logs, or black oil, filling to a full load of that
       const cargo = e.cargo ?? 'ore', load = Math.min(1, e.carry / (cargo === 'wood' ? WOOD_LOAD : loadOf(e)));
@@ -273,11 +310,11 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
         if (P.heap.material !== want) P.heap.material = want;
       }
       // the pick: a fast strike, a moment's pause in the ground, then a slower pull back up
-      // walking, the pick hangs low at its side, head down and forward
+      // walking or standing about, the pick hangs low at its side, head down and forward
       // building or repairing: the pick goes away and the hammer off the belt comes out, quick short taps
       const working = !e.moving && e.atkT > 0, hammering = working && e.repairing;
-      if (P.armR) P.armR.rotation.z = hammering ? hammerSwing(G.gameT + e.id * 0.37) : working ? pickSwing(G.gameT + e.id * 0.37) : e.moving ? 0.15 - swing * 0.35 : 1.0;
-      if (P.gun) { P.gun.rotation.z = e.moving && !working ? -1.0 : 0; P.gun.visible = !hammering; }
+      if (P.armR) P.armR.rotation.z = hammering ? hammerSwing(G.gameT + e.id * 0.37) : working ? pickSwing(G.gameT + e.id * 0.37) : e.moving ? 0.15 - swing * 0.35 : 0.3;
+      if (P.gun) { P.gun.rotation.z = working ? 0 : -1.0; P.gun.visible = !hammering; }
       if (P.hammer) P.hammer.visible = hammering;
       if (P.beltHammer) P.beltHammer.visible = !hammering;
       break;

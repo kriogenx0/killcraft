@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { G } from '../game/state.ts';
+import { G, STANCES } from '../game/state.ts';
 import { initWorld } from '../game/world.ts';
-import { addBuilding } from '../game/entity.ts';
+import { addBuilding, addUnit } from '../game/entity.ts';
 import { applySnapshot, decodeOre, encodeEnt, encodeOre, type EntRow } from './snapshot.ts';
 
 afterEach(() => { G.visualOnly = false; initWorld(1); });
@@ -36,5 +36,18 @@ describe('following a server game', () => {
     G.ore.fill(7); // the client's stale copy
     decodeOre(msg);
     expect(G.ore).toEqual(server);
+  });
+
+  it('shows our own units\' stance on the client, Evade (the fifth) too', () => {
+    for (const stance of STANCES) {
+      initWorld(1);
+      const u = addUnit('worker', 0, 200, 200);
+      u.stance = stance;
+      const rows: EntRow[] = [encodeEnt(u, true)];
+      Object.assign(G, { ents: [], visualOnly: true });
+      G.byId.clear();
+      applySnapshot(rows, [], () => {});
+      expect(G.ents[0].stance).toBe(stance);
+    }
   });
 });

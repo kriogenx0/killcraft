@@ -71,6 +71,8 @@ describe('game server', () => {
     expect([startA.team, startB.team].sort()).toEqual([0, 1]);
     expect(startA.seed).toBe(startB.seed);
     expect(startA.opponent).toBe('bBobb'); // names are cleaned of markup
+    expect(startA.emblems).toEqual(startB.emblems); // both draw every side's emblem the same
+    expect(startA.emblems).toHaveLength(2);
 
     const first = (await a.next('snap')) as SnapMsg;
     expect(first.credits).toBe(START_CREDITS);

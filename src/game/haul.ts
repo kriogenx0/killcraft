@@ -27,13 +27,28 @@ export function bankAt(u: Ent, types: readonly BldType[]): Ent | null {
 }
 
 /** Walking distances from each drop-off, kept a couple of seconds (woods and buildings change slowly). */
-const walks = new Map<number, { t: number; d: Float32Array }>();
+const walks = new Map<number, { t: number; d: Float32Array; blk: number; at: number }>();
+/** A checksum of the blocked tiles, worked out at most once a step: a flood is only redone when it changed. */
+let blkSumAt = -1, blkSum = 0;
+function blkChecksum(): number {
+  if (blkSumAt === G.gameT) return blkSum;
+  let h = 2166136261;
+  const b = G.blk, n = MW * MH;
+  for (let i = 0; i < n; i++) if (b[i]) h = Math.imul(h ^ i, 16777619);
+  blkSumAt = G.gameT;
+  return (blkSum = h);
+}
 export function walkFrom(home: Ent): Float32Array {
-  const c = walks.get(home.id);
-  if (c && G.gameT >= c.t && G.gameT - c.t < 2) return c.d;
+  const c = walks.get(home.id), at = home.y * 4096 + home.x;
+  if (c && G.gameT >= c.t && G.gameT - c.t < 2 && c.at === at) return c.d;
+  // nothing in the way changed since: the old flood still holds (most re-checks, woods and walls change slowly)
+  if (c && G.gameT >= c.t && c.at === at) {
+    const s = blkChecksum();
+    if (s === c.blk) { c.t = G.gameT; return c.d; }
+  }
   if (walks.size > 64) walks.clear();
   const d = walkDist([home]);
-  walks.set(home.id, { t: G.gameT, d });
+  walks.set(home.id, { t: G.gameT, d, blk: blkChecksum(), at });
   return d;
 }
 

@@ -1,8 +1,9 @@
 // Creatures of Greek myth. A few lairs lie between the bases, each guarded by a wild creature that
 // fights anyone who comes close but never strays far. It can't be killed while wild: beat it down
 // to a quarter of its health and it kneels, and the first side to stand next to it with no enemy
-// there for a few seconds captures it. A side that has captured a kind can train more of it (ore
-// plus Aether, see data/unit.ts). Meant to be a small edge that rewards scouting, like Aether.
+// there for a few seconds captures it, and it fights for that side. Creatures are never trained:
+// catching one doesn't teach a side to make more (Alex, 2026-12-02). Meant to be a small edge that
+// rewards scouting, like Aether.
 import type { Tile } from '../game/state.ts';
 import type { UnitType } from './unit.ts';
 
@@ -54,7 +55,7 @@ export const PROVOKED_LEASH = 12;
 export const PROVOKED_TIME = 8;
 /** Wild creatures within this many tiles of one that's hit wake up and join the fight. */
 export const PACK_CALL = 8;
-/** Seconds after a creature from a lair dies (wild or captured) before it comes back, wild, at its lair. */
+/** Seconds after a creature from a lair dies (wild or captured) before a new one turns up, wild, somewhere away from everyone. */
 export const RESPAWN_TIME = 60;
 /** Fraction of max health a wild creature regains each second while nobody is fighting it. */
 export const WILD_REGEN = 0.02;

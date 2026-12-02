@@ -1,6 +1,6 @@
 // When attacked: the attack mode decides it. Move & attack follows orders, Attack & Pursue pursues, Don't attack evades.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { G, reactOf, type Ent, type Stance } from './state.ts';
+import { G, reactOf, unitDef, type Ent, type Stance } from './state.ts';
 import { captureWorld, restoreWorld } from './save.ts';
 import { GRASS, STEP, TS } from './const.ts';
 import { ais } from './ai.ts';
@@ -72,14 +72,15 @@ describe('when attacked', () => {
     expect(parseCommand({ c: 'react', ids: [1], react: 'evade' })).toBeNull();
   });
 
-  it('from the attack mode: Move & attack follows orders, Attack & Pursue pursues, Don\'t attack evades; Workers and Harvesters evade, Medics carry on', () => {
+  it('from the attack mode: Move & attack follows orders, Attack & Pursue pursues, Don\'t attack stays put, Evade evades; Workers and Harvesters evade, Medics carry on', () => {
     openField();
     const unitOn = (type: Parameters<typeof addUnit>[0], stance: Stance) => { const u = addUnit(type, 0, 20 * TS, 20 * TS); applyCommand(0, { c: 'stance', ids: [u.id], stance }); return u; };
     expect(reactOf(addUnit('rifleman', 0, 20 * TS, 20 * TS))).toBe('pursue'); // a person's troops start on Attack & Pursue too (Alex, 2026-12-01)
     expect(reactOf(addUnit('rifleman', 1, 20 * TS, 22 * TS))).toBe('pursue'); // the computer's on Attack & Pursue
     expect(reactOf(unitOn('rifleman', 'skirmish'))).toBe('hold');
     expect(reactOf(unitOn('rifleman', 'engage'))).toBe('pursue');
-    expect(reactOf(unitOn('rifleman', 'passive'))).toBe('evade');
+    expect(reactOf(unitOn('rifleman', 'passive'))).toBe('hold');
+    expect(reactOf(unitOn('rifleman', 'evade'))).toBe('evade');
     expect(reactOf(addUnit('worker', 0, 22 * TS, 20 * TS))).toBe('evade');
     expect(reactOf(addUnit('harvester', 1, 24 * TS, 20 * TS))).toBe('evade');
     expect(reactOf(addUnit('medic', 0, 26 * TS, 20 * TS))).toBe('hold');
@@ -107,9 +108,26 @@ describe('when attacked', () => {
     expect(moved).toBeLessThan(0.3);
   });
 
-  it('Don\'t attack: runs away from the attacker', () => {
-    const { gap } = shotAt('passive');
+  it('Don\'t attack: stays where it is and doesn\'t fight back (Alex, 2026-12-02)', () => {
+    const { moved, s } = shotAt('passive', 5);
+    expect(s.hp).toBeLessThan(s.maxhp);
+    expect(moved).toBeLessThan(0.3);
+  });
+
+  it('Evade: runs away from the attacker', () => {
+    const { gap } = shotAt('evade');
     expect(gap).toBeGreaterThan(5);
+  });
+
+  it('Evade: keeps running until the attacker is out of sight and nothing hits it (Alex, 2026-12-02)', () => {
+    openField();
+    const s = addUnit('swordsman', 0, 30.5 * TS, 30.5 * TS), r = addUnit('rifleman', 1, 33.5 * TS, 30.5 * TS);
+    applyCommand(0, { c: 'stance', ids: [s.id], stance: 'evade' });
+    r.react = 'hold';
+    run(15);
+    const gap = Math.hypot(s.x - r.x, s.y - r.y) / TS;
+    expect(gap).toBeGreaterThan(unitDef(s).sight);
+    expect(s.dead).toBe(false);
   });
 
   it('Move & attack: a shooter fires back at what is in range without moving', () => {

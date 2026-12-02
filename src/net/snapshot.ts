@@ -36,6 +36,8 @@ const KNEELING = 128;
 const STONE = 1 << 30;
 /** two bits above the flags: the stance of one of our own units (the HUD shows it) */
 const STANCE_SHIFT = 4;
+/** the stance index's third bit (Evade, the fifth stance): the top bit, as the two above are full */
+const STANCE_HI = 1 << 31;
 /** Aether a unit carries, in the 7 bits above the flags (it glows, and drops it if it falls) */
 const AE_SHIFT = 8;
 /** one of our own units has Return Aether switched off (the bit above its Aether) */
@@ -57,7 +59,7 @@ function statusBits(e: Ent): number {
 }
 
 export function encodeEnt(e: Ent, own: boolean): EntRow {
-  const stance = own && e.kind === 'unit' ? STANCES.indexOf(e.stance) << STANCE_SHIFT : 0;
+  const si = own && e.kind === 'unit' ? STANCES.indexOf(e.stance) : 0, stance = ((si & 3) << STANCE_SHIFT) | (si & 4 ? STANCE_HI : 0);
   const flags = (e.moving ? MOVING : 0) | (e.done ? DONE : 0) | (e.repairing ? REPAIRING : 0) | (e.atkT > 0 ? FIRING : 0) | ((e.drawT ?? 0) > G.gameT ? DRAWING : 0) | (e.wild?.down ? KNEELING : 0) | stance | (e.kind === 'unit' ? Math.min(127, Math.ceil(e.ae ?? 0)) << AE_SHIFT : 0) | (own && e.aeKeep ? AE_KEEP : 0) | (own && e.kind === 'bld' && e.unpaid ? UNPAID : 0)
     | statusBits(e) | ((e.stoneT ?? 0) > G.gameT ? STONE : 0) | (own && maxMana(e) ? Math.round(clamp((e.mana ?? 0) / maxMana(e), 0, 1) * MANA_MAX) << MANA_SHIFT : 0);
   const rally = own && e.rally ? e.rally : { x: -1, y: -1 };
@@ -100,7 +102,7 @@ export function encodeOre(): string {
 export function sideStock(team: number): SideStock {
   return {
     credits: Math.floor(G.credits[team]), wood: Math.floor(G.wood[team]), oil: Math.floor(G.oil[team]), aether: Math.floor(G.aether[team] ?? 0), aetherFound: !!G.aetherFound[team], ward: !!G.ward[team], mech: !!G.mech[team], spells: G.spells[team] ?? [],
-    tamed: G.tamed[team] ?? [], rally: G.rally[team] ?? null, era: G.era[team], heal: G.heal[team] ?? 0, upg: G.upg[team], prod: G.prod[team],
+    rally: G.rally[team] ?? null, era: G.era[team], heal: G.heal[team] ?? 0, upg: G.upg[team], prod: G.prod[team],
   };
 }
 
@@ -172,7 +174,7 @@ export function applySnapshot(rows: EntRow[], events: FxEvent[], onEvent: (ev: F
     e.moving = (flags & MOVING) !== 0;
     e.done = (flags & DONE) !== 0;
     e.repairing = (flags & REPAIRING) !== 0;
-    e.stance = STANCES[(flags >> STANCE_SHIFT) & 3] ?? 'engage';
+    e.stance = STANCES[((flags >> STANCE_SHIFT) & 3) | (flags & STANCE_HI ? 4 : 0)] ?? 'engage';
     if (flags & FIRING) {
       // a slow swing (the Titan's club) plays through once from its start; anything else just flashes
       const wt = e.kind === 'unit' && isUnitType(e.type) ? UNIT[e.type as UnitType].weapon : null, sw = wt ? WEAPON[wt].swing : undefined;

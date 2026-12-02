@@ -1,10 +1,9 @@
 // A* on the tile grid (portals count as a one-step link between their two gates), then
 // string-pulled so units walk straight lines.
-import { G, blkAt, isAir, isShip, onSeaGrid, tileOf, withGrid, type Ent, type Target, type Tile } from './state.ts';
+import { G, blkAt, isAir, isShip, onSeaGrid, unitDef, tileOf, withGrid, type Ent, type Target, type Tile } from './state.ts';
 import { MW, MH, TS, SHALLOW, MAX_CELLS } from './const.ts';
 import { SHALLOW_SPEED } from '../data/map.ts';
 import { clamp } from '../util/math.ts';
-import { UNIT, type UnitType } from '../data/unit.ts';
 
 export const DIRS: [number, number, number][] = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
@@ -303,6 +302,6 @@ export function edgeDist(a: { x: number; y: number }, t: Target): number {
     return Math.hypot(a.x - clamp(a.x, l, r), a.y - clamp(a.y, tp, b));
   }
   // a big unit is in reach at its edge, or nothing short could ever hit a Titan through the crowd
-  const r = (t as Ent).kind === 'unit' ? UNIT[(t as Ent).type as UnitType]?.radius ?? 0 : 0;
+  const r = (t as Ent).kind === 'unit' ? unitDef(t as Ent)?.radius ?? 0 : 0;
   return Math.hypot(a.x - t.x, a.y - t.y) - Math.max(10, r);
 }
