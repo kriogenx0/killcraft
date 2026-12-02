@@ -11,12 +11,13 @@ import { MH, MW, NEAR, TS } from './const.ts';
 import { clamp } from '../util/math.ts';
 import { HARVEST_RATE, ORE_WORTH, UNLOAD_RATE } from '../data/ore.ts';
 import { DIRS, adjTile, edgeDist, los, nearestFree, pathFor, pathTo } from './path.ts';
-import { approach, canStep, cruise, followPath, holdingFormation, narrow, turnToward } from './move.ts';
+import { approach, canStep, cruise, followPath, walkPath, holdingFormation, narrow, turnToward } from './move.ts';
 import { blockFighting } from './formation.ts';
 import { canBreach, enemyWallAt, wallInWay } from './breach.ts';
 import { acquire, attacker, betterTarget, canAttack, cantReachFoe, combatStep, fireOnTheMove, hitBy, isFoe, lookRange, nearestThreat } from './combat.ts';
 import { groupMove, orderFlee, orderMove, setOrder, arrive } from './order.ts';
 import { backSpot, inWard, wardOf } from './ward.ts';
+import { fallBack, foesAbout, safeToTend, standFor } from './medic_back.ts';
 import { cloakedFrom, shardFor, wantsHome } from './aether.ts';
 import { AETHER_BANK_REACH, AETHER_CARRY, AETHER_DRY, AETHER_REACH, AETHER_RETURN_RETRY, SHARD_PULL } from '../data/aether.ts';
 import { nearestOre, takeOre, walkDist } from './ore.ts';
@@ -541,14 +542,14 @@ const medicCanHeal = (u: Ent, e: Ent): boolean => allied(e.team, u.team) && e.ki
  * group it was ordered with (its ward), else of its own side's wounded, and only when none of its
  * own need it, the most hurt teammate's.
  */
-function woundedNear(u: Ent, r: number, ownOnly = false): Ent | null {
+function woundedNear(u: Ent, r: number, ownOnly = false, ok?: (e: Ent) => boolean): Ent | null {
   let ward: Ent | null = null, own: Ent | null = null, ally: Ent | null = null;
   const worse = (e: Ent, b: Ent | null) => !b || e.hp / e.maxhp < b.hp / b.maxhp;
   for (const e of G.ents) {
     if (e === u || e.dead || e.hp >= e.maxhp - 0.5 || !medicCanHeal(u, e)) continue;
     const mine = e.team === u.team;
     if (!mine && (ownOnly || own || ward)) continue;
-    if (Math.hypot(e.x - u.x, e.y - u.y) > r) continue;
+    if (Math.hypot(e.x - u.x, e.y - u.y) > r || (ok && !ok(e))) continue;
     if (mine && inWard(u, e)) { if (worse(e, ward)) ward = e; }
     else if (mine) { if (worse(e, own)) own = e; }
     else if (worse(e, ally)) ally = e;
@@ -562,10 +563,10 @@ const WARD_SEEK = 12 * TS, WARD_CHASE = 16 * TS;
 const WARD_NEAR = 3.5 * TS;
 
 /** The hurt member of a Medic's ward it should go to, if any is within WARD_SEEK. */
-function hurtWard(u: Ent): Ent | null {
+function hurtWard(u: Ent, ok?: (e: Ent) => boolean): Ent | null {
   let best: Ent | null = null;
   for (const e of wardOf(u)) {
-    if (e.hp >= e.maxhp - 0.5 || !medicCanHeal(u, e) || Math.hypot(e.x - u.x, e.y - u.y) > WARD_SEEK) continue;
+    if (e.hp >= e.maxhp - 0.5 || !medicCanHeal(u, e) || Math.hypot(e.x - u.x, e.y - u.y) > WARD_SEEK || (ok && !ok(e))) continue;
     if (!best || e.hp / e.maxhp < best.hp / best.maxhp) best = e;
   }
   return best;
@@ -582,7 +583,7 @@ function keepUp(u: Ent): boolean {
   const b = backSpot(u);
   if (b) {
     if (Math.hypot(b.x - u.x, b.y - u.y) <= BACK_NEAR) return false;
-    orderMove(u, clamp(tileOf(b.x), 0, MW - 1), clamp(tileOf(b.y), 0, MH - 1));
+    medicWalk(u, b);
     return true;
   }
   let near: Ent | null = null, nd = Infinity;
@@ -594,7 +595,43 @@ function keepUp(u: Ent): boolean {
   if (!near || nd <= WARD_NEAR) return false;
   // a spot a tile or two short of it, on the Medic's side
   const k = Math.max(0, nd - 2 * TS) / nd;
-  orderMove(u, tileOf(u.x + (near.x - u.x) * k), tileOf(u.y + (near.y - u.y) * k));
+  medicWalk(u, { x: u.x + (near.x - u.x) * k, y: u.y + (near.y - u.y) * k });
+  return true;
+}
+
+/** Moves a Medic makes on its own (keeping up, falling back): it keeps minding where it stands on them. */
+const medicMoves = new WeakSet<object>();
+/** When each Medic next checks it isn't in front of the fighting. */
+const backT = new WeakMap<Ent, number>();
+/** Where a Medic marching with its block stands back, out of the fighting, till it can fall back in. */
+const holdAt = new WeakMap<Ent, { x: number; y: number }>();
+
+/** A Medic walking somewhere of its own accord; `flee`: falling back, it stops for nothing. */
+function medicWalk(u: Ent, p: { x: number; y: number }, flee = false): void {
+  orderMove(u, clamp(tileOf(p.x), 0, MW - 1), clamp(tileOf(p.y), 0, MH - 1));
+  if (u.order?.t !== 'move') return;
+  if (flee) u.order.flee = true;
+  medicMoves.add(u.order);
+}
+
+/**
+ * A Medic marching with its block, or walking on its own account, that finds itself in front of its
+ * fighters or with an enemy too close falls back behind them (game/medic_back.ts). Returns true if it did.
+ */
+function medicFallBack(u: Ent): boolean {
+  const o = u.order;
+  if (o && !(o.t === 'move' && ((o.fid != null && !o.pat) || medicMoves.has(o)))) return false;
+  if ((backT.get(u) ?? 0) > G.gameT) return false;
+  backT.set(u, G.gameT + 0.3);
+  const b = fallBack(u);
+  // in a block, it keeps its order (and its place to go back to): it stands back till it's safe
+  if (o?.t === 'move' && o.fid != null && !medicMoves.has(o)) {
+    if (b) holdAt.set(u, b);
+    else if (holdAt.delete(u)) { o.sub = null; u.goal = [o.gx, o.gy]; u.path = pathFor(u, o.gx, o.gy); }
+    return false;
+  }
+  if (!b) return false;
+  medicWalk(u, b, true);
   return true;
 }
 
@@ -606,7 +643,8 @@ function updMedic(u: Ent, o: HealOrder, dt: number): void {
   // unit, for one of our own) who gets hurt nearby
   if (!o.sent && !inWard(u, t) && (u.scan -= dt) <= 0) {
     u.scan = 0.4;
-    const mine = hurtWard(u) ?? (t.team !== u.team ? woundedNear(u, unitDef(u).sight * TS, true) : null);
+    const ok = (e: Ent) => safeToTend(u, e);
+    const mine = hurtWard(u, ok) ?? (t.team !== u.team ? woundedNear(u, unitDef(u).sight * TS, true, ok) : null);
     if (mine && mine !== t) { setOrder(u, { t: 'heal', tgt: mine.id, ox: o.ox, oy: o.oy, sent: false }); return; }
   }
   if (tend(u, t, dt) === null) setOrder(u, null);
@@ -614,9 +652,19 @@ function updMedic(u: Ent, o: HealOrder, dt: number): void {
 
 /** Walk until `t` is within a Medic's reach, then heal it. Returns null if it can't be reached, false while walking. */
 function tend(u: Ent, t: Ent, dt: number): boolean | null {
-  // heals from a distance: stops as soon as the patient is within reach, rather than walking up to it
-  const r = approach(u, t, MEDIC_REACH, dt);
-  if (!r) return r;
+  // with enemies about it heals from behind our fighters, clear of them (game/medic_back.ts)
+  const s = standFor(u, t);
+  if (s) {
+    const inReach = edgeDist(u, t) <= MEDIC_REACH;
+    // nowhere safe to heal it from: leave it for now
+    if (!s.ok && !inReach) return null;
+    if (Math.hypot(s.x - u.x, s.y - u.y) > 0.4 * TS) walkTo(u, s.x, s.y, dt);
+    if (!inReach) return false;
+  } else {
+    // heals from a distance: stops as soon as the patient is within reach, rather than walking up to it
+    const r = approach(u, t, MEDIC_REACH, dt);
+    if (!r) return r;
+  }
   u.face = turnToward(u.face, Math.atan2(t.y - u.y, t.x - u.x), unitDef(u).turn * dt);
   u.atkT = 0.25; // tends from afar: drawn like an attack
   t.hp = Math.min(t.maxhp, t.hp + MEDIC_HEAL * mendRate(t) * dt);
@@ -625,6 +673,13 @@ function tend(u: Ent, t: Ent, dt: number): boolean | null {
   // (an amber welding ray when it's repairing a machine)
   if (Math.random() < dt / 0.4) part('tracer', u.x, u.y - 8, { ex: t.x, ey: t.y - 6, ez: altOf(t), max: 0.3, col: unitDef(t).cls === 'vehicle' ? '#ffc861' : '#7dff9a', size: 2 });
   return true;
+}
+
+/** Walk toward (x, y), finding a new way there when the tile it's heading for changes. */
+function walkTo(u: Ent, x: number, y: number, dt: number): void {
+  const gx = clamp(tileOf(x), 0, MW - 1), gy = clamp(tileOf(y), 0, MH - 1);
+  if (!u.path || !u.goal || u.goal[0] !== gx || u.goal[1] !== gy) { u.goal = [gx, gy]; u.path = pathFor(u, gx, gy); }
+  if (u.path.length && walkPath(u, dt)) u.path = [];
 }
 
 /** Patients Medics on the march are seeing to, and when each next looks round for one. */
@@ -663,14 +718,14 @@ function medicOnPatrol(u: Ent, o: MoveOrder, dt: number): boolean {
   // patching up a teammate's unit: one of our own who's hurt nearby comes first
   if (t && t.team !== u.team && (u.scan -= dt) <= 0) {
     u.scan = 0.4;
-    const mine = woundedNear(u, unitDef(u).sight * TS, true);
+    const mine = woundedNear(u, unitDef(u).sight * TS, true, (e) => safeToTend(u, e));
     if (mine) { t = mine; o.sub = mine.id; u.path = null; }
   }
   if (!t) {
     u.scan -= dt;
     if (u.scan > 0) return false;
     u.scan = 0.4;
-    t = woundedNear(u, unitDef(u).sight * TS);
+    t = woundedNear(u, unitDef(u).sight * TS, false, (e) => safeToTend(u, e));
     if (!t) return false;
     o.sub = t.id;
     u.path = null;
@@ -912,6 +967,8 @@ function act(u: Ent, dt: number): void {
   if (aetherHome(u, dt)) return; // Return Aether: banking comes before orders
   if (d.trawl && updBoat(u, dt)) return; // a Work Boat fishing the sea (game/naval.ts)
   if (d.hold) updTransport(u, dt); // a transport lands its troops, or comes in for troops boarding
+  // a Medic marching with its block, or keeping up with it, falls back when it's caught in front
+  if (u.type === 'medic' && u.order && medicFallBack(u)) return;
   const o = u.order;
   // on Move & attack (Follow Orders: it holds where it was left), an idle fighter stands its ground and shoots only what's in range
   // (a jet can't stand anywhere: it always flies its attack runs, so it never holds like this)
@@ -947,10 +1004,14 @@ function act(u: Ent, dt: number): void {
       }
     }
     if (u.type === 'medic') {
-      // its group's wounded first (from further off), then anyone's; with nobody to heal, it keeps up with its group
-      const t = hurtWard(u) ?? woundedNear(u, d.sight * TS);
+      // its group's wounded first (from further off), then anyone's, so long as it can heal them from
+      // behind the fighting; with nobody to heal, it keeps behind our fighters, clear of the enemy, and
+      // with no enemy about keeps up with its group
+      const ok = (e: Ent) => safeToTend(u, e);
+      const t = hurtWard(u, ok) ?? woundedNear(u, d.sight * TS, false, ok);
       if (t) { setOrder(u, { t: 'heal', tgt: t.id, ox: u.x, oy: u.y, sent: false }); return; }
-      if (u.stance !== 'passive' && u.stance !== 'evade' && keepUp(u)) return;
+      if (medicFallBack(u)) return;
+      if (u.stance !== 'passive' && u.stance !== 'evade' && !foesAbout(u) && keepUp(u)) return;
     }
     // a Worker sent to draw Aether stands at its deposit until it carries a full load, banks it, and goes back;
     // Aether dropped by the fallen nearby is quicker to take than drawing, so it fetches that first
@@ -1033,9 +1094,11 @@ function act(u: Ent, dt: number): void {
         // (and in a formation block while some of it fights: it goes to the wounded, and falls back in
         // once the fight is over)
         if (u.type === 'medic' && !o.pat && o.fid != null) {
-          const fight = blockFighting(u);
+          const fight = blockFighting(u), hold = holdAt.get(u);
           if (o.sub && !fight) { o.sub = null; u.path = null; }
-          if (fight && medicOnPatrol(u, o, dt)) break;
+          if ((fight || hold) && medicOnPatrol(u, o, dt)) break;
+          // caught in front of the block's fighters, or with an enemy too close: it stands back, healing who it can
+          if (hold) { if (o.sub) o.sub = null; walkTo(u, hold.x, hold.y, dt); healOnTheMove(u, dt); break; }
         } else if (u.type === 'medic' && o.pat && medicOnPatrol(u, o, dt)) break;
         // keep going (a Medic heals whoever it passes on the way)
         if (followPath(u, dt)) arrive(u);
