@@ -1208,7 +1208,7 @@ function yard(team: number): Model {
     root.add(mesh(cyl(0.057, 0.057, 0.015, 10), M.darkSteel(), x, 0.17, z));
   }
   root.add(mesh(cyl(0.012, 0.012, 1.2, 6), M.steel(), 1.32, 0.66, -1.3));
-  const flag = mesh(box(0.34, 0.2, 0.01), tm, 1.49, 1.14, -1.3);
+  const flag = group(1.32, 1.14, -1.3, mesh(box(0.34, 0.2, 0.01), tm, 0.17, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 2.3 };
@@ -1405,7 +1405,7 @@ function barracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, 0.75));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, 0.75));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, 0.75));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, 0.75);
+  const flag = group(0.85, 1.18, 0.75, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
@@ -2385,7 +2385,7 @@ function modernBarracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, -0.05));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, -0.05));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, -0.05));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, -0.05);
+  const flag = group(0.85, 1.18, -0.05, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
