@@ -21,6 +21,8 @@ import { arcaneModel } from './arcane3d.ts';
 import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
+import { tube } from './beast_kit.ts';
+import { XBOW } from './crossbow3d.ts';
 import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
@@ -139,12 +141,21 @@ const skirt = (y0: number, y1: number, flare: number, out = 0.006) => {
   return loft([[y0, x + flare * 0.8, z + flare], [y1, x + out * 2, z + out * 2]], 10, 2.2);
 };
 
+/**
+ * A soldier's leg hanging from the hip: [y, depth (x), width (z), x offset]. A full thigh narrowing
+ * to the knee (a touch forward), the calf swelling out behind it, then a slim ankle into the boot.
+ */
+const LEG = loft([
+  [-0.18, 0.046, 0.046, 0.002], [-0.15, 0.05, 0.05, -0.002], [-0.124, 0.066, 0.06, -0.007], [-0.097, 0.056, 0.052, 0.003],
+  [-0.07, 0.068, 0.062, 0.002], [-0.032, 0.08, 0.072], [0, 0.078, 0.074],
+], 12);
+
 /** A soldier about 0.62 tall: legs and arms swing from hip and shoulder pivots. */
 function soldier(look: SoldierLook): Model {
   const root = new THREE.Group(), parts: Parts = {};
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
-    const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
+    const leg = group(0, 0.21, side * 0.05, mesh(LEG, look.legs));
     // a rounded boot: round heel and toe, oval shaft
     leg.add(mesh(shoe(0.116, 0.072, 0.05, 0.072), look.boots, 0, -0.222, 0));
     parts[name] = leg;
@@ -489,22 +500,53 @@ function crossbowman(team: number): Model {
   r.add(mesh(gem(0.066, 1, 1.05, 1.02, 1), M.mail(), -0.018, 0.47, 0));
   r.add(mesh(turned([[0, 0], [0.115, -0.006], [0.116, 0.004], [0.07, 0.012], [0.068, 0.035], [0.05, 0.058], [0, 0.068]], 10), M.steel(), 0, 0.5, 0));
   r.add(mesh(cyl(0.004, 0.004, 0.14, 4), M.darkSteel(), 0, 0.545, 0));
-  // quiver of bolts on the back
-  r.add(rot(mesh(box(0.06, 0.2, 0.06), M.leather(), -0.09, 0.36, -0.05), 0.2, 0, 0));
-  for (const z of [-0.03, -0.05, -0.07]) r.add(mesh(box(0.012, 0.04, 0.004), M.white(), -0.09, 0.48, z + 0.02));
-  m.parts.armL.rotation.z = m.parts.armR.rotation.z = 1.35;
-  // crossbow: stock, steel prod swept forward, string, stirrup and a loaded bolt
-  const bow = group(0.17, 0.36, 0.03,
-    mesh(box(0.28, 0.035, 0.035), M.wood(), 0, 0, 0),
-    mesh(box(0.06, 0.05, 0.04), M.darkWood(), -0.13, -0.01, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, 0.075), 0, 0.35, 0),
-    rot(mesh(box(0.025, 0.022, 0.16), M.darkSteel(), 0.1, 0.01, -0.075), 0, -0.35, 0),
-    rod([0.075, 0.01, 0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rod([0.075, 0.01, -0.15], [0.02, 0.02, 0], 0.003, M.rope(), 3),
-    rot(mesh(torus(0.025, 0.004, Math.PI, 3, 8), M.darkSteel(), 0.15, 0, 0), 0, 0, -Math.PI / 2),
-    mesh(box(0.14, 0.006, 0.006), M.darkWood(), 0.08, 0.022, 0),
-    mesh(box(0.02, 0.012, 0.012), M.steel(), 0.155, 0.022, 0),
-    mesh(box(0.03, 0.03, 0.01), M.darkSteel(), -0.04, -0.03, 0));
+  // leather quiver of bolts slung on the back, its mouth up by the right shoulder (crossbow3d.ts QUIVER)
+  const quiver = group(-0.1, 0.355, 0.035,
+    mesh(loft([[-0.1, 0.034, 0.03], [0.06, 0.042, 0.036], [0.1, 0.046, 0.04]], 7), M.leather()),
+    mesh(loft([[0.085, 0.05, 0.044], [0.1, 0.05, 0.044]], 7), M.darkWood()), // rim
+    mesh(loft([[-0.105, 0.036, 0.032], [-0.085, 0.036, 0.032]], 7), M.darkWood())); // base
+  for (const [x, z] of [[-0.008, -0.008], [0.008, 0.006], [0, 0.012], [-0.01, 0.01]] as const) {
+    quiver.add(mesh(cyl(0.0035, 0.0035, 0.05, 4), M.wood(), x, 0.12, z));
+    quiver.add(mesh(slab([[0, 0], [0.012, 0.012], [0.012, 0.03], [0, 0.026]], 0.002), M.white(), x, 0.125, z));
+  }
+  quiver.rotation.set(0.3, 0, 0.12);
+  r.add(quiver);
+
+  // the crossbow (crossbow3d.ts poses it in the left hand). Its origin is the grip; x runs along the stock
+  // to the prod. A shaped walnut tiller, recurved steel prod lashed in iron, stirrup, nut, a long
+  // trigger lever under the stock, and a bolt in the groove
+  const bow = group(0, 0, 0,
+    mesh(slab([[-0.16, -0.042], [-0.1, -0.03], [-0.045, -0.014], [0.03, -0.016], [0.165, -0.01], [0.18, 0.002], [0.18, 0.022], [-0.06, 0.022], [-0.11, 0.016], [-0.16, 0.008]], 0.032, 0.005), M.darkWood()),
+    mesh(slab([[-0.163, -0.044], [-0.156, -0.044], [-0.156, 0.01], [-0.163, 0.01]], 0.036, 0.002), M.iron()), // butt plate
+    mesh(box(0.22, 0.003, 0.007), M.dark(), 0.07, 0.0225, 0), // the groove
+    mesh(loft([[0, 0.036, 0.04], [0.05, 0.04, 0.042]], 7), M.leather(), -0.025, -0.003, 0), // leather-wrapped grip
+    mesh(tube([[XBOW.tip[0], 0.012, -XBOW.tip[2]], [0.13, 0.012, -0.12], [0.148, 0.012, -0.06], [0.152, 0.012, 0], [0.148, 0.012, 0.06], [0.13, 0.012, 0.12], [XBOW.tip[0], 0.012, XBOW.tip[2]]], [0.005, 0.008, 0.011, 0.012, 0.011, 0.008, 0.005], 6, 0.65), M.darkSteel()),
+    mesh(box(0.034, 0.05, 0.04), M.iron(), 0.148, 0.004, 0), // the iron lashing that holds the prod
+    mesh(loft([[0, 0.04, 0.034], [0.006, 0.04, 0.034]], 6), M.iron(), 0.12, 0.004, 0), // band behind it
+    rot(mesh(cyl(0.009, 0.009, 0.024, 7), M.brass(), XBOW.nut[0], XBOW.nut[1], 0), Math.PI / 2, 0, 0), // the nut that catches the string
+    rod([-0.02, -0.018, 0], [-0.13, -0.05, 0], 0.005, M.iron(), 4), // trigger lever
+    rod([-0.02, -0.018, 0], [-0.005, -0.008, 0], 0.004, M.iron(), 4));
+  // D-shaped iron stirrup out front, to stand in while spanning
+  const stirrup = mesh(torus(0.028, 0.004, Math.PI * 1.25, 4, 9), M.iron(), 0.195, 0.004, 0);
+  stirrup.rotation.set(Math.PI / 2, 0, -Math.PI * 0.625);
+  bow.add(stirrup);
+  // the string, in two halves posed each frame from the prod's tips to the nut (or straight across, loose)
+  for (const k of ['strL', 'strR']) { const s = mesh(cyl(0.0022, 0.0022, 1, 3), M.rope()); m.parts[k] = s; bow.add(s); }
+  const boltOf = (len: number) => group(0, 0, 0,
+    along(mesh(cyl(0.0045, 0.0045, len, 5), M.wood(), 0, 0, 0)),
+    rot(mesh(cone(0.009, 0.03, 4), M.steel(), len / 2 + 0.014, 0, 0), 0, 0, -Math.PI / 2), // bodkin head
+    mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), M.white(), 0, 0.003, 0), // vanes
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), Math.PI * 0.7, 0, 0),
+    rot(mesh(slab([[-len / 2, 0], [-len / 2 + 0.04, 0], [-len / 2 + 0.03, 0.014], [-len / 2 + 0.005, 0.016]], 0.002), teamMat(team), 0, 0.003, 0), -Math.PI * 0.7, 0, 0));
+  const bolt = boltOf(0.15);
+  bolt.position.set(0.115, 0.03, 0);
+  m.parts.bolt = bolt;
+  bow.add(bolt);
+  // the bolt fetched from the quiver, carried in the right hand along the forearm
+  const handBolt = group(0, 0, 0, rot(boltOf(0.15), 0, 0, -Math.PI / 2));
+  handBolt.visible = false;
+  m.parts.handBolt = handBolt;
+  r.add(handBolt);
   m.parts.gun = bow;
   r.add(bow);
   return m;
@@ -1187,7 +1229,7 @@ function yard(team: number): Model {
     root.add(mesh(cyl(0.057, 0.057, 0.015, 10), M.darkSteel(), x, 0.17, z));
   }
   root.add(mesh(cyl(0.012, 0.012, 1.2, 6), M.steel(), 1.32, 0.66, -1.3));
-  const flag = mesh(box(0.34, 0.2, 0.01), tm, 1.49, 1.14, -1.3);
+  const flag = group(1.32, 1.14, -1.3, mesh(box(0.34, 0.2, 0.01), tm, 0.17, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 2.3 };
@@ -1322,8 +1364,8 @@ function refinery(team: number): Model {
   root.add(mesh(box(0.4, 0.3, 0.02), M.darkSteel(), -0.6, 0.22, 0.16));
   for (let i = 0; i < 5; i++) root.add(mesh(box(0.38, 0.01, 0.024), M.gun(), -0.6, 0.1 + i * 0.05, 0.165));
   roofKit(root, -0.9, 0.92, -0.7);
-  // smokestack with team bands
-  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.brick(), -1.15, 1.4, -0.95));
+  // concrete smokestack with team bands
+  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.lightConcrete(), -1.15, 1.4, -0.95));
   for (const y of [1.6, 1.85]) root.add(mesh(cyl(0.105, 0.105, 0.06, 12), tm, -1.15, y, -0.95));
   root.add(mesh(cyl(0.12, 0.1, 0.05, 12), M.dark(), -1.15, 1.97, -0.95));
   const flue = new THREE.Object3D();
@@ -1384,7 +1426,7 @@ function barracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, 0.75));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, 0.75));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, 0.75));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, 0.75);
+  const flag = group(0.85, 1.18, 0.75, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
@@ -2192,6 +2234,82 @@ function brickDepot(team: number): Model {
   return { root, parts, height: 1.1 };
 }
 
+/**
+ * Refinery, Industrial: an ironworks. A brick blast furnace bound in iron hoops on a stone base, with a
+ * charging gallery on top reached by an inclined hoist, two riveted iron hot-blast stoves piped into it,
+ * a glowing tap hole over a casting bed, a brick engine house and a tall chimney (`flue0` smokes).
+ * Out front, where ore comes in: a railway siding with an ore wagon, an ore heap and stacked pig iron.
+ */
+function ironworks(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  cobbles(root, 3);
+  // the blast furnace
+  const fx = 0.35, fz = -0.45;
+  root.add(mesh(box(0.8, 0.26, 0.8), M.dressedStone(), fx, 0.19, fz));
+  root.add(mesh(turned([[0.001, 0], [0.36, 0], [0.34, 0.35], [0.26, 0.95], [0.001, 0.95]], 12), M.brick(), fx, 0.32, fz));
+  for (const y of [0.1, 0.32, 0.54, 0.76]) root.add(mesh(torus(0.355 - y * 0.1, 0.014, Math.PI * 2, 3, 14), M.iron(), fx, 0.32 + y, fz).rotateX(Math.PI / 2));
+  root.add(mesh(cyl(0.29, 0.29, 0.05, 12), tm, fx, 1.0, fz));
+  // charging gallery on top: an iron deck with railings and the throat's cone
+  root.add(mesh(box(0.72, 0.04, 0.72), M.iron(), fx, 1.29, fz));
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) root.add(mesh(box(0.035, 1.0, 0.035), M.iron(), fx + dx * 0.33, 0.8, fz + dz * 0.33));
+  for (const s of [-1, 1]) {
+    root.add(mesh(box(0.72, 0.02, 0.02), M.iron(), fx, 1.42, fz + s * 0.35));
+    root.add(mesh(box(0.02, 0.02, 0.72), M.iron(), fx + s * 0.35, 1.42, fz));
+  }
+  root.add(mesh(cone(0.16, 0.22, 10), M.iron(), fx, 1.42, fz));
+  root.add(mesh(cyl(0.05, 0.05, 0.25, 8), M.iron(), fx, 1.6, fz));
+  // the tap hole glowing over a sand casting bed with ember runnels
+  root.add(mesh(box(0.2, 0.14, 0.06), M.ember(), fx, 0.36, fz + 0.36));
+  root.add(mesh(box(0.3, 0.05, 0.08), M.dressedStone(), fx, 0.46, fz + 0.37));
+  root.add(mesh(box(0.55, 0.03, 0.45), M.dirt(), fx, 0.075, 0.1));
+  root.add(mesh(box(0.05, 0.035, 0.42), M.ember(), fx, 0.08, 0.1));
+  for (const z of [0.0, 0.12, 0.24]) root.add(mesh(box(0.44, 0.035, 0.035), M.ember(), fx, 0.08, z));
+  // hot-blast stoves: riveted iron cylinders with domed tops, team bands, piped into the furnace
+  for (const z of [-1.0, -0.45]) {
+    const x = 1.1;
+    root.add(mesh(cyl(0.18, 0.2, 0.08, 14), M.dressedStone(), x, 0.1, z));
+    root.add(mesh(cyl(0.17, 0.17, 1.05, 14), M.iron(), x, 0.66, z));
+    root.add(mesh(dome(0.17), M.iron(), x, 1.18, z));
+    root.add(mesh(cyl(0.175, 0.175, 0.05, 14), tm, x, 0.95, z));
+    for (const y of [0.35, 0.65]) root.add(mesh(cyl(0.176, 0.176, 0.015, 14), M.darkSteel(), x, y, z));
+    root.add(rod([x - 0.17, 0.55, z], [fx + 0.3, 0.55, fz + (z - fz) * 0.3], 0.035, M.darkSteel(), 8));
+  }
+  root.add(rod([1.1, 1.3, -1.0], [1.1, 1.3, -0.45], 0.03, M.darkSteel(), 8));
+  // inclined hoist: two iron rails from the yard up to the gallery, with a skip on them
+  for (const s of [-1, 1]) root.add(rod([-0.5, 0.1, -0.1 + s * 0.08], [fx - 0.3, 1.3, fz + s * 0.08], 0.018, M.iron(), 5));
+  for (let i = 1; i < 6; i++) {
+    const t = i / 6, x = -0.5 + (fx - 0.3 + 0.5) * t, y = 0.1 + 1.2 * t, z = -0.1 + (fz + 0.1) * t;
+    root.add(mesh(box(0.025, 0.025, 0.2), M.iron(), x, y, z));
+    root.add(rod([x, y, z], [x, 0.06, z], 0.012, M.iron(), 4));
+  }
+  root.add(rot(mesh(box(0.14, 0.1, 0.14), M.darkSteel(), -0.2, 0.55, -0.22), 0, 0, Math.atan2(1.2, fx + 0.2)));
+  // engine house and chimney
+  brickShed(root, tm, -0.75, -0.95, 0.95, 0.55, 0.6);
+  root.add(mesh(box(0.26, 0.34, 0.02), M.darkWood(), -0.95, 0.23, -0.645));
+  windows(root, -0.6, -0.4, 2, 0.36, -0.64, 0.1, 0.14);
+  root.add(mesh(cyl(0.1, 0.14, 1.85, 12), M.brick(), -1.2, 1.0, -1.2));
+  root.add(mesh(cyl(0.145, 0.145, 0.1, 12), M.dressedStone(), -1.2, 0.12, -1.2));
+  for (const y of [1.55, 1.75]) root.add(mesh(cyl(0.106, 0.106, 0.04, 12), M.iron(), -1.2, y, -1.2));
+  root.add(mesh(cyl(0.125, 0.11, 0.06, 12), M.iron(), -1.2, 1.94, -1.2));
+  const flue = new THREE.Object3D();
+  flue.position.set(-1.2, 1.98, -1.2);
+  root.add(flue);
+  parts.flue0 = flue;
+  // the siding out front: rails, an ore wagon, an ore heap, pig iron and a gas lamp
+  rails(root, -1.35, 1.35, 0.95);
+  const wag = group(-0.45, 0, 0.95);
+  wag.add(mesh(lathe([[0.0, 0], [0.12, 0], [0.18, 0.18], [0.0, 0.18]], 4), M.iron(), 0, 0.12, 0).rotateY(Math.PI / 4));
+  wag.add(scl(mesh(sph(0.15, 10, 6), M.ore(), 0, 0.3, 0), 1, 0.4, 0.8));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wag.add(rot(mesh(cyl(0.045, 0.045, 0.02, 10), M.iron(), sx * 0.12, 0.12, sz * 0.08), Math.PI / 2, 0, 0));
+  wag.add(mesh(box(0.3, 0.03, 0.18), M.darkWood(), 0, 0.13, 0));
+  root.add(wag);
+  root.add(scl(mesh(sph(0.3, 10, 6), M.ore(), -0.85, 0.06, 0.4), 1.3, 0.5, 1));
+  root.add(scl(mesh(sph(0.14, 8, 6), M.ore(), -0.45, 0.05, 0.45), 1.2, 0.5, 1));
+  for (let t = 0; t < 3; t++) for (let i = 0; i < 3 - t; i++) root.add(mesh(box(0.26, 0.04, 0.06), M.darkSteel(), 0.95, 0.08 + t * 0.042, 0.35 + (i - (2 - t) / 2) * 0.08));
+  gasLamp(root, 1.3, 0.6);
+  return { root, parts, height: 1.6 };
+}
+
 /** A shipping container along x: corrugated sides, doors at +x. */
 function container(root: THREE.Object3D, paint: Mat, x: number, y: number, z: number, len = 0.6, a = 0): void {
   const g = group(x, y, z);
@@ -2288,7 +2406,7 @@ function modernBarracks(team: number): Model {
   root.add(mesh(cyl(0.015, 0.015, 1.3, 6), M.steel(), 0.85, 0.65, -0.05));
   root.add(mesh(sph(0.025, 8, 6), M.gold(), 0.85, 1.31, -0.05));
   root.add(mesh(box(0.1, 0.05, 0.1), M.concrete(), 0.85, 0.085, -0.05));
-  const flag = mesh(box(0.32, 0.18, 0.01), tm, 1.01, 1.18, -0.05);
+  const flag = group(0.85, 1.18, -0.05, mesh(box(0.32, 0.18, 0.01), tm, 0.16, 0, 0)); // hinged on the pole so it waves like the others
   parts.flag = flag;
   root.add(flag);
   return { root, parts, height: 1.3 };
@@ -2426,6 +2544,7 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
   // Industrial keeps the stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  if (type === 'refinery' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => ironworks(team));
   if (type === 'derrick' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => industrial(derrick(team)));
   if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? smoothTower(team) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {

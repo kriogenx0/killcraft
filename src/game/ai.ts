@@ -124,6 +124,9 @@ const GUARD_ARMY = 5;
 const HUNTERS = 5;
 const MIN_HUNTERS = 3;
 const HUNT_ARMY = 9;
+/** Troops within this many tiles of a creature that kneels stay to capture it, this many of them. */
+const CLAIM_REACH = 12;
+const CLAIMERS = 2;
 
 const PLAN: BldType[] = ['power', 'refinery', 'mill', 'barracks', 'tower', 'power', 'factory', 'derrick', 'works', 'hospital', 'armory', 'barracks', 'mill', 'tower', 'turret', 'power', 'refinery', 'magetower', 'turret', 'factory', 'derrick', 'power', 'airfield', 'pillbox', 'turret', 'flak', 'power', 'atturret', 'pillbox', 'atturret', 'bertha'];
 const MAX_WAVE = 30;
@@ -1137,6 +1140,23 @@ function huntBeasts(team: number, army: Ent[], home: Ent | undefined): void {
   for (const id of A.hunters) { const h = G.byId.get(id); if (!h || h.dead || h.team !== team) A.hunters.delete(id); }
   let prey = A.prey != null ? G.byId.get(A.prey) : undefined;
   if (!prey || prey.dead || !prey.wild || !A.hunters.size) { prey = undefined; A.prey = null; A.hunters.clear(); }
+  // a creature our troops knocked down in passing (a wave, a defence, one that chased them): the
+  // nearest of them stay and hold it until it's ours, rather than leave it to get back up
+  // (Alex 2026-12-02: the computer didn't wait to capture; capturing is now the only way to get one)
+  if (!prey?.wild?.down) {
+    for (const b of wildBeasts()) {
+      const w = b.wild;
+      if (!w?.down || w.guard || (w.by >= 0 && w.by !== team)) continue;
+      const d = (u: Ent) => Math.hypot(u.x - b.x, u.y - b.y);
+      const party = army.filter((u) => u.order?.t !== 'attack' && d(u) < CLAIM_REACH * TS).sort((a, c) => d(a) - d(c)).slice(0, CLAIMERS);
+      if (!party.length) continue;
+      for (const id of A.hunters) { const h = G.byId.get(id); if (h?.order?.t === 'move') setOrder(h, null); }
+      prey = b;
+      A.prey = b.id;
+      for (const u of party) { if (!A.hunters.has(u.id) && u.order?.t === 'move') setOrder(u, null); A.hunters.add(u.id); }
+      break;
+    }
+  }
   if (!prey && home && army.length >= HUNT_ARMY) {
     const near = (e: Ent) => Math.hypot(e.x - home.x, e.y - home.y);
     for (const b of wildBeasts().filter((x) => !x.wild?.guard).sort((a, c) => near(a) - near(c))) {

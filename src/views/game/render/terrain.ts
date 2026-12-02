@@ -163,8 +163,10 @@ function paintDetails(g: CanvasRenderingContext2D): void {
           g.lineWidth = 1;
           for (let s = -1; s <= 1; s++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 2.5, y - 4 - rnd() * 2); g.stroke(); }
         } else if (r < 0.62 && !nearWater) {
-          g.fillStyle = ['#f0e070', '#f4f4f4', '#d070d0', '#e05050'][Math.floor(rnd() * 4)];
-          g.fillRect(x, y, 2, 2);
+          // (was a tiny painted flower: yellow, white, pink or red dots. Under the night lights' warm
+          // pools they stood out as colourful sprinkles, so they're gone; spring grows real 3D flowers.
+          // The dice are still rolled so the rest of the ground stays where it was.)
+          rnd();
         } else if (r < 0.66) {
           g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x + 1, y + 1.5, 3, 2, 0, 0, TAU); g.fill();
           g.fillStyle = '#8f8a80'; g.beginPath(); g.ellipse(x, y, 3, 2, 0, 0, TAU); g.fill();

@@ -40,6 +40,8 @@ const C = {
   goat: () => mat('#7a5a3a', { rough: 0.95 }),
   ivy: () => mat('#4a7a2a', { rough: 0.9 }),
   reed: () => mat('#c8b070', { rough: 0.8 }),
+  cone: () => mat('#7a4a22', { rough: 0.85 }),
+  amber: () => mat('#d89a20', { rough: 0.25 }),
   flame: () => mat('#ff9020', { rough: 0.5, emissive: '#ff5000', emissiveIntensity: 1.4 }),
   blaze: () => mat('#ffd040', { rough: 0.4, emissive: '#ffa000', emissiveIntensity: 1.6 }),
   ember: () => mat('#d02a10', { rough: 0.6, emissive: '#a01000', emissiveIntensity: 0.9 }),
@@ -621,18 +623,41 @@ function satyr(team: number): Model {
     root.add(mesh(horn([[0, 0.6, z * 0.03], [-0.03, 0.67, z * 0.05], [-0.09, 0.66, z * 0.07], [-0.09, 0.6, z * 0.08], [-0.05, 0.58, z * 0.08]], 0.017, 5), horn_)); // curled ram's horns
     root.add(spike(M.skin(), [-0.01, 0.57, z * 0.05], [-0.3, 0.4, z], 0.012, 0.04, 3)); // pointed ears
   }
-  // arms raised to the panpipes at his lips
-  for (const [name, s] of [['armL', -1], ['armR', 1]] as const) {
-    const arm = limb(0, 0.48, s * 0.08, 0.13, 0.032, M.skin());
-    arm.rotation.z = 1.2;
-    arm.rotation.x = -s * 0.5;
-    parts[name] = arm;
-    root.add(arm);
+  // a goat's eyes: whites, amber irises with a goat's sideways pupils, and heavy brows; a snub nose
+  for (const z of [-1, 1]) {
+    root.add(scl(mesh(gem(0.013, 1, 1, 1, 1), C.white(), 0.054, 0.562, z * 0.021), 0.55, 0.85, 1.15));
+    root.add(scl(mesh(gem(0.0085, 1, 1, 1, 1), C.amber(), 0.0615, 0.562, z * 0.021), 0.5, 1, 1));
+    root.add(mesh(box(0.003, 0.0035, 0.011), M.dark(), 0.0655, 0.562, z * 0.021)); // sideways pupil
+    root.add(mesh(horn([[0.058, 0.571, z * 0.008], [0.06, 0.577, z * 0.022], [0.054, 0.576, z * 0.036]], 0.006, 4), M.hair())); // brow
   }
-  const pipes = group(0.09, 0.5, 0);
-  for (let i = 0; i < 5; i++) pipes.add(mesh(cyl(0.009, 0.009, 0.1 - i * 0.012, 6), C.reed(), 0, -i * 0.006, (i - 2) * 0.018));
+  root.add(scl(mesh(gem(0.012, 1, 1, 1, 1), M.skin(), 0.063, 0.545, 0), 1, 0.9, 1.1)); // nose
+  // round shoulders so the arms grow out of the chest
+  for (const z of [-1, 1]) root.add(mesh(gem(0.032, 1, 1, 1, 1), M.skin(), 0, 0.472, z * 0.066));
+  // left arm: elbow out, hand holding the panpipes to his lips (bobs as he plays)
+  const pipeArm = group(0, 0, 0);
+  pipeArm.add(mesh(tube([[0, 0.472, -0.07], [0.03, 0.405, -0.105], [0.072, 0.5, -0.04]], [0.028, 0.022, 0.019], 7, 1, 3), M.skin()));
+  pipeArm.add(scl(mesh(gem(0.02, 1, 1, 1, 1), M.skin(), 0.076, 0.505, -0.034), 1.1, 1, 0.8)); // hand
+  for (let i = 0; i < 3; i++) pipeArm.add(mesh(tube([[0.074, 0.515, -0.03], [0.088, 0.512 - i * 0.012, -0.025], [0.09, 0.505 - i * 0.012, -0.015]], [0.006, 0.006, 0.005], 4, 1, 1), M.skin())); // fingers
+  const pipes = group(0.078, 0.535, 0);
+  for (let i = 0; i < 5; i++) { const len = 0.1 - i * 0.012; pipes.add(mesh(cyl(0.008, 0.008, len, 6), C.reed(), 0, -len / 2, (i - 2) * 0.016 - 0.008)); }
+  pipes.add(mesh(box(0.02, 0.012, 0.085), M.leather(), 0, -0.022, -0.008)); // binding
+  pipeArm.add(pipes);
+  parts.armL = pipeArm;
   parts.gun = pipes;
-  root.add(pipes);
+  root.add(pipeArm);
+  // right arm: a thyrsus, the fennel staff tipped with a pine cone and wound with ivy, his club in a fight
+  const staffArm = group(0, 0.472, 0.07);
+  staffArm.add(mesh(tube([[0, 0, 0], [0.012, -0.08, 0.035], [0.075, -0.1, 0.03]], [0.028, 0.022, 0.019], 7, 1, 3), M.skin()));
+  staffArm.add(scl(mesh(gem(0.021, 1, 1, 1, 1), M.skin(), 0.085, -0.1, 0.03), 1, 1.1, 0.95)); // fist
+  const staff = group(0.088, -0.1, 0.03);
+  staff.add(mesh(cyl(0.008, 0.01, 0.46, 6), C.reed(), 0, 0.05, 0));
+  staff.add(scl(mesh(gem(0.026, 1, 1, 1, 1), C.cone(), 0, 0.3, 0), 1, 1.5, 1)); // pine cone
+  for (let i = 0; i < 6; i++) staff.add(spike(C.cone(), [0, 0.28 + (i % 3) * 0.018, 0], [Math.cos(i * 2.1), 0.6, Math.sin(i * 2.1)], 0.008, 0.02, 3)); // its scales
+  for (let i = 0; i < 6; i++) { const a = i * 1.9, y = 0.25 - i * 0.045; staff.add(spike(C.ivy(), [Math.cos(a) * 0.01, y, Math.sin(a) * 0.01], [Math.cos(a), 0.3, Math.sin(a)], 0.009, 0.025, 3)); } // ivy leaves
+  staff.add(rot(mesh(torus(0.012, 0.004, Math.PI * 2, 4, 8), colour(team), 0, 0.22, 0), Math.PI / 2, 0, 0)); // ribbon
+  staffArm.add(staff);
+  parts.armR = staffArm;
+  root.add(staffArm);
   return { root, parts, height: 0.68 };
 }
 
@@ -930,8 +955,10 @@ export function animateCreature(m: Model, e: Ent, w: number, atk: number): void 
       if (strike) for (const k of ['legFL', 'legFR']) if (P[k]) P[k].rotation.z = strike * 1.1;
       break;
     case 'satyr': {
-      // he plays as he walks; the pipes bob, and he sways to his own tune
-      if (P.gun) P.gun.position.y = 0.5 + Math.sin(t * 6) * 0.008;
+      // he plays as he walks; the pipes bob, and he sways to his own tune. In a fight he draws the
+      // thyrsus back over his shoulder and brings it down hard
+      if (P.armL) P.armL.position.y = Math.sin(t * 6) * 0.006;
+      if (P.armR) P.armR.rotation.z = atk > 0 ? (atk < 0.35 ? lerp(0, 0.9, atk / 0.35) : lerp(0.9, -1.3, Math.min(1, (atk - 0.35) / 0.25))) : e.moving ? Math.sin(w) * 0.3 : Math.sin(t * 3) * 0.08;
       m.root.rotation.x = Math.sin(t * 3) * 0.05;
       break;
     }
