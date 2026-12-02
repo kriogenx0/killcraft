@@ -751,6 +751,7 @@ function updMend(u: Ent, o: HealOrder, dt: number): void {
   u.face = turnToward(u.face, Math.atan2(t.y - u.y, t.x - u.x), unitDef(u).turn * dt);
   if (t.kind === 'bld' && t.unpaid) return; // waits at the site until the side can pay for it
   u.atkT = 0.25; // hammers away: drawn like an attack
+  u.repairing = true; // with a hammer, not the pick (Alex, 2026-12-02)
   if (t.kind === 'bld' && !t.done) {
     advanceSite(t, ((lowPower(t.team) ? 0.5 : 1) * (leaderHandicap(t.team) ? LEADER_SPEED : 1) * aiPace(t.team) * WORKER_BUILD * dt) / bldDef(t).t);
     if (t.done) stayOnDerrick(u, t);
@@ -890,6 +891,7 @@ function act(u: Ent, dt: number): void {
   u.cd = Math.max(0, u.cd - dt * reloadRate(u));
   u.flash = Math.max(0, u.flash - dt);
   u.atkT = Math.max(0, u.atkT - dt);
+  u.repairing = false; // set again below while a Worker hammers at a site or repair (its tool shows a hammer)
   // a gun that must dig in counts the time it has stood still (moving is still last tick's here)
   if (d.deploy) u.setT = u.moving ? 0 : (u.setT ?? 0) + dt;
   u.moving = false;

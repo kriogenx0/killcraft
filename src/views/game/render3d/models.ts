@@ -792,8 +792,12 @@ function worker(team: number): Model {
     r.add(mesh(loft([[0.14, 0.05, 0.03], [0.21, 0.056, 0.036], [0.225, 0.05, 0.034]], 6, 2.4), M.leather(), 0.03, 0, side * 0.094)); // pouch
     r.add(mesh(box(0.054, 0.014, 0.008), mat('#4a2c14'), 0.03, 0.205, side * 0.112)); // its flap
   }
-  r.add(mesh(box(0.012, 0.12, 0.012), M.wood(), -0.03, 0.17, 0.118)); // hammer handle
-  r.add(mesh(box(0.06, 0.024, 0.024), M.iron(), -0.03, 0.235, 0.118)); // hammer head
+  // the hammer hangs from the belt, and goes in hand while building or repairing
+  const belted = group(0, 0, 0,
+    mesh(box(0.012, 0.12, 0.012), M.wood(), -0.03, 0.17, 0.118), // hammer handle
+    mesh(box(0.06, 0.024, 0.024), M.iron(), -0.03, 0.235, 0.118)); // hammer head
+  m.parts.beltHammer = belted;
+  r.add(belted);
   // rolled sleeves: the shirt covers the upper arm, then a cuff
   for (const k of ['armL', 'armR']) {
     m.parts[k].add(mesh(taper(0.085, 0.066, 0.06, 6), shirt));
@@ -826,6 +830,16 @@ function worker(team: number): Model {
     mesh(box(0.028, 0.008, 0.026), M.steel(), 0.221, 0.1, 0)); // the chisel's bright edge
   m.parts.gun = pick;
   m.parts.armR.add(pick);
+  // a claw hammer for building and repairing (Alex, 2026-12-02): a shorter haft, a squared iron
+  // head across its end with the flat face leading the downswing (-y) and a split claw behind
+  const hammer = group(0, -0.175, 0,
+    mesh(loftX([[-0.06, 0.024, 0.024], [-0.045, 0.028, 0.028], [-0.03, 0.02, 0.02], [0.2, 0.018, 0.018]], 6), M.wood()), // haft
+    mesh(box(0.046, 0.072, 0.046), M.iron(), 0.19, -0.02, 0), // head
+    mesh(box(0.054, 0.016, 0.054), M.steel(), 0.19, -0.062, 0), // the striking face
+    ...[-0.011, 0.011].map((z) => mesh(slab([[0.17, 0.014], [0.21, 0.014], [0.222, 0.036], [0.226, 0.066], [0.21, 0.05], [0.186, 0.03]], 0.014, 0.002), M.iron(), 0, 0, z))); // split claw
+  hammer.visible = false;
+  m.parts.hammer = hammer;
+  m.parts.armR.add(hammer);
   return m;
 }
 

@@ -160,7 +160,6 @@ function recoil(p: THREE.Object3D | undefined, amount: number): void {
 /** how far through a melee swing (0..1) the blow lands: MELEE_LAND of the 0.25 s attack */
 const STRIKE = MELEE_LAND / 0.25;
 
-/** Worker's pick-axe cycle (arm angle): raised, a quick blow down, a pause at impact, then a slow lift. */
 /** The Guardian's arm angle with its giant axe up on the shoulder, ready to swing (fighting or closing in). */
 const GUARDIAN_REST = 2.3;
 /** ...and at ease (Alex, 2026-12-01): the axe hangs low at its side, head down. */
@@ -170,6 +169,7 @@ function readied(e: Ent): boolean {
   const o = e.order;
   return e.atkT > 0 || o?.t === 'attack' || ((o?.t === 'move' || o?.t === 'escort') && o.sub != null);
 }
+/** Worker's pick-axe cycle (arm angle): raised, a quick blow down, a pause at impact, then a slow lift. */
 const PICK_CYCLE = 0.9, PICK_UP = 2.3, PICK_DOWN = 0.15;
 export function pickSwing(t: number): number {
   const p = (t / PICK_CYCLE) % 1;
@@ -177,6 +177,16 @@ export function pickSwing(t: number): number {
   if (p < 0.34) return PICK_DOWN; // stuck in for a moment
   const r = (p - 0.34) / 0.66;
   return lerp(PICK_DOWN, PICK_UP, r * r * (3 - 2 * r)); // pull back, easing in and out
+}
+
+/** Worker's hammer cycle (arm angle): quicker, shorter blows than the pick, a tap and a bounce off the nail. */
+const HAMMER_CYCLE = 0.5, HAMMER_UP = 1.75, HAMMER_DOWN = 0.45;
+export function hammerSwing(t: number): number {
+  const p = (t / HAMMER_CYCLE) % 1;
+  if (p < 0.2) return lerp(HAMMER_UP, HAMMER_DOWN, (p / 0.2) ** 2); // the blow
+  if (p < 0.3) return HAMMER_DOWN + Math.sin(((p - 0.2) / 0.1) * Math.PI) * 0.12; // bounces off
+  const r = (p - 0.3) / 0.7;
+  return lerp(HAMMER_DOWN, HAMMER_UP, r * r * (3 - 2 * r)); // back up for the next
 }
 
 /** What a Worker's basket looks like holding each resource (shared, cached materials). */
@@ -259,9 +269,12 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
       }
       // the pick: a fast strike, a moment's pause in the ground, then a slower pull back up
       // walking, the pick hangs low at its side, head down and forward
-      const working = !e.moving && e.atkT > 0;
-      if (P.armR) P.armR.rotation.z = working ? pickSwing(G.gameT + e.id * 0.37) : e.moving ? 0.15 - swing * 0.35 : 1.0;
-      if (P.gun) P.gun.rotation.z = e.moving && !working ? -1.0 : 0;
+      // building or repairing: the pick goes away and the hammer off the belt comes out, quick short taps
+      const working = !e.moving && e.atkT > 0, hammering = working && e.repairing;
+      if (P.armR) P.armR.rotation.z = hammering ? hammerSwing(G.gameT + e.id * 0.37) : working ? pickSwing(G.gameT + e.id * 0.37) : e.moving ? 0.15 - swing * 0.35 : 1.0;
+      if (P.gun) { P.gun.rotation.z = e.moving && !working ? -1.0 : 0; P.gun.visible = !hammering; }
+      if (P.hammer) P.hammer.visible = hammering;
+      if (P.beltHammer) P.beltHammer.visible = !hammering;
       break;
     }
     case 'harvester': {
