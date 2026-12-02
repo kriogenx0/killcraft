@@ -769,12 +769,15 @@ function artillery(team: number): Model {
 
 /**
  * A Worker, dressed for its side's age (Alex, 2026-12-02: the hard hat looked wrong in Medieval
- * times): Medieval a team-coloured hooded cowl over a wool tunic and hose; Industrial a flat cap,
+ * times): Medieval a straw hat with a team band over a team tunic and hose; Industrial a flat cap,
  * waistcoat and neckerchief over a rolled-sleeve shirt; Modern a hard hat with a lamp, overalls
  * and gloves. All of them carry a pick (mining), a hammer (building and repairing: it hangs on the
  * belt until then), a pouch, and a wicker basket on the back that fills with what they gather.
  */
+/** How Medieval Workers dress (Alex, 2026-12-02: not the hooded cowl): a straw hat, a leather jerkin and cap, or the Modern hard hat. */
+const MEDIEVAL_LOOK = 'straw' as 'straw' | 'jerkin' | 'hardhat';
 function worker(team: number, age = 0): Model {
+  if (age === 0 && MEDIEVAL_LOOK === 'hardhat') age = 2;
   const tm = teamMat(team), td = teamMat(team, 'd');
   const linen = mat('#d9ccae', { rough: 0.95 }), shirt = mat('#cdb890', { rough: 0.95 });
   const m = age >= 2 ? soldier({ torso: shirt, legs: td, arms: M.skin(), boots: mat('#4a3020', { rough: 0.85 }), hands: mat('#8e6438', { rough: 0.9 }) })
@@ -791,15 +794,18 @@ function worker(team: number, age = 0): Model {
   // a short beard
   r.add(mesh(loft([[0.43, 0.06, 0.06], [0.45, 0.098, 0.1], [0.47, 0.096, 0.104]], 8), M.hair(), 0.012, 0, 0));
   r.add(mesh(box(0.012, 0.01, 0.05), M.hair(), 0.058, 0.468, 0)); // moustache
-  if (age === 0) {
-    // a knee-length tunic belted at the waist
-    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td));
-    // a hooded cowl in the team colour: a short cape over the shoulders and the hood up, the face open
-    r.add(mesh(loft([[0.33, 0.15, 0.24], [0.37, 0.15, 0.236], [0.405, 0.13, 0.2], [0.43, 0.09, 0.11]], 10, 2.2), tm));
-    r.add(mesh(loft([[0.43, 0.08, 0.08, -0.01], [0.45, 0.124, 0.122, -0.016], [0.48, 0.136, 0.132, -0.018], [0.51, 0.13, 0.128, -0.02], [0.535, 0.1, 0.1, -0.024], [0.552, 0.05, 0.05, -0.03]], 8), tm));
-    r.add(rot(mesh(taper(0.1, 0.022, 0.006, 5), tm, -0.075, 0.53, 0), 0, 0, -0.9)); // the hood's tail (liripipe)
-    // a cloth purse hanging off the belt
-    r.add(mesh(loft([[0.15, 0.03, 0.03], [0.19, 0.05, 0.05], [0.215, 0.03, 0.036]], 6), M.leather(), 0.02, 0, -0.1));
+  if (age === 0 && MEDIEVAL_LOOK === 'straw') {
+    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td)); // tunic
+    const straw = mat('#d8b860', { rough: 0.95 });
+    r.add(mesh(turned([[0, 0], [0.15, 0], [0.15, 0.008], [0.07, 0.016], [0.066, 0.05], [0.05, 0.07], [0, 0.074]], 12), straw, -0.004, 0.495, 0)); // wide straw hat
+    r.add(mesh(turned([[0.066, 0.016], [0.069, 0.016], [0.068, 0.032], [0.065, 0.032]], 12), td, -0.004, 0.495, 0)); // team band
+  } else if (age === 0) {
+    // a sleeveless leather jerkin laced over the tunic, and a close cloth cap
+    r.add(mesh(skirt(0.15, 0.24, 0.045, 0.008), td)); // tunic
+    const hide = mat('#7a4a26', { rough: 0.8 });
+    r.add(mesh(shell(0.235, 0.4, 0.01), hide)); // sleeveless leather jerkin
+    for (const y of [0.27, 0.31, 0.35]) r.add(mesh(box(0.006, 0.006, 0.03), mat('#3c2414'), chest(y, 0.022), y, 0)); // its laces
+    r.add(mesh(loft([[0.445, 0.124, 0.12, -0.006], [0.48, 0.13, 0.126, -0.008], [0.51, 0.12, 0.118, -0.008], [0.53, 0.08, 0.08, -0.008], [0.538, 0.03, 0.03, -0.008]], 8), tm)); // close cloth cap
   } else if (age === 1) {
     // a team-coloured waistcoat with brass buttons, a neckerchief, and a flat cap
     r.add(mesh(shell(0.235, 0.405, 0.007), td));
