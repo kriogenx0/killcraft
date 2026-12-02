@@ -21,7 +21,7 @@ import { arcaneModel } from './arcane3d.ts';
 import { giantModel } from './giant3d.ts';
 import { chickenModel } from './chicken3d.ts';
 import { mageTower } from './magetower3d.ts';
-import { ball, cap, gem, loft, loftX, slab, taper, turned } from './shapes.ts';
+import { ball, cap, gem, loft, loftX, shoe, slab, taper, turned } from './shapes.ts';
 import { M, box, cone, cyl, dodeca, dome, lathe, mat, octa, prism, sph, teamMat, teamPaint, torus } from './materials.ts';
 
 export type { Model } from './model_kit.ts';
@@ -145,8 +145,8 @@ function soldier(look: SoldierLook): Model {
   const hands = look.hands ?? M.skin();
   for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
     const leg = group(0, 0.21, side * 0.05, mesh(taper(0.18, 0.074, 0.05, 8, 1.05), look.legs));
-    // a boot with a toe, a heel and a turned-down cuff
-    leg.add(mesh(slab([[-0.036, -0.222], [0.06, -0.222], [0.078, -0.21], [0.07, -0.196], [0.03, -0.184], [0.032, -0.15], [-0.034, -0.15]], 0.072, 0.008), look.boots));
+    // a rounded boot: round heel and toe, oval shaft
+    leg.add(mesh(shoe(0.116, 0.072, 0.05, 0.072), look.boots, 0, -0.222, 0));
     parts[name] = leg;
     root.add(leg);
   }
@@ -2034,7 +2034,7 @@ function steamSawmill(team: number): Model {
   root.add(flue);
   parts.flue0 = flue;
   // the flywheel against the engine house's side
-  const fly = group(0.12, 0.42, -0.25);
+  const fly = group(0.2, 0.42, -0.25);
   fly.rotation.y = Math.PI / 2;
   fly.add(mesh(torus(0.3, 0.035, Math.PI * 2, 4, 20), M.iron()));
   for (let i = 0; i < 6; i++) {
@@ -2046,7 +2046,8 @@ function steamSawmill(team: number): Model {
   fly.add(mesh(cyl(0.06, 0.06, 0.06, 10).clone().rotateX(Math.PI / 2), tm));
   parts.sails = fly;
   root.add(fly);
-  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.12, 0.27, -0.33));
+  root.add(mesh(box(0.06, 0.42, 0.06), M.iron(), 0.28, 0.27, -0.25));
+  root.add(along(mesh(cyl(0.025, 0.025, 0.22, 8), M.iron(), 0.175, 0.42, -0.25)));
   // the saw shed: an open lean-to on iron posts with a saw bench, the belt running out to it
   for (const [x, z, h] of [[0.35, -0.85, 0.75], [0.9, -0.85, 0.75], [0.35, -0.05, 0.55], [0.9, -0.05, 0.55]] as const) root.add(mesh(box(0.04, h, 0.04), M.iron(), x, 0.06 + h / 2, z));
   root.add(rot(mesh(box(0.66, 0.03, 0.95), M.slate(), 0.62, 0.74, -0.45), Math.atan2(0.2, 0.8), 0, 0));
@@ -2054,8 +2055,8 @@ function steamSawmill(team: number): Model {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(mesh(box(0.04, 0.22, 0.04), M.darkWood(), 0.62 + sx * 0.2, 0.17, -0.45 + sz * 0.09));
   root.add(mesh(cyl(0.11, 0.11, 0.01, 16).clone().rotateX(Math.PI / 2), M.steel(), 0.62, 0.36, -0.45));
   root.add(along(mesh(cyl(0.05, 0.05, 0.4, 8), M.log(), 0.62, 0.38, -0.36)));
-  root.add(rod([0.12, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
-  root.add(rod([0.12, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.62, -0.25], [0.6, 0.36, -0.5], 0.01, M.leather(), 4));
+  root.add(rod([0.2, 0.22, -0.25], [0.6, 0.3, -0.5], 0.01, M.leather(), 4));
   // a log wagon on rails, logs waiting, sawn planks
   rails(root, -0.95, 0.95, 0.35);
   const wag = group(-0.35, 0, 0.35);

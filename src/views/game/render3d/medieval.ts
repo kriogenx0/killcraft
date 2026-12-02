@@ -732,10 +732,15 @@ function sawmill(L: Look): Model {
   gable(root, -0.2, 0.5, z0, 1.0, 0.7, 0.32, L.thatch);
   door(root, -0.35, 0.05, z0 + 0.36, 0.22, 0.32);
   banner(root, team, 0.08, 0.32, z0 + 0.36, 0.16, 0.24);
-  // the saw wheel on an axle beside the shed
-  root.add(mesh(box(0.06, 0.5, 0.06), M.darkWood(), 0.55, 0.3, z0 - 0.08));
-  root.add(mesh(box(0.06, 0.5, 0.06), M.darkWood(), 0.55, 0.3, z0 + 0.2));
-  const wheel = group(0.55, 0.5, z0 + 0.06, across(mesh(cyl(0.05, 0.05, 0.3, 8), M.iron())));
+  // the saw wheel on an axle out of the shed's gable end, turning clear of the wall and the eaves
+  const wx = 0.52, wy = 0.5, wz = z0 + 0.06;
+  root.add(along(mesh(cyl(0.035, 0.035, wx + 0.1 - 0.3, 8), M.iron(), (0.3 + wx + 0.1) / 2, wy, wz)));
+  for (const s of [-1, 1]) root.add(rot(mesh(box(0.05, 0.56, 0.05), M.darkWood(), wx + 0.12, 0.31, wz + s * 0.09), -s * 0.18, 0, 0));
+  root.add(mesh(box(0.06, 0.05, 0.08), M.darkWood(), wx + 0.12, wy - 0.02, wz));
+  const hub = group(wx, wy, wz);
+  hub.rotation.y = Math.PI / 2;
+  root.add(hub);
+  const wheel = group(0, 0, 0, across(mesh(cyl(0.05, 0.05, 0.16, 8), M.iron())));
   wheel.add(mesh(torus(0.36, 0.03, Math.PI * 2, 4, 18), M.darkWood()));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2, spoke = new THREE.Group();
@@ -746,7 +751,7 @@ function sawmill(L: Look): Model {
   }
   wheel.add(mesh(cyl(0.12, 0.12, 0.01, 18), M.iron(), 0, 0, 0.08).rotateX(Math.PI / 2));
   parts.sails = wheel;
-  root.add(wheel);
+  hub.add(wheel);
   // log pile and stacked planks out front
   for (const [x, y, z] of [[-0.55, 0.1, 0.5], [-0.35, 0.1, 0.5], [-0.15, 0.1, 0.5], [-0.45, 0.25, 0.5], [-0.25, 0.25, 0.5]]) {
     root.add(across(mesh(cyl(0.09, 0.09, 0.5, 8), M.wood(), x, y, z)));
