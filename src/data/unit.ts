@@ -222,8 +222,8 @@ export const UNIT: Record<UnitType, UnitDef> = {
   // the Titan Chicken: what sometimes comes out of a Mystery Egg instead. A barn-sized chicken that
   // every enemy nearby can't help going for, so the army behind it walks in untouched.
   chicken: { name: 'Titan Chicken', cls: 'infantry', armor: 'light', hp: 1600, spd: 3.4, turn: 4, weapon: 'peck', cost: 600, aether: 80, t: 90, era: 0, sight: 7, producer: 'infantry', turret: false, radius: 22, hatched: true, lure: 5, regen: 0.004, desc: 'A chicken the size of a barn. Only ever hatches from a Mystery Egg. Every enemy within 5 tiles can\'t help going for it, so it soaks up the fire while your army does the work, and its stomping peck scatters infantry. Feathers stop nothing, but there are a lot of them. It can\'t reach anything that flies.' },
-  // creatures of Greek myth, found wild in lairs on the map (data/creatures.ts). Capture one and the
-  // side can train more of its kind for ore and Aether, in any age. Flyers come from the Airfield.
+  // creatures of Greek myth, found wild in lairs on the map (data/creatures.ts). Never trained: a side
+  // gets one by capturing it, or now and then from a Mystery Egg.
   centaur: { name: 'Centaur', cls: 'infantry', armor: 'light', hp: 260, spd: 4.2, turn: 5, weapon: 'centaurbow', cost: 300, wood: 40, aether: 35, t: 11, era: 0, sight: 7, producer: 'infantry', turret: false, radius: 17, beast: true, desc: 'Half man, half horse. A fast archer that shoots on the gallop. Strong against infantry and fliers.' },
   minotaur: { name: 'Minotaur', cls: 'infantry', armor: 'light', hp: 460, spd: 2.4, turn: 4, weapon: 'axe', cost: 450, aether: 45, t: 13, era: 0, sight: 5, producer: 'infantry', turret: false, radius: 19, beast: true, desc: 'Bull-headed brute with a great double axe. Slow, tough, and smashes buildings.' },
   cyclops: { name: 'Cyclops', cls: 'infantry', armor: 'heavy', hp: 400, spd: 1.8, turn: 3, weapon: 'hurl', cost: 650, aether: 70, t: 19, era: 0, sight: 7, producer: 'infantry', turret: false, radius: 24, beast: true, desc: 'One-eyed giant who hurls boulders from long range. Crushes tanks and walls.' },

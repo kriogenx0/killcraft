@@ -441,7 +441,6 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
     G.oil[team] = s.oil ?? 0;
     G.aether[team] = s.aether ?? 0;
     G.aetherFound[team] = !!s.aetherFound;
-    G.tamed[team] = s.tamed ?? [];
     G.ward[team] = !!s.ward;
     G.mech[team] = !!s.mech;
     G.spells[team] = s.spells ?? [];
