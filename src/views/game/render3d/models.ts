@@ -1310,8 +1310,8 @@ function refinery(team: number): Model {
   root.add(mesh(box(0.4, 0.3, 0.02), M.darkSteel(), -0.6, 0.22, 0.16));
   for (let i = 0; i < 5; i++) root.add(mesh(box(0.38, 0.01, 0.024), M.gun(), -0.6, 0.1 + i * 0.05, 0.165));
   roofKit(root, -0.9, 0.92, -0.7);
-  // smokestack with team bands
-  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.brick(), -1.15, 1.4, -0.95));
+  // concrete smokestack with team bands
+  root.add(mesh(cyl(0.1, 0.13, 1.1, 12), M.lightConcrete(), -1.15, 1.4, -0.95));
   for (const y of [1.6, 1.85]) root.add(mesh(cyl(0.105, 0.105, 0.06, 12), tm, -1.15, y, -0.95));
   root.add(mesh(cyl(0.12, 0.1, 0.05, 12), M.dark(), -1.15, 1.97, -0.95));
   const flue = new THREE.Object3D();
@@ -2180,6 +2180,82 @@ function brickDepot(team: number): Model {
   return { root, parts, height: 1.1 };
 }
 
+/**
+ * Refinery, Industrial: an ironworks. A brick blast furnace bound in iron hoops on a stone base, with a
+ * charging gallery on top reached by an inclined hoist, two riveted iron hot-blast stoves piped into it,
+ * a glowing tap hole over a casting bed, a brick engine house and a tall chimney (`flue0` smokes).
+ * Out front, where ore comes in: a railway siding with an ore wagon, an ore heap and stacked pig iron.
+ */
+function ironworks(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  cobbles(root, 3);
+  // the blast furnace
+  const fx = 0.35, fz = -0.45;
+  root.add(mesh(box(0.8, 0.26, 0.8), M.dressedStone(), fx, 0.19, fz));
+  root.add(mesh(turned([[0.001, 0], [0.36, 0], [0.34, 0.35], [0.26, 0.95], [0.001, 0.95]], 12), M.brick(), fx, 0.32, fz));
+  for (const y of [0.1, 0.32, 0.54, 0.76]) root.add(mesh(torus(0.355 - y * 0.1, 0.014, Math.PI * 2, 3, 14), M.iron(), fx, 0.32 + y, fz).rotateX(Math.PI / 2));
+  root.add(mesh(cyl(0.29, 0.29, 0.05, 12), tm, fx, 1.0, fz));
+  // charging gallery on top: an iron deck with railings and the throat's cone
+  root.add(mesh(box(0.72, 0.04, 0.72), M.iron(), fx, 1.29, fz));
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) root.add(mesh(box(0.035, 1.0, 0.035), M.iron(), fx + dx * 0.33, 0.8, fz + dz * 0.33));
+  for (const s of [-1, 1]) {
+    root.add(mesh(box(0.72, 0.02, 0.02), M.iron(), fx, 1.42, fz + s * 0.35));
+    root.add(mesh(box(0.02, 0.02, 0.72), M.iron(), fx + s * 0.35, 1.42, fz));
+  }
+  root.add(mesh(cone(0.16, 0.22, 10), M.iron(), fx, 1.42, fz));
+  root.add(mesh(cyl(0.05, 0.05, 0.25, 8), M.iron(), fx, 1.6, fz));
+  // the tap hole glowing over a sand casting bed with ember runnels
+  root.add(mesh(box(0.2, 0.14, 0.06), M.ember(), fx, 0.36, fz + 0.36));
+  root.add(mesh(box(0.3, 0.05, 0.08), M.dressedStone(), fx, 0.46, fz + 0.37));
+  root.add(mesh(box(0.55, 0.03, 0.45), M.dirt(), fx, 0.075, 0.1));
+  root.add(mesh(box(0.05, 0.035, 0.42), M.ember(), fx, 0.08, 0.1));
+  for (const z of [0.0, 0.12, 0.24]) root.add(mesh(box(0.44, 0.035, 0.035), M.ember(), fx, 0.08, z));
+  // hot-blast stoves: riveted iron cylinders with domed tops, team bands, piped into the furnace
+  for (const z of [-1.0, -0.45]) {
+    const x = 1.1;
+    root.add(mesh(cyl(0.18, 0.2, 0.08, 14), M.dressedStone(), x, 0.1, z));
+    root.add(mesh(cyl(0.17, 0.17, 1.05, 14), M.iron(), x, 0.66, z));
+    root.add(mesh(dome(0.17), M.iron(), x, 1.18, z));
+    root.add(mesh(cyl(0.175, 0.175, 0.05, 14), tm, x, 0.95, z));
+    for (const y of [0.35, 0.65]) root.add(mesh(cyl(0.176, 0.176, 0.015, 14), M.darkSteel(), x, y, z));
+    root.add(rod([x - 0.17, 0.55, z], [fx + 0.3, 0.55, fz + (z - fz) * 0.3], 0.035, M.darkSteel(), 8));
+  }
+  root.add(rod([1.1, 1.3, -1.0], [1.1, 1.3, -0.45], 0.03, M.darkSteel(), 8));
+  // inclined hoist: two iron rails from the yard up to the gallery, with a skip on them
+  for (const s of [-1, 1]) root.add(rod([-0.5, 0.1, -0.1 + s * 0.08], [fx - 0.3, 1.3, fz + s * 0.08], 0.018, M.iron(), 5));
+  for (let i = 1; i < 6; i++) {
+    const t = i / 6, x = -0.5 + (fx - 0.3 + 0.5) * t, y = 0.1 + 1.2 * t, z = -0.1 + (fz + 0.1) * t;
+    root.add(mesh(box(0.025, 0.025, 0.2), M.iron(), x, y, z));
+    root.add(rod([x, y, z], [x, 0.06, z], 0.012, M.iron(), 4));
+  }
+  root.add(rot(mesh(box(0.14, 0.1, 0.14), M.darkSteel(), -0.2, 0.55, -0.22), 0, 0, Math.atan2(1.2, fx + 0.2)));
+  // engine house and chimney
+  brickShed(root, tm, -0.75, -0.95, 0.95, 0.55, 0.6);
+  root.add(mesh(box(0.26, 0.34, 0.02), M.darkWood(), -0.95, 0.23, -0.645));
+  windows(root, -0.6, -0.4, 2, 0.36, -0.64, 0.1, 0.14);
+  root.add(mesh(cyl(0.1, 0.14, 1.85, 12), M.brick(), -1.2, 1.0, -1.2));
+  root.add(mesh(cyl(0.145, 0.145, 0.1, 12), M.dressedStone(), -1.2, 0.12, -1.2));
+  for (const y of [1.55, 1.75]) root.add(mesh(cyl(0.106, 0.106, 0.04, 12), M.iron(), -1.2, y, -1.2));
+  root.add(mesh(cyl(0.125, 0.11, 0.06, 12), M.iron(), -1.2, 1.94, -1.2));
+  const flue = new THREE.Object3D();
+  flue.position.set(-1.2, 1.98, -1.2);
+  root.add(flue);
+  parts.flue0 = flue;
+  // the siding out front: rails, an ore wagon, an ore heap, pig iron and a gas lamp
+  rails(root, -1.35, 1.35, 0.95);
+  const wag = group(-0.45, 0, 0.95);
+  wag.add(mesh(lathe([[0.0, 0], [0.12, 0], [0.18, 0.18], [0.0, 0.18]], 4), M.iron(), 0, 0.12, 0).rotateY(Math.PI / 4));
+  wag.add(scl(mesh(sph(0.15, 10, 6), M.ore(), 0, 0.3, 0), 1, 0.4, 0.8));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wag.add(rot(mesh(cyl(0.045, 0.045, 0.02, 10), M.iron(), sx * 0.12, 0.12, sz * 0.08), Math.PI / 2, 0, 0));
+  wag.add(mesh(box(0.3, 0.03, 0.18), M.darkWood(), 0, 0.13, 0));
+  root.add(wag);
+  root.add(scl(mesh(sph(0.3, 10, 6), M.ore(), -0.85, 0.06, 0.4), 1.3, 0.5, 1));
+  root.add(scl(mesh(sph(0.14, 8, 6), M.ore(), -0.45, 0.05, 0.45), 1.2, 0.5, 1));
+  for (let t = 0; t < 3; t++) for (let i = 0; i < 3 - t; i++) root.add(mesh(box(0.26, 0.04, 0.06), M.darkSteel(), 0.95, 0.08 + t * 0.042, 0.35 + (i - (2 - t) / 2) * 0.08));
+  gasLamp(root, 1.3, 0.6);
+  return { root, parts, height: 1.6 };
+}
+
 /** A shipping container along x: corrugated sides, doors at +x. */
 function container(root: THREE.Object3D, paint: Mat, x: number, y: number, z: number, len = 0.6, a = 0): void {
   const g = group(x, y, z);
@@ -2414,6 +2490,7 @@ export function buildingModel(type: BldType, team: number, era = ERA_LOOK.length
   }
   // Industrial and Modern each have their own Lumber Mill, Resource Drop and Barracks (the Quonset hut is Industrial)
   // Industrial keeps the stone tower (Alex preferred it); Modern is that tower smoothed out in concrete and steel
+  if (type === 'refinery' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => ironworks(team));
   if (type === 'derrick' && lk === 2) return cached(`b:${type}:${team}:${lk}`, () => industrial(derrick(team)));
   if (lk >= 2 && type === 'tower') return cached(`b:${type}:${team}:${lk}`, () => (lk === 3 ? smoothTower(team) : medievalBuilding('tower', team, 'stone')));
   if (lk >= 2 && (type === 'mill' || type === 'camp' || type === 'barracks')) {

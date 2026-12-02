@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { AetherBld, BldType } from '../../../data/building.ts';
 import { across, along, group, mesh, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, prism, sph, teamMat, torus } from './materials.ts';
+import { turned } from './shapes.ts';
 
 /** The look of one age: `gun` is the Gunpowder age. */
 interface Look { gun: boolean; team: number; wall: Mat; roof: Mat; thatch: Mat }
@@ -588,31 +589,52 @@ function postMill(team: number): Model {
   return { root, parts, height: 1.6 };
 }
 
-/** Refinery: a clay bloomery furnace under a thatched shed, with a log landing for ore. */
+/**
+ * Refinery, Medieval: a stone bloomery. Two rubble-stone shaft furnaces glowing at the top and the
+ * mouth (the big one's `flue0` smokes), a timber smelting shed with a shingle roof on a stone footing,
+ * leather bellows, a charcoal heap, an anvil stone, and a log landing out front where ore is tipped.
+ */
 function bloomery(team: number): Model {
   const root = new THREE.Group(), parts: Parts = {};
   ground(root, 3, 81);
-  // log landing where harvesters unload
+  // log landing where ore is tipped, with a heap of it
   for (let i = 0; i < 7; i++) root.add(along(mesh(cyl(0.05, 0.05, 1.3, 6), M.log(), 0, 0.08, 0.78 + i * 0.1)));
-  root.add(scl(mesh(sph(0.22, 10, 6), M.ore(), -0.75, 0.1, 0.25), 1.3, 0.5, 1));
-  // clay furnaces: squat cones with glowing mouths
-  for (const [x, z, k] of [[0.6, -0.6, 1], [1.0, -0.15, 0.75]] as const) {
-    root.add(mesh(lathe([[0.32 * k, 0], [0.3 * k, 0.25 * k], [0.18 * k, 0.6 * k], [0.1 * k, 0.75 * k]], 10), M.clay(), x, 0.05, z));
-    root.add(mesh(cyl(0.08 * k, 0.08 * k, 0.02, 8), M.ember(), x, 0.05 + 0.75 * k, z));
-    root.add(mesh(box(0.14 * k, 0.12 * k, 0.1), M.ember(), x, 0.1 + 0.05 * k, z + 0.27 * k));
+  for (const x of [-0.68, 0.68]) root.add(mesh(box(0.08, 0.1, 0.72), M.timber(), x, 0.08, 1.08));
+  root.add(scl(mesh(sph(0.22, 10, 6), M.ore(), -0.95, 0.1, 0.35), 1.3, 0.5, 1));
+  // stone shaft furnaces: tapering rubble towers with glowing tops and arched mouths, iron hoops
+  for (const [x, z, k] of [[0.6, -0.55, 1], [1.05, 0.05, 0.72]] as const) {
+    root.add(mesh(turned([[0.001, 0], [0.38 * k, 0], [0.34 * k, 0.45 * k], [0.22 * k, 1.0 * k], [0.15 * k, 1.0 * k], [0.15 * k, 0.9 * k]], 8), M.stone(), x, 0.05, z));
+    root.add(mesh(box(0.8 * k, 0.1, 0.8 * k), M.darkStone(), x, 0.1, z));
+    for (const y of [0.35, 0.7]) root.add(mesh(torus((0.36 - 0.14 * y) * k, 0.012, Math.PI * 2, 3, 10), M.iron(), x, 0.05 + y * k, z).rotateX(Math.PI / 2));
+    root.add(mesh(cyl(0.13 * k, 0.13 * k, 0.02, 8), M.ember(), x, 0.04 + 1.0 * k, z));
+    root.add(mesh(box(0.16 * k, 0.14 * k, 0.06), M.ember(), x, 0.14 + 0.07 * k, z + 0.36 * k));
+    root.add(mesh(box(0.24 * k, 0.04, 0.08), M.darkStone(), x, 0.17 + 0.16 * k, z + 0.36 * k)); // lintel
   }
-  // thatched shed on posts over the workshop
-  for (const [x, z] of [[-1.15, -1.1], [-0.05, -1.1], [-1.15, -0.25], [-0.05, -0.25]]) root.add(mesh(cyl(0.04, 0.045, 0.65, 6), M.log(), x, 0.37, z));
-  gable(root, -0.6, 0.68, -0.68, 1.2, 1.0, 0.4, M.thatch(), M.wattle());
-  banner(root, team, -0.6, 0.55, -0.22, 0.16, 0.2);
-  // charcoal heap, anvil stone, bellows, ingots
-  root.add(scl(mesh(sph(0.2, 10, 6), M.dark(), -0.85, 0.05, -0.75), 1, 0.6, 1));
-  root.add(mesh(box(0.16, 0.12, 0.12), M.darkStone(), -0.35, 0.11, -0.6));
-  root.add(mesh(box(0.1, 0.03, 0.06), M.iron(), -0.35, 0.18, -0.6));
-  root.add(rot(mesh(box(0.22, 0.05, 0.14), M.leather(), 0.25, 0.12, -0.5), 0, 0.4, 0.1));
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 2 - i; j++) root.add(mesh(box(0.1, 0.035, 0.05), M.iron(), 0.2 + j * 0.06 + i * 0.03, 0.07 + i * 0.035, 0.25));
-  clutter(root, -1.1, 0.4, 82);
-  return { root, parts, height: 1.2 };
+  const flue = new THREE.Object3D();
+  flue.position.set(0.6, 1.08, -0.55);
+  root.add(flue);
+  parts.flue0 = flue;
+  // the smelting shed: a stone footing and back wall, timber posts and braces, a shingle roof
+  const sx = -0.6, sz = -0.68;
+  root.add(mesh(box(1.25, 0.12, 1.05), M.darkStone(), sx, 0.08, sz));
+  root.add(mesh(box(1.2, 0.55, 0.14), M.stone(), sx, 0.4, sz - 0.45));
+  for (const [x, z] of [[-1.15, -1.1], [-0.05, -1.1], [-1.15, -0.25], [-0.05, -0.25]]) root.add(mesh(box(0.07, 0.62, 0.07), M.timber(), x, 0.45, z));
+  for (const x of [-1.15, -0.05]) root.add(mesh(box(0.06, 0.06, 0.9), M.timber(), x, 0.74, sz));
+  for (const z of [-1.1, -0.25]) root.add(mesh(box(1.16, 0.06, 0.06), M.timber(), sx, 0.74, z));
+  for (const s of [-1, 1]) root.add(rot(mesh(box(0.04, 0.3, 0.04), M.timber(), sx + s * 0.45, 0.62, -0.25), 0, 0, s * 0.8));
+  gable(root, sx, 0.76, sz, 1.2, 1.0, 0.42, M.shingle(), M.timber());
+  banner(root, team, sx, 0.55, -0.22, 0.16, 0.2);
+  // charcoal heap, anvil stone, bellows, ingots, a quench trough
+  root.add(scl(mesh(sph(0.2, 10, 6), M.dark(), -0.95, 0.07, -0.75), 1, 0.6, 1));
+  root.add(mesh(box(0.16, 0.14, 0.12), M.darkStone(), -0.35, 0.12, -0.6));
+  root.add(mesh(box(0.1, 0.03, 0.06), M.iron(), -0.35, 0.2, -0.6));
+  root.add(rot(mesh(box(0.22, 0.05, 0.14), M.leather(), 0.2, 0.12, -0.45), 0, 0.4, 0.1));
+  root.add(rod([0.28, 0.13, -0.48], [0.45, 0.2, -0.45], 0.015, M.timber(), 4));
+  root.add(mesh(box(0.34, 0.1, 0.14), M.timber(), -0.25, 0.1, -0.05));
+  root.add(mesh(box(0.3, 0.02, 0.1), M.window(), -0.25, 0.15, -0.05));
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2 - i; j++) root.add(mesh(box(0.1, 0.035, 0.05), M.iron(), 0.2 + j * 0.06 + i * 0.03, 0.07 + i * 0.035, 0.3));
+  clutter(root, -1.1, 0.35, 82);
+  return { root, parts, height: 1.3 };
 }
 
 /** Barracks: a tall, wide round wattle hall with a steep conical thatched roof and a training ground. */
