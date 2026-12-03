@@ -67,7 +67,7 @@ describe('auto-cast spells', () => {
     expect(arch.hp).toBe(arch.maxhp);
   });
 
-  it('an Archmage saves mana for Freeze and spends it on a worthy target', () => {
+  it('a Wizard saves mana for Freeze and spends it on a worthy target', () => {
     const arch = addUnit('archmage', 0, 20 * TS, y);
     arch.mana = SPELL.freeze.mana + 5; // not enough to Slow as well and still Freeze
     const tank = addUnit('heavy', 1, 24 * TS, y);

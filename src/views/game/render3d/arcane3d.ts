@@ -10,6 +10,8 @@ import { lerp } from '../../../util/math.ts';
 import { along, group, limb, mesh, proportion, rod, rot, scl, type Mat, type Model, type Parts } from './model_kit.ts';
 import { M, box, cone, cyl, dome, lathe, mat, octa, sph, teamMat, torus } from './materials.ts';
 import { gem, loft, shoe, slab, turned } from './shapes.ts';
+import { horse } from './models.ts';
+import { FRAME } from './model_kit.ts';
 
 const C = {
   ember: () => mat('#ffd080', { rough: 0.2, emissive: '#ff7a10', emissiveIntensity: 2.2 }),
@@ -38,6 +40,7 @@ const C = {
   rag: () => mat('#4a5038', { rough: 0.95, tex: 'canvas' }),
   gas: () => mat('#c8ff90', { rough: 0.2, emissive: '#60ff20', emissiveIntensity: 1.8 }),
   mask: () => mat('#3a3e34', { rough: 0.7 }),
+  nag: () => mat('#4a4642', { rough: 0.85 }),
   oilskin: () => mat('#1c1a18', { rough: 0.35, metal: 0.2 }),
   tar: () => mat('#2a2018', { rough: 0.15, metal: 0.3, emissive: '#a06010', emissiveIntensity: 0.6 }),
 };
@@ -360,7 +363,43 @@ const CASTERS = new Set<UnitType>(['mage', 'stormcaller', 'archmage', 'tidecalle
 export function arcaneModel(type: UnitType, team: number): Model | null {
   const m = arcaneBody(type, team);
   if (m && CASTERS.has(type)) m.height += proportion(m.root, [m.parts.legL, m.parts.legR], 0.455);
+  if (m && type === 'plaguewitch') return mounted(m, team);
   return m;
+}
+
+/** Where the rider's hips sit: on the saddle (models.ts horse). */
+const SADDLE = 0.63;
+
+/**
+ * Puts a caster on horseback (Alex 2026-12-03: "I definitely want the plague witch to be on a horse"):
+ * drops its legs and the skirt of its robe, sets the rest on a dark nag in a ragged drape, and gives
+ * it legs astride and a robe falling over the horse's flanks. The horse's legs (legFL...) gallop like
+ * the Knight's (entities3d.ts).
+ */
+function mounted(m: Model, team: number): Model {
+  const root = new THREE.Group(), parts: Parts = { ...m.parts };
+  delete parts.legL;
+  delete parts.legR;
+  horse(root, parts, C.rag(), teamMat(team, 'd'), false, C.nag());
+  const rider = group(0, SADDLE - FRAME.hip - FRAME.lift, 0);
+  const inv = new THREE.Matrix4(), bb = new THREE.Box3();
+  m.root.updateMatrixWorld(true);
+  inv.copy(m.root.matrixWorld).invert();
+  for (const c of [...m.root.children]) {
+    if (c === m.parts.legL || c === m.parts.legR) continue;
+    bb.setFromObject(c).applyMatrix4(inv);
+    if (bb.min.y < 0.06) continue; // the robe's skirt and hem: on horseback the drape below stands in for them
+    rider.add(c);
+  }
+  root.add(rider);
+  // legs astride in ragged hose, boots in the stirrups, and the robe hanging over both flanks
+  for (const z of [-0.12, 0.12]) {
+    root.add(rot(mesh(loft([[-0.075, 0.055, 0.05], [0.075, 0.065, 0.058]], 6), C.rag(), 0.01, 0.58, z), 0, 0, -0.4));
+    root.add(mesh(loft([[-0.065, 0.045, 0.045], [0.065, 0.052, 0.05]], 6), C.rag(), 0.03, 0.47, z * 1.05));
+    root.add(mesh(shoe(0.1, 0.06, 0.04, 0.05), M.leather(), 0.0, 0.36, z * 1.1));
+    root.add(mesh(slab([[-0.1, 0.07], [0.08, 0.07], [0.06, -0.12], [0.0, -0.16], [-0.06, -0.11], [-0.12, -0.14]], 0.012, 0.004), C.rag(), -0.03, 0.6, z * 1.12));
+  }
+  return { root, parts, height: SADDLE + (m.height - FRAME.hip - FRAME.lift) };
 }
 
 function arcaneBody(type: UnitType, team: number): Model | null {

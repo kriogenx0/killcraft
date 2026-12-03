@@ -185,7 +185,7 @@ const MELEE = 2.5, SIEGE = 7;
  * 0 melee (Footmen, Knights, Guardians, Flamethrowers, claws and axes); 1 Medics, right behind the
  * front line so they're close enough to heal it (Alex, 2026-11-29); 2 long range (riflemen,
  * crossbows, rockets, most mages, tanks, jeeps); 3 very long range (Catapults, Artillery Tanks,
- * the Archmage, anti-tank missiles); 4 anyone unarmed, behind them all.
+ * the Wizard, anti-tank missiles); 4 anyone unarmed, behind them all.
  */
 export function formRank(u: Ent): number {
   if (u.type === 'medic') return 1;

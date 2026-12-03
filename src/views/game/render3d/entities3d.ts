@@ -220,7 +220,7 @@ function striding(m: Model, e: Ent, dt: number): boolean {
 const STRIDE: Partial<Record<UnitType, number>> = {
   rifleman: 0.67, gunner: 0.67, rocket: 0.67, swordsman: 0.67, crossbowman: 0.67, medic: 0.67, flamer: 0.67,
   grenadier: 0.67, worker: 0.67, spy: 0.67,
-  mage: 0.68, stormcaller: 0.68, archmage: 0.68, tidecaller: 0.68, plaguewitch: 0.68, sludgewarlock: 0.68,
+  mage: 0.68, stormcaller: 0.68, archmage: 0.68, tidecaller: 0.68, plaguewitch: 1.21, sludgewarlock: 0.68,
   knight: 1.21, guardian: 1.23, juggernaut: 1.01, titan: 2.17, giant: 5.33, chicken: 2.26,
   centaur: 3.09, minotaur: 1.33, cyclops: 1.54, cerberus: 2.53, nemean: 2.34, sphinx: 2.25, satyr: 1.54, chimera: 2.34,
   imp: 0.48, fiend: 1.01, archfiend: 2.55,
@@ -238,7 +238,7 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
   const P = m.parts, w = e.walk * Math.PI * 2 * CADENCE * WALK_TILES / (STRIDE[look as UnitType] ?? WALK_TILES), swing = e.moving ? Math.sin(w) * 0.6 : 0;
   const atk = e.atkT > 0 ? 1 - e.atkT / 0.25 : 0;
   if (P.legL && P.legR) { P.legL.rotation.z = swing; P.legR.rotation.z = -swing; }
-  if (UNIT[e.type as UnitType]?.cls === 'infantry' && look !== 'knight') m.root.position.y = e.moving ? Math.abs(Math.sin(w)) * 0.025 : 0;
+  if (UNIT[e.type as UnitType]?.cls === 'infantry' && !P.legFL) m.root.position.y = e.moving ? Math.abs(Math.sin(w)) * 0.025 : 0;
   switch (look) {
     case 'guardian': {
       // the giant axe rides on its shoulder. Each swing runs over the weapon's whole swing time: it
@@ -278,6 +278,11 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
         m.root.rotation.z = rear * 0.22 - drive * 0.08;
         P.legFL.rotation.z = P.legFR.rotation.z = -rear * 0.9;
       } else recoil(P.lance, 0);
+      break;
+    case 'plaguewitch':
+      // the Plague Witch's nag gallops like the Knight's horse; her arms are animateArcane's
+      for (const [k, s] of [['legFL', 1], ['legBR', 1], ['legFR', -1], ['legBL', -1]] as const) P[k].rotation.z = (e.moving ? Math.sin(w) * 0.7 : 0) * s;
+      m.root.position.y = e.moving ? Math.abs(Math.sin(w)) * 0.04 : 0;
       break;
     case 'medic':
       // reaches out to bandage while tending someone

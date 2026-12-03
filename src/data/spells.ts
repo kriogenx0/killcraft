@@ -98,7 +98,7 @@ export const SLUDGE_SPEED = 0.65;
 export const SLUDGE_FIRE = 1.25;
 /** Sludge gums up weapons too: reloads take this much longer. */
 export const SLUDGE_RELOAD = 0.75;
-/** Water hits anything that fights with fire this much harder (Battle Mages, Cerberus, the Phoenix...). */
+/** Water hits anything that fights with fire this much harder (Mages, Cerberus, the Phoenix...). */
 export const WATER_VS_FIRE = 1.8;
 /** Water: how long a target stays wet, and how much harder lightning hits it. */
 export const WET_TIME = 8;

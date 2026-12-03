@@ -196,7 +196,7 @@ export const MISSIONS: Mission[] = [
   {
     // Alex: "Mission 7. Discover magic. Can now build magic units and build the magic tower"
     id: 'modern-war', name: 'Discover Magic', maxEra: 1, raids: ['rifleman', 'rifleman', 'gunner'], // Alex: was too easy
-    brief: 'Magic is found: build an Arcane Temple and train Battle Mages, Tide Callers, Storm Callers and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
+    brief: 'Magic is found: build an Arcane Temple and train Mages, Tide Callers, Storm Callers and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
     setup: game({ mode: '2v2', seats: ['normal', 'hard', 'normal', 'hard'], resources: 'standard', army: 'workers', seed: 7707 }),
   },
   {

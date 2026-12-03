@@ -2,7 +2,7 @@
 // each storm crossing the map a dark, tinted patch on the ground (the storm's shadow) with a dashed
 // edge showing where it bites and, for hail, hailstones pelting down. No cloud is drawn over it: the
 // fight underneath has to stay in view. Meteor shower stones are projectiles, drawn
-// as burning stars like the Archmage's meteor (fx3d.ts, burn3d.ts).
+// as burning stars like the Wizard's meteor (fx3d.ts, burn3d.ts).
 import * as THREE from 'three';
 import { G, type Storm } from '../../../game/state.ts';
 import { TS } from '../../../game/const.ts';

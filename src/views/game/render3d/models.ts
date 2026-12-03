@@ -614,15 +614,20 @@ function crossbowman(team: number): Model {
   return m;
 }
 
-function knight(team: number): Model {
-  const root = new THREE.Group(), parts: Parts = {};
-  const horse = M.horse(), hair = M.hair(), tm = teamMat(team);
+/**
+ * A riding horse (the Knight's, and the Plague Witch's) facing +x, with a saddle at about y 0.62:
+ * barrel, drape in `drape` with a `hem`, saddle and stirrups, neck, head, tail, and four legs on hip
+ * pivots (`legFL`, `legFR`, `legBL`, `legBR`) for the gallop. `armored` adds the Knight's steel
+ * chanfron and spike, and the heraldic lozenges on the drape.
+ */
+export function horse(root: THREE.Object3D, parts: Parts, drape: Mat, hem: Mat, armored: boolean, coat: Mat = M.horse()): void {
+  const horse = coat, hair = M.hair(), tm = drape;
   // the horse: barrel, chest and rump
   root.add(mesh(loftX([[-0.35, 0.1, 0.08, 0.04], [-0.31, 0.24, 0.2, 0.01], [-0.2, 0.29, 0.26], [0, 0.26, 0.24, -0.015], [0.17, 0.29, 0.24, 0.01], [0.28, 0.25, 0.2, 0.03], [0.34, 0.12, 0.1, 0.06]], 8), horse, 0, 0.49, 0));
   // caparison: team drape with a gold hem down both flanks and over the rump
   root.add(mesh(loftX([[-0.33, 0.16, 0.2, 0.02], [-0.2, 0.23, 0.28], [0.05, 0.22, 0.265], [0.2, 0.23, 0.27]], 8, 2.4), tm, -0.04, 0.43, 0));
-  root.add(mesh(loftX([[-0.33, 0.03, 0.21, -0.065], [-0.2, 0.03, 0.29, -0.09], [0.05, 0.03, 0.275, -0.09], [0.2, 0.03, 0.28, -0.09]], 8, 2.4), M.gold(), -0.04, 0.43, 0));
-  for (const z of [-0.139, 0.139]) {
+  root.add(mesh(loftX([[-0.33, 0.03, 0.21, -0.065], [-0.2, 0.03, 0.29, -0.09], [0.05, 0.03, 0.275, -0.09], [0.2, 0.03, 0.28, -0.09]], 8, 2.4), hem, -0.04, 0.43, 0));
+  if (armored) for (const z of [-0.139, 0.139]) {
     root.add(mesh(box(0.08, 0.08, 0.004), M.gold(), -0.05, 0.46, z)); // heraldic lozenge
     root.add(rot(mesh(box(0.05, 0.05, 0.005), M.white(), -0.05, 0.46, z), 0, 0, 0.785));
   }
@@ -644,8 +649,10 @@ function knight(team: number): Model {
     root.add(rot(mesh(cone(0.018, 0.06, 4), horse, 0.38, 0.86, z), 0, 0, -0.2));
     root.add(mesh(sph(0.012, 6, 4), M.dark(), 0.45, 0.79, z * 1.45));
   }
-  root.add(rot(mesh(box(0.17, 0.02, 0.09), M.steel(), 0.46, 0.815, 0), 0, 0, -0.3)); // chanfron
-  root.add(rot(mesh(cone(0.012, 0.07, 6), M.steel(), 0.44, 0.86, 0), 0, 0, -0.5)); // spike
+  if (armored) {
+    root.add(rot(mesh(box(0.17, 0.02, 0.09), M.steel(), 0.46, 0.815, 0), 0, 0, -0.3)); // chanfron
+    root.add(rot(mesh(cone(0.012, 0.07, 6), M.steel(), 0.44, 0.86, 0), 0, 0, -0.5)); // spike
+  }
   for (const z of [-0.05, 0.05]) root.add(rod([0.53, 0.72, z], [0.12, 0.7, z * 1.2], 0.004, M.leather(), 3));
   // tail
   root.add(rot(mesh(loft([[-0.24, 0.02, 0.03], [-0.15, 0.06, 0.06], [0, 0.05, 0.05]], 6), hair, -0.35, 0.56, 0), 0, 0, -0.6));
@@ -657,6 +664,11 @@ function knight(team: number): Model {
     parts[name] = leg;
     root.add(leg);
   }
+}
+
+function knight(team: number): Model {
+  const root = new THREE.Group(), parts: Parts = {}, tm = teamMat(team);
+  horse(root, parts, tm, M.gold(), true);
   // the rider: legs astride, plate body, surcoat, pauldrons, great helm
   for (const z of [-0.12, 0.12]) {
     root.add(rot(mesh(loft([[-0.075, 0.06, 0.055], [0.075, 0.075, 0.065]], 6), M.steel(), 0.01, 0.6, z), 0, 0, -0.4));
