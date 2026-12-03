@@ -38,6 +38,7 @@ const busy = new WeakSet<Ent>();
 import { HEAL_RATE, HOSPITAL_HEAL } from '../data/era.ts';
 import { MACHINE_REPAIR, MEDIC_HEAL, MEDIC_RANGE, MEDIC_REACH, WORKER_BUILD, WORKER_HEAL, WORKER_REPAIR } from '../data/unit.ts';
 import { advanceSite, mend } from './building.ts';
+import { hugSite } from './build_spot.ts';
 import { bldDef, holdsFire, isJet, reactOf } from './state.ts';
 import { hasBuilding, lowPower } from './entity.ts';
 import { callSwarm, stone, updBee, updWild } from './creatures.ts';
@@ -803,6 +804,8 @@ function updMend(u: Ent, o: HealOrder, dt: number): void {
   const r = approach(u, t, t.kind === 'bld' ? MEDIC_RANGE + TS : MEDIC_RANGE, dt);
   if (r === null) { setOrder(u, null); return; }
   if (!r) return;
+  // then right up against the walls, each Worker at its own spot round them
+  if (t.kind === 'bld' && !hugSite(u, t, dt)) return;
   u.face = turnToward(u.face, Math.atan2(t.y - u.y, t.x - u.x), unitDef(u).turn * dt);
   if (t.kind === 'bld' && t.unpaid) return; // waits at the site until the side can pay for it
   u.atkT = 0.25; // hammers away: drawn like an attack

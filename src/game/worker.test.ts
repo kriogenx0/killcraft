@@ -93,7 +93,7 @@ describe('Workers', () => {
     for (const w of G.ents.filter((e) => e.type === 'worker')) kill(w); // the starting pair stay out of it
     for (let i = 0; i < 2; i++) addUnit('worker', 0, (19 + i * 0.5) * TS, 83 * TS); // idle (no refinery to dig for), right by the first site
     const t = BUILDING.barracks.t;
-    run(t / (2 * WORKER_BUILD) + 2);
+    run(t / (2 * WORKER_BUILD) + 3); // a little time to walk up to the walls
     expect(helped.done).toBe(true);
     expect(alone.prog).toBe(0);
   });
