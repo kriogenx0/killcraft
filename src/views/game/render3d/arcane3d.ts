@@ -111,31 +111,6 @@ function mage(team: number): Model {
   return { ...m, height: 0.78 };
 }
 
-/** Industrial: a storm caller in a greatcoat and brass goggles, carrying a copper lightning rod. */
-function stormcaller(team: number): Model {
-  const m = caster({ robe: C.coat(), trim: teamMat(team) });
-  const R = m.root;
-  R.add(mesh(box(0.135, 0.12, 0.19), teamMat(team, 'd'), 0.002, 0.37, 0)); // waistcoat
-  for (let i = 0; i < 3; i++) R.add(mesh(box(0.01, 0.014, 0.014), M.brass(), 0.07, 0.42 - i * 0.04, 0.03)); // buttons
-  // peaked cap and goggles pushed up on the brow
-  R.add(scl(mesh(sph(0.066, 12, 8), C.coat(), 0, 0.53, 0), 1, 0.6, 1));
-  R.add(mesh(box(0.05, 0.01, 0.1), M.dark(), 0.06, 0.525, 0)); // peak
-  for (const z of [-0.025, 0.025]) R.add(along(mesh(cyl(0.018, 0.018, 0.02, 8), C.lens(), 0.055, 0.55, z)));
-  R.add(mesh(box(0.08, 0.012, 0.13), M.leather(), 0.01, 0.55, 0)); // goggle strap
-  // a battery pack on the back, wired to the rod
-  R.add(mesh(box(0.07, 0.14, 0.13), M.darkSteel(), -0.1, 0.36, 0));
-  for (const z of [-0.04, 0.04]) R.add(mesh(cyl(0.015, 0.015, 0.04, 8), C.copper(), -0.1, 0.45, z));
-  R.add(rod([-0.1, 0.45, 0.04], [0.02, 0.3, 0.12], 0.006, C.cable(), 4));
-  const head = group(0, 0, 0,
-    mesh(sph(0.035, 10, 8), C.spark(), 0, 0.05, 0),
-    mesh(torus(0.045, 0.008, Math.PI * 2, 6, 14), C.copper(), 0, 0.0, 0),
-    rot(mesh(torus(0.045, 0.008, Math.PI * 2, 6, 14), C.copper(), 0, 0.03, 0), 0.2, 0, 0),
-    mesh(cone(0.012, 0.06, 6), C.copper(), 0, 0.11, 0));
-  staff(m, 0.52, C.copper(), head);
-  m.parts.armL.rotation.z = 0.2;
-  return { ...m, height: 0.8 };
-}
-
 /** Modern: a bearded archmage in ivory and gold, a ring of runes turning around them, a star on the staff. */
 function archmage(team: number): Model {
   const m = caster({ robe: C.ivory(), trim: M.gold() });
@@ -158,21 +133,36 @@ function archmage(team: number): Model {
   return { ...m, height: 0.95 };
 }
 
-/** Medieval: a tide caller in sea-blue robes with a shell crown, a coral staff and a ball of water. */
+/**
+ * Medieval: the Queen of sea and storm (Alex 2026-12-03: the Tide Caller and Storm Caller merged), in
+ * a sea-blue gown with a foam collar, a gold crown set with shells and storm-blue gems,
+ * long hair, and a trident with a ball of water crackling with lightning between its prongs.
+ */
 function tidecaller(team: number): Model {
   const m = caster({ robe: C.sea(), trim: teamMat(team) });
   const R = m.root;
   R.add(mesh(lathe([[0.1, 0.38], [0.13, 0.41], [0.11, 0.445], [0.0, 0.45]], 14), C.foam(), 0, 0.0, 0)); // foam collar
-  // a crown of shells and a fall of hair
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; R.add(rot(mesh(cone(0.02, 0.06, 6), C.shell(), Math.cos(a) * 0.05, 0.565, Math.sin(a) * 0.05), Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3)); }
+  // long hair down the back, under the crown
   R.add(scl(mesh(sph(0.065, 10, 8), M.hair(), -0.02, 0.51, 0), 1, 1, 1));
+  R.add(mesh(slab([[-0.02, 0.53], [-0.07, 0.52], [-0.08, 0.36], [-0.03, 0.38]], 0.1, 0.01), M.hair()));
+  // the crown: a gold band, points tipped with shells, storm-blue gems in front
+  R.add(mesh(cyl(0.062, 0.06, 0.03, 14), M.gold(), 0, 0.565, 0));
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    R.add(mesh(cone(0.012, 0.05, 4), M.gold(), Math.cos(a) * 0.058, 0.6, Math.sin(a) * 0.058));
+    R.add(mesh(sph(0.009, 6, 4), i % 2 ? C.shell() : C.spark(), Math.cos(a) * 0.058, 0.628, Math.sin(a) * 0.058));
+  }
+  R.add(scl(mesh(octa(0.018), C.spark(), 0.062, 0.57, 0), 0.5, 1, 1));
+  // trident: three gold prongs round a ball of water with a crackle of lightning inside
   const head = group(0, 0, 0,
-    mesh(sph(0.045, 12, 8), C.water(), 0, 0.06, 0),
-    mesh(torus(0.05, 0.007, Math.PI * 1.4, 6, 14), C.shell(), 0, 0.03, 0),
-    ...[-1, 1].map((sd) => rot(mesh(cone(0.012, 0.06, 5), C.shell(), 0, 0.02, sd * 0.04), sd * 0.6, 0, 0)));
-  staff(m, 0.52, M.wood(), head);
+    mesh(sph(0.04, 12, 8), C.water(), 0, 0.06, 0),
+    scl(mesh(octa(0.03), C.spark(), 0, 0.06, 0), 0.5, 1.4, 0.5),
+    mesh(cyl(0.05, 0.02, 0.02, 8), M.gold(), 0, 0.0, 0),
+    mesh(cone(0.01, 0.13, 5), M.gold(), 0, 0.09, 0),
+    ...[-1, 1].map((sd) => rot(mesh(cone(0.01, 0.11, 5), M.gold(), 0, 0.07, sd * 0.05), sd * 0.18, 0, 0)));
+  staff(m, 0.56, M.gold(), head);
   m.parts.armL.rotation.z = 0.25;
-  return { ...m, height: 0.78 };
+  return { ...m, height: 0.82 };
 }
 
 /** Industrial: a plague witch in ragged greens and a gas mask, swinging a smoking censer of poison. */
@@ -359,7 +349,7 @@ function titan(team: number): Model {
 
 /** A spellcaster's or cyborg's model, or null if the type is neither. */
 /** The casters, built on caster() and given realistic proportions (model_kit.ts FRAME). */
-const CASTERS = new Set<UnitType>(['mage', 'stormcaller', 'archmage', 'tidecaller', 'plaguewitch', 'sludgewarlock']);
+const CASTERS = new Set<UnitType>(['mage', 'archmage', 'tidecaller', 'plaguewitch', 'sludgewarlock']);
 export function arcaneModel(type: UnitType, team: number): Model | null {
   const m = arcaneBody(type, team);
   if (m && CASTERS.has(type)) m.height += proportion(m.root, [m.parts.legL, m.parts.legR], 0.455);
@@ -402,10 +392,81 @@ function mounted(m: Model, team: number): Model {
   return { root, parts, height: SADDLE + (m.height - FRAME.hip - FRAME.lift) };
 }
 
+/** Seawater, a little see-through, for the Queen's Wave. */
+let seaWater: THREE.MeshStandardMaterial | null = null;
+const waveWater = (): THREE.MeshStandardMaterial => (seaWater ??= new THREE.MeshStandardMaterial({ color: '#3a90d0', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.78, emissive: '#1060a0', emissiveIntensity: 0.4 }));
+
+/**
+ * The Queen's Wave: a curling wall of seawater as tall as a man, rolling forward (+x) with a foam
+ * crest that curls over its front. `crest` rolls and `body` surges as it moves (animateArcane).
+ */
+function wave(): Model {
+  const root = new THREE.Group(), parts: Parts = {}, water = waveWater(), foam = C.foam();
+  const body = group(0, 0, 0);
+  // the wall: three swells side by side, the middle one tallest, each a breaking wave leaning forward
+  const PROFILE: [number, number][] = [[-0.3, 0], [0.22, 0], [0.18, 0.18], [0.08, 0.42], [-0.06, 0.55], [-0.2, 0.46], [-0.32, 0.2]];
+  for (const [z, k, dx] of [[-0.17, 0.72, -0.06], [0, 1, 0], [0.17, 0.82, -0.03]] as const) {
+    const swell = scl(mesh(slab(PROFILE, 0.2, 0.06), water, dx, 0, z - 0.1), 1, k, 1);
+    body.add(swell);
+    for (let i = 0; i < 3; i++) body.add(mesh(gem(0.04, 1.3, 0.6, 1), foam, dx + 0.02 - i * 0.04, 0.55 * k - 0.02 - i * 0.03, z - 0.06 + i * 0.06)); // foam on its lip
+  }
+  for (const z of [-0.2, -0.07, 0.07, 0.2]) body.add(mesh(gem(0.07, 1.4, 0.5, 1), foam, 0.2, 0.03, z)); // foam at its foot
+  const crest = group(0.0, 0.5, 0);
+  crest.add(mesh(slab([[-0.08, 0], [0.08, -0.02], [0.2, -0.08], [0.22, -0.16], [0.14, -0.1], [0.02, 0.06]], 0.16, 0.02), water, 0, 0, -0.08));
+  for (let i = 0; i < 3; i++) crest.add(mesh(gem(0.045, 1.3, 0.6, 1), foam, 0.12 + i * 0.03, -0.02 - i * 0.04, -0.05 + i * 0.05));
+  body.add(crest);
+  // spray flung off the top
+  for (let i = 0; i < 5; i++) body.add(mesh(sph(0.02, 6, 4), foam, 0.1 + (i % 2) * 0.05, 0.58 + (i % 3) * 0.04, -0.2 + i * 0.1));
+  root.add(body);
+  parts.body = body;
+  parts.crest = crest;
+  return { root, parts, height: 0.7 };
+}
+
+/** A Warlock's risen dead: bare bones, a skull with glowing eyes, a rusty blade and a broken shield. */
+function skeleton(): Model {
+  const root = new THREE.Group(), parts: Parts = {};
+  const bone = mat('#d8d0b8', { rough: 0.8 }), dark = M.dark(), glow = mat('#c8a0ff', { rough: 0.2, emissive: '#9a50ff', emissiveIntensity: 2.2 }), rust = mat('#7a5034', { rough: 0.6, metal: 0.5 });
+  for (const [name, side] of [['legL', -1], ['legR', 1]] as const) {
+    const leg = group(0, 0.3, side * 0.05);
+    leg.add(mesh(cyl(0.014, 0.012, 0.15, 5), bone, 0, -0.075, 0)); // thigh
+    leg.add(mesh(gem(0.02, 1, 1, 1), bone, 0, -0.155, 0)); // knee
+    leg.add(mesh(cyl(0.012, 0.01, 0.13, 5), bone, 0, -0.225, 0)); // shin
+    leg.add(mesh(box(0.06, 0.015, 0.03), bone, 0.015, -0.29, 0)); // foot
+    parts[name] = leg;
+    root.add(leg);
+  }
+  root.add(mesh(loft([[0.3, 0.07, 0.12], [0.33, 0.05, 0.08]], 6), bone)); // pelvis
+  root.add(mesh(cyl(0.012, 0.012, 0.16, 5), bone, -0.01, 0.4, 0)); // spine
+  for (let i = 0; i < 4; i++) root.add(rot(mesh(torus(0.06 - i * 0.004, 0.008, Math.PI * 1.6, 4, 12), bone, 0, 0.4 + i * 0.03, 0), Math.PI / 2, 0, Math.PI * 0.2)); // ribs
+  root.add(mesh(box(0.03, 0.02, 0.2), bone, -0.01, 0.51, 0)); // collarbones
+  // skull, empty sockets, a jaw
+  root.add(mesh(gem(0.055, 1, 1.05, 0.9), bone, 0.005, 0.585, 0));
+  root.add(mesh(box(0.04, 0.02, 0.06), bone, 0.035, 0.545, 0));
+  for (const z of [-0.02, 0.02]) {
+    root.add(mesh(sph(0.014, 6, 4), dark, 0.045, 0.595, z));
+    root.add(mesh(sph(0.008, 6, 4), glow, 0.052, 0.595, z));
+  }
+  for (const [name, side] of [['armL', -1], ['armR', 1]] as const) {
+    const arm = group(0, 0.5, side * 0.1);
+    arm.add(mesh(cyl(0.011, 0.01, 0.13, 5), bone, 0, -0.065, 0));
+    arm.add(mesh(cyl(0.01, 0.009, 0.12, 5), bone, 0, -0.19, 0));
+    arm.add(mesh(gem(0.016, 1, 1, 1), bone, 0, -0.255, 0)); // hand
+    parts[name] = arm;
+    root.add(arm);
+  }
+  // a notched, rusty blade in the right hand; a split round shield on the left arm
+  parts.armR.add(rot(group(0, -0.26, 0, mesh(box(0.02, 0.2, 0.008), rust, 0, 0.1, 0), mesh(box(0.012, 0.012, 0.05), dark, 0, 0, 0)), 0, 0, -1.2));
+  parts.armL.add(rot(mesh(cyl(0.07, 0.07, 0.012, 7), mat('#4a3a2a', { rough: 0.9 }), 0, -0.18, -0.02), Math.PI / 2, 0, 0));
+  parts.armR.rotation.z = 0.3;
+  return { root, parts, height: 0.66 };
+}
+
 function arcaneBody(type: UnitType, team: number): Model | null {
   switch (type) {
+    case 'wave': return wave();
+    case 'skeleton': return skeleton();
     case 'mage': return mage(team);
-    case 'stormcaller': return stormcaller(team);
     case 'archmage': return archmage(team);
     case 'tidecaller': return tidecaller(team);
     case 'plaguewitch': return plaguewitch(team);
@@ -430,6 +491,20 @@ export function animateArcane(m: Model, e: Ent, w: number, atk: number): void {
     P.staff.rotation.z = -P.armR.rotation.z + lerp(0.1, 1.1, cast); // held upright, tipped toward the foe as it casts
     if (P.orb) P.orb.scale.setScalar(1 + Math.sin(t * 5) * 0.12 + cast * 0.6);
     if (P.ring) { P.ring.rotation.y = t * 0.9; P.ring.position.y = (P.ring.userData.rest as THREE.Vector3 | undefined)?.y ?? 0.3; P.ring.position.y += Math.sin(t * 1.7) * 0.02; }
+    return;
+  }
+  if (P.crest) {
+    // the Wave surges and its crest curls over as it rolls on, and curls hard when it crashes on a foe
+    const crash = atk > 0 ? Math.sin(atk * Math.PI) : 0;
+    P.body.scale.set(1 + Math.sin(t * 6) * 0.05 + crash * 0.15, 1 + Math.sin(t * 4.3) * 0.06 - crash * 0.12, 1);
+    P.crest.rotation.z = -0.2 - Math.sin(t * 3) * 0.15 - crash * 0.7;
+    return;
+  }
+  if (e.type === 'skeleton') {
+    // a jerky shamble; the blade chops down when it strikes
+    P.armR.rotation.z = atk > 0 ? lerp(2.4, 0.2, atk) : 0.3 + Math.sin(w) * 0.3;
+    P.armL.rotation.z = 0.5 - Math.sin(w) * 0.2;
+    m.root.rotation.x = Math.sin(t * 7) * 0.04;
     return;
   }
   // cyborgs: a slow, heavy stride, knees bending on the forward swing; the body dips with each step

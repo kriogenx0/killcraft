@@ -81,7 +81,7 @@ describe('formation', () => {
     const col = (type: Parameters<typeof addUnit>[0], x: number) => [0, 1, 2].map((i) => addUnit(type, 0, x * TS, (28.5 + i * 2) * TS));
     // jumbled: riflemen on the west side, catapults in the middle, footmen on the east
     const rifles = col('rifleman', 12.5), cats = col('catapult', 15.5), swords = col('swordsman', 18.5);
-    expect([col('guardian', 30.5)[0], col('knight', 33.5)[0], col('tank', 36.5)[0], col('stormcaller', 39.5)[0], col('artillery', 42.5)[0], col('archmage', 45.5)[0]].map(formRank)).toEqual([0, 0, 2, 2, 3, 3]);
+    expect([col('guardian', 30.5)[0], col('knight', 33.5)[0], col('tank', 36.5)[0], col('tidecaller', 39.5)[0], col('artillery', 42.5)[0], col('archmage', 45.5)[0]].map(formRank)).toEqual([0, 0, 2, 2, 3, 3]);
     const all = [...rifles, ...cats, ...swords];
     G.ents.filter((e) => e.kind === 'unit' && !all.includes(e) && e.type !== 'harvester').forEach((e) => { e.dead = true; });
     const gx = (u: Ent) => (u.order?.t === 'move' ? u.order.gx : NaN);

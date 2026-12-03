@@ -40,7 +40,7 @@ export const UNLOCKS: Thing[][] = [
   // 8: the wood is all in one small grove in the middle (Alex: "scarce wood"); Big Bertha to shell it from afar
   ['bertha'],
   // 9: magic (Alex: "Discover magic": the Arcane Temple and the spellcasters of the first two ages)
-  ['magetower', 'mage', 'tidecaller', 'stormcaller', 'plaguewitch', 'shield', 'freeze', 'chain'],
+  ['magetower', 'mage', 'tidecaller', 'plaguewitch', 'shield', 'freeze', 'chain'],
   // 10: the Modern age (Alex: "introduction to Modern. Expand to more things"): Modern troops, aircraft,
   // jets and cyborgs, the Modern casters
   ['age2', 'harvester', 'rocket', 'heavy', 'helicopter', 'drone', 'atturret', 'archmage', 'sludgewarlock', 'heal3', 'infWeapon3', 'infArmor3', 'vehWeapon3', 'vehArmor3', 'engine3', 'powder3',
@@ -196,7 +196,7 @@ export const MISSIONS: Mission[] = [
   {
     // Alex: "Mission 7. Discover magic. Can now build magic units and build the magic tower"
     id: 'modern-war', name: 'Discover Magic', maxEra: 1, raids: ['rifleman', 'rifleman', 'gunner'], // Alex: was too easy
-    brief: 'Magic is found: build an Arcane Temple and train Mages, Tide Callers, Storm Callers and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
+    brief: 'Magic is found: build an Arcane Temple and train Mages, Queens and Plague Witches at the Barracks. You and a Normal ally against two Hard computers, who raid you early.',
     setup: game({ mode: '2v2', seats: ['normal', 'hard', 'normal', 'hard'], resources: 'standard', army: 'workers', seed: 7707 }),
   },
   {

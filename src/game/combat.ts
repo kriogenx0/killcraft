@@ -378,7 +378,7 @@ export function combatStep(u: Ent, t: Ent, dt: number): boolean {
   if (r === null) return false;
   const min = tooClose(u);
   if (r && min && edgeDist(u, at) < min * TS) return backOff(u, at, dt);
-  if (r && aim(u, at, dt, d.turret) && u.cd <= 0 && dugIn(u)) { u.cd = w.cd; fire(u, d.weapon, at); }
+  if (r && aim(u, at, dt, d.turret) && u.cd <= 0 && dugIn(u)) { const wt = shotFor(u, at); u.cd = WEAPON[wt].cd; fire(u, wt, at); }
   return true;
 }
 
@@ -386,6 +386,12 @@ export function combatStep(u: Ent, t: Ent, dt: number): boolean {
  * Shoot whatever is in range without stopping or turning aside: for skirmishing units, whether
  * they are moving or standing still. Turrets track freely; others turn to fire.
  */
+/** The weapon a unit fires at `t`: its own, or its wetWeapon at a soaked foe (the Queen's lightning). */
+function shotFor(u: Ent, t: Ent): WeaponType {
+  const d = unitDef(u), alt = d.wetWeapon;
+  return alt && (t.wetT ?? 0) > G.gameT && canHit(alt, t) ? alt : d.weapon!;
+}
+
 export function fireOnTheMove(u: Ent, dt: number): void {
   const d = unitDef(u);
   if (!d.weapon) return;
@@ -401,7 +407,7 @@ export function fireOnTheMove(u: Ent, dt: number): void {
     if (b) { t = b; u.shot = b.id; }
   }
   if (!t) return;
-  if (aim(u, t, dt, d.turret) && u.cd <= 0 && dugIn(u)) { u.cd = w.cd; fire(u, d.weapon, t); }
+  if (aim(u, t, dt, d.turret) && u.cd <= 0 && dugIn(u)) { const wt = shotFor(u, t); u.cd = WEAPON[wt].cd; fire(u, wt, t); }
 }
 
 /** The nearest armed enemy unit within a radius (tiles), for units on Evade to run from. */

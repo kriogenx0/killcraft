@@ -134,11 +134,11 @@ describe('Armory upgrades', () => {
     run(refitTime(barracks) + 1);
     expect(available(0, 'infantry')).toContain('rifleman');
     // spellcasters of the age also wait on the Arcane Temple
-    expect(available(0, 'infantry')).not.toContain('stormcaller');
-    expect(unitUpgradeNeeds(0, 'stormcaller')).toBe('magetower');
+    expect(available(0, 'infantry')).not.toContain('plaguewitch');
+    expect(unitUpgradeNeeds(0, 'plaguewitch')).toBe('magetower');
     toggleRefit(circle);
     run(refitTime(circle) + 1);
-    expect(available(0, 'infantry')).toContain('stormcaller');
+    expect(available(0, 'infantry')).toContain('plaguewitch');
     toggleRefit(factory);
     run(refitTime(factory) + 1);
     expect(available(0, 'vehicle')).toContain('tank');

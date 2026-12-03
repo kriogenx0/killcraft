@@ -75,7 +75,7 @@ describe('auto-cast spells', () => {
     expect(frozen(tank)).toBe(true);
   });
 
-  it('a Tide Caller douses a burning friend', () => {
+  it('a Queen douses a burning friend', () => {
     const tide = addUnit('tidecaller', 0, 20 * TS, y), ally = addUnit('rifleman', 0, 21 * TS, y);
     applyElement(ally, 'fire', null);
     expect(burning(ally)).toBe(true);
@@ -85,8 +85,8 @@ describe('auto-cast spells', () => {
   });
 
   it('Shield soaks up hits until it bursts, but burning still gets through', () => {
-    const tide = addUnit('tidecaller', 0, 20 * TS, y), knight = addUnit('knight', 0, 21 * TS, y);
-    tide.mana = UNIT.tidecaller.mana!;
+    const tide = addUnit('archmage', 0, 20 * TS, y), knight = addUnit('knight', 0, 21 * TS, y);
+    tide.mana = UNIT.archmage.mana!;
     cast(tide, 'shield', knight);
     expect(shielded(knight)).toBe(true);
     const hp = knight.hp;
@@ -101,9 +101,9 @@ describe('auto-cast spells', () => {
     expect(hp2 - knight.hp).toBeLessThan(1000);
   });
 
-  it('a Tide Caller Shields a friend under fire, and not one that is safe', () => {
-    const tide = addUnit('tidecaller', 0, 20 * TS, y), safe = addUnit('rifleman', 0, 21 * TS, y), hit = addUnit('rifleman', 0, 21 * TS, y + TS);
-    tide.mana = UNIT.tidecaller.mana!;
+  it('a Wizard Shields a friend under fire, and not one that is safe', () => {
+    const tide = addUnit('archmage', 0, 20 * TS, y), safe = addUnit('rifleman', 0, 21 * TS, y), hit = addUnit('rifleman', 0, 21 * TS, y + TS);
+    tide.mana = UNIT.archmage.mana!;
     dealDamage(hit, 5, null);
     run(0.5);
     expect(shielded(hit)).toBe(true);
@@ -115,13 +115,13 @@ describe('auto-cast spells', () => {
     const was = G.ally;
     G.ally = [0, 0, 2, 3];
     try {
-      const tide = addUnit('tidecaller', 0, 20 * TS, y), mate = addUnit('knight', 1, 21 * TS, y);
-      tide.mana = UNIT.tidecaller.mana!;
+      const tide = addUnit('archmage', 0, 20 * TS, y), mate = addUnit('knight', 1, 21 * TS, y);
+      tide.mana = UNIT.archmage.mana!;
       dealDamage(mate, 5, null);
       run(0.5);
       expect(shielded(mate)).toBe(true);
       const own = addUnit('rifleman', 0, 21 * TS, y + TS), mate2 = addUnit('knight', 1, 21 * TS, y - TS);
-      tide.mana = UNIT.tidecaller.mana!; tide.spellCd = {};
+      tide.mana = UNIT.archmage.mana!; tide.spellCd = {};
       dealDamage(own, 5, null); dealDamage(mate2, 5, null);
       run(0.5);
       expect(shielded(own)).toBe(true);
@@ -149,7 +149,7 @@ describe('elements', () => {
   });
 
   it('lightning hits wet targets harder', () => {
-    const caller = addUnit('stormcaller', 0, 20 * TS, y);
+    const caller = addUnit('tidecaller', 0, 20 * TS, y);
     const dry = addUnit('swordsman', 1, 24 * TS, y), soaked = addUnit('swordsman', 1, 24 * TS, y + 6 * TS);
     applyElement(soaked, 'water', null);
     fire(caller, 'lightning', dry);

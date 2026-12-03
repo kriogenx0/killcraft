@@ -220,7 +220,7 @@ function striding(m: Model, e: Ent, dt: number): boolean {
 const STRIDE: Partial<Record<UnitType, number>> = {
   rifleman: 0.67, gunner: 0.67, rocket: 0.67, swordsman: 0.67, crossbowman: 0.67, medic: 0.67, flamer: 0.67,
   grenadier: 0.67, worker: 0.67, spy: 0.67,
-  mage: 0.68, stormcaller: 0.68, archmage: 0.68, tidecaller: 0.68, plaguewitch: 1.21, sludgewarlock: 0.68,
+  mage: 0.68, archmage: 0.68, tidecaller: 0.68, plaguewitch: 1.21, sludgewarlock: 0.68,
   knight: 1.21, guardian: 1.23, juggernaut: 1.01, titan: 2.17, giant: 5.33, chicken: 2.26,
   centaur: 3.09, minotaur: 1.33, cyclops: 1.54, cerberus: 2.53, nemean: 2.34, sphinx: 2.25, satyr: 1.54, chimera: 2.34,
   imp: 0.48, fiend: 1.01, archfiend: 2.55,
@@ -406,7 +406,7 @@ function animateUnit(m: Model, e: Ent, dt: number): void {
   if (P.barrel) recoil(P.barrel, atk > 0 ? (1 - atk) * 0.1 : 0);
   if (P.barrel2) recoil(P.barrel2, atk > 0 ? (1 - atk) * 0.1 : 0);
   if (UNIT[e.type as UnitType]?.beast) animateCreature(m, e, w, atk);
-  if (UNIT[e.type as UnitType]?.magic || UNIT[e.type as UnitType]?.cyborg) animateArcane(m, e, w, atk);
+  if (UNIT[e.type as UnitType]?.magic || UNIT[e.type as UnitType]?.cyborg || e.type === 'wave' || e.type === 'skeleton') animateArcane(m, e, w, atk);
   if (UNIT[e.type as UnitType]?.giant) animateGiant(m, e, w, atk);
   if (UNIT[e.type as UnitType]?.demon) animateDemon(m, e, w, atk);
   if (e.type === 'chicken') animateChicken(m, e, w, atk);

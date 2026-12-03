@@ -42,6 +42,10 @@ export function restoreWorld(s: SavedWorld): boolean {
   }
   // advanced spells became research (2026-12-01): a game saved before then keeps every spell it had
   if (!('spells' in s.g)) G.spells = G.era.map(() => ['shield', 'freeze']);
+  // the Storm Caller merged into the Queen (2026-12-03): its troops and orders carry on as Queens
+  const merged = (t: unknown) => (t === 'stormcaller' ? 'tidecaller' : t);
+  for (const e of G.ents) e.type = merged(e.type) as typeof e.type;
+  for (const lines of G.prod as unknown as Record<string, { type: unknown }[] | unknown>[]) for (const q of Object.values(lines)) if (Array.isArray(q)) for (const it of q) it.type = merged(it.type);
   // the When attacked setting is gone (2026-11-30): the attack mode decides it, so drop old picks
   for (const e of G.ents) delete e.react;
   // lines and upgrade tracks added since the game was saved (the Engine Works', 2026-12-01)

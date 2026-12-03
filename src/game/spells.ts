@@ -11,6 +11,7 @@ import { burst, part } from './fx.ts';
 import { cloakedFrom, hex } from './aether.ts';
 import { kneeling } from './creatures.ts';
 import { canHit, dealDamage, fire } from './combat.ts';
+import { callWave, summonsOf } from './summon.ts';
 import { UNIT } from '../data/unit.ts';
 import { WEAPON } from '../data/weapon.ts';
 import { ADVANCED_SPELLS } from '../data/era.ts';
@@ -241,6 +242,7 @@ function spellTarget(u: Ent, s: SpellType): Ent | null {
       if (e.demon && !demonAfter(e, u.team) && e.foe !== u.id && u.foe !== e.id) continue; // let demons that aren't after us be
       if (s === 'freeze' && priceOf(e) < FREEZE_WORTH && e.maxhp < FREEZE_HP) continue;
       if (s === 'slow' && on(e.slowT)) continue;
+      if (s === 'wave' && (isAir(e) || summonsOf(u, 'wave').length)) continue;
       let score = priceOf(e) + e.maxhp;
       if (s === 'chain') {
         // the bolt is only worth its mana where it can leap through a crowd: aim at the one it reaches most from
@@ -289,6 +291,7 @@ export function cast(u: Ent, s: SpellType, t: Ent): void {
   if (u !== t && !u.moving) u.face = u.tface = Math.atan2(t.y - u.y, t.x - u.x);
   // Chain Lightning is a bolt from the staff, leaping on through the crowd (and seen online, as a shot)
   if (s === 'chain') { fire(u, 'chainspell', t); return; }
+  if (s === 'wave') { callWave(u, t); return; }
   const z0 = isAir(u) ? altOf(u) : 14, z1 = altOf(t);
   part('tracer', u.x, u.y - 8, { ex: t.x, ey: t.y - 6, ez: z1, max: 0.3, z: z0, col: d.col, size: 2 });
   part('flash', t.x, t.y - 6, { max: 0.35, size: 20, z: z1, col: d.col });

@@ -4,7 +4,7 @@ export type ArmorClass = 'none' | 'light' | 'heavy' | 'building' | 'air';
 export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 'turretcannon' | 'sword' | 'greataxe' | 'flamethrower' | 'grenade' | 'lance' | 'crossbow' | 'catapult' | 'ballista'
   | 'bomb' | 'planegun' | 'missile' | 'flak' | 'aam' | 'jetbomb' | 'carriergun' | 'hornetgun'
   | 'wraithlance' | 'hexrifle' | 'starbeam' | 'lmg' | 'dronegun' | 'pillboxmg' | 'atmissile' | 'bertha' | 'howitzer'
-  | 'fireball' | 'lightning' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
+  | 'fireball' | 'lightning' | 'surge' | 'bonesword' | 'stormbolt' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
   | 'centaurbow' | 'axe' | 'hurl' | 'hydrabite' | 'hellfire' | 'talons' | 'hoof' | 'griffclaw' | 'pick'
   | 'gaze' | 'lionclaw' | 'sphinxclaw' | 'thyrsus' | 'chimerafire' | 'phoenixfire' | 'dragonfire' | 'peck' | 'sting' | 'beesting'
   | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire'
@@ -110,6 +110,10 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   lightning: { element: 'electric', dmg: 34, range: 5, cd: 2.0, proj: 'bullet', speed: 0, splash: 0, chain: 2, vs: { none: 1, light: 1, heavy: 0.8, building: 0.4, air: 1.2 } },
   meteor: { element: 'fire', dmg: 130, range: 9, minRange: 3, cd: 5, proj: 'orb', speed: 280, splash: 30, ground: true, vs: { none: 0.8, light: 0.9, heavy: 0.8, building: 1.3, air: 0 } },
   // elemental spells: a wave of water, a flask of poison gas, a splash of sludge
+  // the Queen's lightning on a soaked foe: one bolt, no leaping (Chain Lightning is her researched spell)
+  stormbolt: { element: 'electric', dmg: 22, range: 5, cd: 2.0, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1, light: 1, heavy: 0.8, building: 0.4, air: 1.2 } },
+  surge: { element: 'water', dmg: 12, range: 0.9, cd: 1.0, proj: 'melee', speed: 0, splash: 0, heads: 2, vs: { none: 1, light: 0.9, heavy: 0.6, building: 0.3, air: 0 } },
+  bonesword: { dmg: 11, range: 0.7, cd: 1.0, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.8, heavy: 0.3, building: 0.4, air: 0 } },
   tidal: { element: 'water', dmg: 24, range: 4.5, cd: 1.4, proj: 'orb', speed: 300, splash: 16, vs: { none: 1, light: 0.9, heavy: 0.5, building: 0.4, air: 1.4 } },
   plague: { element: 'poison', dmg: 16, range: 4.5, cd: 1.8, proj: 'orb', speed: 260, splash: 22, vs: { none: 1, light: 1.1, heavy: 0.9, building: 0.15, air: 0.6 } },
   tar: { element: 'sludge', dmg: 26, range: 5, cd: 2.0, proj: 'orb', speed: 260, splash: 20, vs: { none: 1, light: 1.1, heavy: 1.2, building: 0.8, air: 0 } },

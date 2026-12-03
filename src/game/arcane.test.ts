@@ -34,18 +34,18 @@ describe('spellcasters', () => {
     expect(available(0, 'infantry')).not.toContain('mage');
     expect(unitNeeds(0, 'mage')).toBe('magetower');
     addBuilding('magetower', 0, 16, 46, false);
-    for (const t of ['mage', 'stormcaller', 'archmage', 'tidecaller', 'plaguewitch', 'sludgewarlock'] as const) expect(UNIT[t].aether ?? 0).toBe(0);
-    expect(available(0, 'infantry')).toContain('mage');
-    expect(available(0, 'infantry')).not.toContain('stormcaller');
+    for (const t of ['mage', 'tidecaller', 'archmage', 'plaguewitch', 'sludgewarlock'] as const) expect(UNIT[t].aether ?? 0).toBe(0);
+    expect(available(0, 'infantry')).toEqual(expect.arrayContaining(['mage', 'tidecaller']));
+    expect(available(0, 'infantry')).not.toContain('plaguewitch');
     reachAge(0, 1);
-    expect(available(0, 'infantry')).toContain('stormcaller');
+    expect(available(0, 'infantry')).toContain('plaguewitch');
     expect(available(0, 'infantry')).not.toContain('archmage');
     reachAge(0, 2);
-    expect(available(0, 'infantry')).toEqual(expect.arrayContaining(['mage', 'stormcaller', 'archmage']));
+    expect(available(0, 'infantry')).toEqual(expect.arrayContaining(['mage', 'tidecaller', 'archmage']));
   });
 
   it('chain lightning leaps from its target to two more foes, weaker each time', () => {
-    const y = 30 * TS, caller = addUnit('stormcaller', 0, 20 * TS, y);
+    const y = 30 * TS, caller = addUnit('tidecaller', 0, 20 * TS, y);
     const a = addUnit('rifleman', 1, 24 * TS, y), b = addUnit('rifleman', 1, 24 * TS + 30, y), c = addUnit('rifleman', 1, 24 * TS + 60, y);
     const far = addUnit('rifleman', 1, 24 * TS + 300, y);
     fire(caller, 'lightning', a);

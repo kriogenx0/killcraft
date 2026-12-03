@@ -242,6 +242,8 @@ export interface Ent extends Target {
   bee?: { q: number; until: number };
   /** a Bee Queen: game time she can next call up her swarm */
   swarmT?: number;
+  /** a Warlock can't raise another Skeleton before this game time (game/summon.ts) */
+  raiseT?: number;
   /** a Hornet: the id of the Sky Battleship it flies from (game/carrier.ts) */
   wing?: number;
   /** a Sky Battleship: Hornets aboard (unset: a full hangar), seconds spent rebuilding the next lost one, and when the next may take off */

@@ -1,4 +1,4 @@
-// The Chain Lightning spell (Storm Lore at the Arcane Temple): a Storm Caller saves its mana for it and
+// The Chain Lightning spell (Storm Lore at the Arcane Temple): a Queen saves its mana for it and
 // hurls it into a packed crowd, where it leaps from foe to foe, weaker each jump.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { G } from './state.ts';
@@ -37,26 +37,26 @@ describe('Chain Lightning', () => {
   it('needs Storm Lore researched', () => {
     G.spells = [[], []];
     expect(knowsSpell(0, 'chain')).toBe(false);
-    const sc = addUnit('stormcaller', 0, 20 * TS, y);
-    sc.mana = UNIT.stormcaller.mana!;
+    const sc = addUnit('tidecaller', 0, 20 * TS, y);
+    sc.mana = UNIT.tidecaller.mana!;
     const foes = crowd(5);
     think(sc, 1);
     expect(foes.every((f) => f.hp === f.maxhp)).toBe(true);
   });
 
   it('leaps through a packed crowd, each jump weaker than the last', () => {
-    const sc = addUnit('stormcaller', 0, 20 * TS, y);
-    sc.mana = UNIT.stormcaller.mana!;
+    const sc = addUnit('tidecaller', 0, 20 * TS, y);
+    sc.mana = UNIT.tidecaller.mana!;
     const foes = crowd(8);
     cast(sc, 'chain', foes[0]);
     const hurt = foes.filter((f) => f.hp < f.maxhp);
     expect(hurt.length).toBe(1 + WEAPON.chainspell.chain!); // the first and five leaps
     expect(foes[0].maxhp - foes[0].hp).toBeGreaterThan(Math.max(...hurt.slice(1).map((f) => f.maxhp - f.hp)));
-    expect(sc.mana).toBe(UNIT.stormcaller.mana! - SPELL.chain.mana);
+    expect(sc.mana).toBe(UNIT.tidecaller.mana! - SPELL.chain.mana);
   });
 
-  it('a Storm Caller saves it for a crowd, and casts it on one by itself', () => {
-    const sc = addUnit('stormcaller', 0, 20 * TS, y);
+  it('a Queen saves it for a crowd, and casts it on one by itself', () => {
+    const sc = addUnit('tidecaller', 0, 20 * TS, y);
     sc.mana = SPELL.chain.mana + 5; // too little to Slow as well and still keep the bolt
     const lone = addUnit('swordsman', 1, 24 * TS, y + 4 * TS), pair = addUnit('swordsman', 1, 25 * TS, y + 4 * TS);
     think(sc, 1);

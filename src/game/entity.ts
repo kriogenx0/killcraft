@@ -12,6 +12,7 @@ import { dropAether } from './aether.ts';
 import { salvageSpots } from './economy.ts';
 import { leaderHandicap } from './ai.ts';
 import { drown } from './naval.ts';
+import { raiseDead } from './summon.ts';
 
 /** Workers start on "Fix, then harvest" (they never attack); a player's troops on Move & attack, the computer's on engage. */
 function baseEnt(kind: EntKind, type: EntType, team: number, x: number, y: number, hp: number): Ent {
@@ -68,6 +69,12 @@ export function kill(e: Ent): void {
   const base = { t: 0, team: e.team, seed: e.id, w: e.w, r: 0, a: e.face };
   // living things fall as bodies; machines blow up and leave a wreck
   const machine = e.kind === 'unit' && !isOrganic(e) && !unitDef(e).beast;
+  if (e.kind === 'unit' && unitDef(e).summoned && e.type !== 'bee') {
+    // a Wave falls back into the ground, a Skeleton crumbles: no body
+    burst('spark', e.x, e.y - 4, 10, 40, 110, e.type === 'wave' ? '#9ad8ff' : '#d8d0c0');
+    return;
+  }
+  if (e.kind === 'unit' && !machine && raiseDead(e)) return; // a Warlock raises it instead of leaving a body
   if (e.kind === 'unit' && !machine) {
     G.decals.push({ kind: 'corpse', x: e.x, y: e.y, max: 40, ...base });
     burst('blood', e.x, e.y - 4, 8, 50, 120);

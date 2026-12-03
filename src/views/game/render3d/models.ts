@@ -1165,7 +1165,7 @@ function makeUnit(type: UnitType, team: number, age = 0): Model {
 function buildUnit(type: UnitType, team: number, age = 0): Model {
   if (UNIT[type].beast) return creatureModel(type, team) ?? rifleman(team);
   if (UNIT[type].demon) return demonModel(type) ?? rifleman(team);
-  if (UNIT[type].magic || UNIT[type].cyborg) return arcaneModel(type, team) ?? rifleman(team);
+  if (UNIT[type].magic || UNIT[type].cyborg || type === 'wave' || type === 'skeleton') return arcaneModel(type, team) ?? rifleman(team);
   if (UNIT[type].giant) return giantModel(team);
   if (type === 'chicken' || UNIT[type].hatches) return chickenModel(team, !!UNIT[type].hatches);
   if (UNIT[type].look) return aetherUnit(type, team);

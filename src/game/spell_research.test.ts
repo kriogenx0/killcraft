@@ -38,17 +38,18 @@ describe('advanced spells need research', () => {
     expect(knowsSpell(0, 'freeze')).toBe(false);
   });
 
-  it('an untrained Tide Caller still Douses but casts no Shield or Freeze', () => {
-    const tide = addUnit('tidecaller', 0, 20 * TS, y), hit = addUnit('rifleman', 0, 21 * TS, y);
+  it('an untrained Wizard casts no Shield or Freeze; a Queen still Douses', () => {
+    const tide = addUnit('tidecaller', 0, 20 * TS, y), arch = addUnit('archmage', 0, 20 * TS, y + TS), hit = addUnit('rifleman', 0, 21 * TS, y);
     const tank = addUnit('heavy', 1, 24 * TS, y);
     tide.mana = UNIT.tidecaller.mana!;
+    arch.mana = UNIT.archmage.mana!;
     applyElement(hit, 'fire', null);
     dealDamage(hit, 5, null);
     run(1);
     expect(burning(hit)).toBe(false); // doused
     expect(shielded(hit)).toBe(false);
     expect(frozen(tank)).toBe(false);
-    // once learned, it shields the friend under fire
+    // once learned, the Wizard shields the friend under fire
     G.spells[0] = ['shield'];
     dealDamage(hit, 5, null);
     run(1);
