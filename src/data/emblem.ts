@@ -3,7 +3,9 @@
 // drawn by the 3D emblem atlas (render3d/emblem3d.ts) and the pickers alike. A shape with `rot` is
 // turned that many degrees about the centre; `cut` shapes punch holes in what came before.
 
-export type EmblemId = 'swords' | 'skull' | 'crossbones' | 'cross' | 'hexagon' | 'star' | 'crown' | 'bolt' | 'moon' | 'tower' | 'axes' | 'shield';
+export type EmblemId = 'swords' | 'skull' | 'crossbones' | 'cross' | 'hexagon' | 'star' | 'crown' | 'bolt' | 'moon' | 'tower' | 'axes' | 'shield'
+  // more (Alex, 2026-12-03: "add more emblem options")
+  | 'sun' | 'flame' | 'anchor' | 'trident' | 'eye' | 'key' | 'arrows' | 'hammers' | 'tree' | 'gem' | 'paw' | 'horns';
 
 export interface EmblemShape { d: string; rot?: number; cut?: boolean }
 
@@ -29,6 +31,17 @@ const AXE = [
   'M47 10 L53 10 L53 92 L47 92 Z',
   'M53 14 C66 10 78 14 84 22 C86 34 82 46 76 52 C70 44 62 40 53 40 Z',
 ];
+
+/** Path data mirrored left to right (x → 100 − x). */
+const mirror = (d: string): string => d.replace(/(-?\d+(\.\d+)?) (-?\d+(\.\d+)?)/g, (_, x, __, y) => `${+(100 - +x).toFixed(2)} ${y}`);
+/** The sun's rays: `n` spikes from r0 out to r1, each `w` degrees wide at the base. */
+const rays = (n: number, r0: number, r1: number, w: number): string => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * Math.PI * 2, h = (w / 2) * (Math.PI / 180), at = (ang: number, r: number): [number, number] => [50 + Math.sin(ang) * r, 50 - Math.cos(ang) * r];
+  return poly([at(a - h, r0), at(a, r1), at(a + h, r0)]);
+}).join(' ');
+const ARROW = ['M47 16 L53 16 L53 84 L47 84 Z', poly([[50, 2], [61, 20], [39, 20]]), poly([[47, 76], [37, 88], [37, 98], [47, 87]]), poly([[53, 76], [63, 88], [63, 98], [53, 87]])];
+const HAMMER = ['M46 20 L54 20 L54 96 L46 96 Z', 'M26 6 L74 6 L74 28 L26 28 Z'];
+const HORN = 'M28 48 C14 44 4 30 7 8 C14 24 22 32 36 37 Z';
 
 export const EMBLEMS: Record<EmblemId, { name: string; shapes: EmblemShape[] }> = {
   swords: { name: 'Crossed swords', shapes: [...SWORD.map((d) => ({ d, rot: -40 })), ...SWORD.map((d) => ({ d, rot: 40 }))] },
@@ -65,6 +78,56 @@ export const EMBLEMS: Record<EmblemId, { name: string; shapes: EmblemShape[] }> 
     { d: 'M50 17 L78 26 L78 46 C78 64 66 77 50 84 C34 77 22 64 22 46 L22 26 Z', cut: true },
     { d: 'M45 24 L55 24 L55 80 L45 80 Z' },
     { d: 'M20 42 L80 42 L80 52 L20 52 Z' },
+  ] },
+  sun: { name: 'Sun', shapes: [{ d: circle(50, 50, 22) }, { d: rays(12, 26, 48, 14) }] },
+  flame: { name: 'Flame', shapes: [
+    { d: 'M50 3 C60 22 80 32 80 60 C80 82 66 95 50 95 C34 95 20 82 20 62 C20 46 30 38 35 22 C40 34 44 40 48 42 C51 30 48 16 50 3 Z' },
+    { d: 'M50 56 C58 65 63 71 63 79 C63 87 57 91 50 91 C43 91 37 87 37 79 C37 71 42 65 50 56 Z', cut: true },
+  ] },
+  anchor: { name: 'Anchor', shapes: [
+    { d: circle(50, 14, 10) }, { d: circle(50, 14, 4.5), cut: true },
+    { d: 'M46 23 L54 23 L54 88 L46 88 Z' },
+    { d: 'M28 30 L72 30 L72 38 L28 38 Z' },
+    { d: 'M14 60 L24 56 C28 72 38 82 46 84 L54 84 C62 82 72 72 76 56 L86 60 C82 80 68 95 50 95 C32 95 18 80 14 60 Z' },
+    { d: poly([[6, 64], [20, 46], [28, 62]]) }, { d: poly([[94, 64], [80, 46], [72, 62]]) },
+  ] },
+  trident: { name: 'Trident', shapes: [
+    { d: 'M46 30 L54 30 L54 97 L46 97 Z' },
+    { d: 'M18 38 L27 38 C27 50 36 56 50 56 C64 56 73 50 73 38 L82 38 C82 56 70 65 50 65 C30 65 18 56 18 38 Z' },
+    { d: 'M18 18 L27 18 L27 40 L18 40 Z' }, { d: poly([[16, 20], [22.5, 3], [29, 20]]) },
+    { d: 'M73 18 L82 18 L82 40 L73 40 Z' }, { d: poly([[71, 20], [77.5, 3], [84, 20]]) },
+    { d: 'M46 14 L54 14 L54 58 L46 58 Z' }, { d: poly([[43, 16], [50, 1], [57, 16]]) },
+  ] },
+  eye: { name: 'Eye', shapes: [
+    { d: 'M3 50 C24 18 76 18 97 50 C76 82 24 82 3 50 Z' },
+    { d: 'M15 50 C32 30 68 30 85 50 C68 70 32 70 15 50 Z', cut: true },
+    { d: circle(50, 50, 17) }, { d: circle(50, 50, 6), cut: true },
+  ] },
+  key: { name: 'Key', shapes: [
+    { d: circle(27, 50, 21), rot: -45 }, { d: circle(27, 50, 10), cut: true, rot: -45 },
+    { d: 'M45 45 L96 45 L96 55 L45 55 Z', rot: -45 },
+    { d: 'M78 55 L85 55 L85 72 L78 72 Z', rot: -45 }, { d: 'M89 55 L96 55 L96 67 L89 67 Z', rot: -45 },
+  ] },
+  arrows: { name: 'Crossed arrows', shapes: [...ARROW.map((d) => ({ d, rot: -40 })), ...ARROW.map((d) => ({ d, rot: 40 }))] },
+  hammers: { name: 'Crossed hammers', shapes: [...HAMMER.map((d) => ({ d, rot: -38 })), ...HAMMER.map((d) => ({ d, rot: 38 }))] },
+  tree: { name: 'Pine', shapes: [
+    { d: poly([[50, 3], [73, 34], [27, 34]]) }, { d: poly([[50, 18], [81, 56], [19, 56]]) }, { d: poly([[50, 36], [90, 79], [10, 79]]) },
+    { d: 'M43 78 L57 78 L57 97 L43 97 Z' },
+  ] },
+  gem: { name: 'Gem', shapes: [
+    { d: poly([[28, 12], [72, 12], [93, 38], [50, 95], [7, 38]]) },
+    { d: 'M7 37 L93 37 L93 42 L7 42 Z', cut: true },
+    { d: poly([[38, 17], [62, 17], [50, 33]]), cut: true },
+  ] },
+  paw: { name: 'Paw', shapes: [
+    { d: 'M50 50 C69 50 82 70 80 82 C78 95 63 91 50 91 C37 91 22 95 20 82 C18 70 31 50 50 50 Z' },
+    { d: circle(19, 44, 10.5) }, { d: circle(38, 23, 11.5) }, { d: circle(62, 23, 11.5) }, { d: circle(81, 44, 10.5) },
+  ] },
+  horns: { name: 'Horned helm', shapes: [
+    { d: 'M24 64 C24 40 36 30 50 30 C64 30 76 40 76 64 L76 72 L24 72 Z' },
+    { d: 'M16 69 L84 69 L84 80 L16 80 Z' },
+    { d: 'M45 78 L55 78 L55 95 L45 95 Z' },
+    { d: HORN }, { d: mirror(HORN) },
   ] },
 };
 
