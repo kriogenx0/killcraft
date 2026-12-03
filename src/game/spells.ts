@@ -7,6 +7,7 @@
 // out fire and poison and washes off sludge but leaves its target wet, and lightning punishes wet.
 import { G, hooks, allied, demonAfter, fair, altOf, isAir, isVehicle, unitDef, valid, type Ent } from './state.ts';
 import { TS } from './const.ts';
+import { canStep } from './move.ts';
 import { burst, part } from './fx.ts';
 import { cloakedFrom, hex } from './aether.ts';
 import { kneeling } from './creatures.ts';
@@ -17,7 +18,7 @@ import { WEAPON } from '../data/weapon.ts';
 import { ADVANCED_SPELLS } from '../data/era.ts';
 import {
   BURN_COOL, BURN_DPS, CHAIN_SPELL_MIN, BURN_MAX, BURN_REACH, BURN_REST, MEDIC_DOUSE, BURN_SPREAD, BURN_TIME, DOT_TICK, WRECK_BURN_AT, FREEZE_HP, FREEZE_WORTH, LUST_ATTACK, LUST_SPEED, MANA_REGEN, MANA_START, POISON_DPS, POISON_TIME,
-  SHIELD_HP, SLOW_ATTACK, SLUDGE_FIRE, SLUDGE_RELOAD, WATER_VS_FIRE, SLUDGE_SPEED, SLUDGE_TIME, SPELL, WET_SHOCK, WET_TIME, type Element, type SpellType,
+  SHIELD_HP, SLOW_ATTACK, SLUDGE_FIRE, SLUDGE_RELOAD, WATER_VS_FIRE, SLUDGE_SPEED, SLUDGE_TIME, SPELL, WET_SHOCK, WET_TIME, ICE_CHILL, ICE_LOCK, ICE_LOCK_REST, EARTH_STAGGER, WIND_PUSH, type Element, type SpellType,
 } from '../data/spells.ts';
 
 const on = (t: number | undefined): boolean => (t ?? 0) > G.gameT;
@@ -103,6 +104,28 @@ export function applyElement(t: Ent, el: Element | undefined, src: Ent | null): 
       break;
     case 'electric':
       break; // its bite is in elementMult
+    case 'ice':
+      if (wet(t) && now >= (t.iceT ?? 0)) {
+        // a soaked foe freezes solid for a moment
+        t.wetT = 0;
+        t.frozenT = Math.max(t.frozenT ?? 0, now + ICE_LOCK);
+        t.iceT = now + ICE_LOCK_REST;
+        t.burnT = 0;
+        t.moving = false;
+      } else hex(t, ICE_CHILL);
+      break;
+    case 'earth':
+      hex(t, EARTH_STAGGER);
+      t.wetT = 0;
+      break;
+    case 'wind': {
+      const d = unitDef(t);
+      if (!src || d.giant || d.sea || isAir(t)) break;
+      const k = (isVehicle(t) ? WIND_PUSH / 3 : WIND_PUSH) * TS, a = Math.atan2(t.y - src.y, t.x - src.x);
+      const nx = t.x + Math.cos(a) * k, ny = t.y + Math.sin(a) * k;
+      if (canStep(t.x, t.y, nx, ny)) { t.x = nx; t.y = ny; t.path = null; }
+      break;
+    }
   }
 }
 

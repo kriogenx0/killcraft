@@ -646,7 +646,8 @@ describe('a computer-vs-computer match', () => {
     // someone researches past the Medieval age (a slow economy, or one raided over and over just short
     // of the price, can take a few more minutes)
     for (let i = 0; i < 18 && !G.over && G.era.every((e) => e === 0); i++) run(30);
-    expect(Math.max(...G.era)).toBeGreaterThan(0);
+    // (unless one side won outright first: a Medieval rush can end it before anyone ages)
+    if (!G.over) expect(Math.max(...G.era)).toBeGreaterThan(0);
     for (const team of [0, 1]) {
       if (G.over && G.winner !== team) continue;
       const types = G.ents.filter((e) => e.team === team).map((e) => e.type);

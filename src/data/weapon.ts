@@ -4,7 +4,7 @@ export type ArmorClass = 'none' | 'light' | 'heavy' | 'building' | 'air';
 export type WeaponType = 'rifle' | 'mg' | 'rocket' | 'cannon' | 'heavycannon' | 'turretcannon' | 'sword' | 'greataxe' | 'flamethrower' | 'grenade' | 'lance' | 'crossbow' | 'catapult' | 'ballista'
   | 'bomb' | 'planegun' | 'missile' | 'flak' | 'aam' | 'jetbomb' | 'carriergun' | 'hornetgun'
   | 'wraithlance' | 'hexrifle' | 'starbeam' | 'lmg' | 'dronegun' | 'pillboxmg' | 'atmissile' | 'bertha' | 'howitzer'
-  | 'fireball' | 'lightning' | 'surge' | 'bonesword' | 'stormbolt' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
+  | 'fireball' | 'lightning' | 'surge' | 'bonesword' | 'stormbolt' | 'frostcomet' | 'meteor' | 'tidal' | 'plague' | 'tar' | 'minigun' | 'railgun' | 'quake'
   | 'centaurbow' | 'axe' | 'hurl' | 'hydrabite' | 'hellfire' | 'talons' | 'hoof' | 'griffclaw' | 'pick'
   | 'gaze' | 'lionclaw' | 'sphinxclaw' | 'thyrsus' | 'chimerafire' | 'phoenixfire' | 'dragonfire' | 'peck' | 'sting' | 'beesting'
   | 'impfire' | 'fiendclaw' | 'hellblade' | 'drakefire'
@@ -108,6 +108,8 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   // spells: fireballs and meteors fly as glowing orbs; lightning strikes at once and leaps on
   fireball: { element: 'fire', dmg: 28, range: 4.5, cd: 1.8, proj: 'orb', speed: 300, splash: 24, vs: { none: 1.1, light: 1, heavy: 0.35, building: 0.6, air: 0.7 } },
   lightning: { element: 'electric', dmg: 34, range: 5, cd: 2.0, proj: 'bullet', speed: 0, splash: 0, chain: 2, vs: { none: 1, light: 1, heavy: 0.8, building: 0.4, air: 1.2 } },
+  // the Wizard's frost comet (Alex 2026-12-03: more elements): the meteor's arc and blast, in ice
+  frostcomet: { element: 'ice', dmg: 130, range: 9, minRange: 3, cd: 5, proj: 'orb', speed: 280, splash: 30, ground: true, vs: { none: 0.8, light: 0.9, heavy: 0.8, building: 1.3, air: 0 } },
   meteor: { element: 'fire', dmg: 130, range: 9, minRange: 3, cd: 5, proj: 'orb', speed: 280, splash: 30, ground: true, vs: { none: 0.8, light: 0.9, heavy: 0.8, building: 1.3, air: 0 } },
   // elemental spells: a wave of water, a flask of poison gas, a splash of sludge
   // the Queen's lightning on a soaked foe: one bolt, no leaping (Chain Lightning is her researched spell)
@@ -121,22 +123,22 @@ export const WEAPON: Record<WeaponType, WeaponDef> = {
   minigun: { dmg: 8, range: 4.5, cd: 0.2, proj: 'bullet', speed: 0, splash: 0, vs: { none: 1.2, light: 0.75, heavy: 0.3, building: 0.35, air: 0.5 } },
   railgun: { dmg: 95, range: 6, cd: 3.2, proj: 'shell', speed: 900, splash: 14, vs: { none: 0.4, light: 1, heavy: 1.1, building: 1.1, air: 0 } },
   // the Titan's club: a slow, wide sideways swing that hits up to three foes in its arc
-  quake: { dmg: 95, range: 2.4, cd: 2.6, proj: 'melee', speed: 0, splash: 0, swing: 1.1, sweep: 1.6, heads: 3, vs: { none: 0.9, light: 1, heavy: 1, building: 1.5, air: 0 } },
+  quake: { element: 'earth', dmg: 95, range: 2.4, cd: 2.6, proj: 'melee', speed: 0, splash: 0, swing: 1.1, sweep: 1.6, heads: 3, vs: { none: 0.9, light: 1, heavy: 1, building: 1.5, air: 0 } },
   // creatures of Greek myth
   centaurbow: { dmg: 17, range: 4.5, cd: 1.1, proj: 'bolt', speed: 540, splash: 0, vs: { none: 1.1, light: 0.8, heavy: 0.3, building: 0.3, air: 1.3 } },
   // the Minotaur's double axe: a heavy overhead chop, the blow landing halfway through the swing
   axe: { dmg: 34, range: 0.8, cd: 1.5, proj: 'melee', speed: 0, splash: 0, swing: 0.6, vs: { none: 1, light: 0.9, heavy: 0.6, building: 1.3, air: 0 } },
-  hurl: { dmg: 55, range: 6, cd: 3.2, proj: 'boulder', speed: 260, splash: 16, vs: { none: 0.6, light: 0.9, heavy: 1.1, building: 1.6, air: 0 } },
+  hurl: { element: 'earth', dmg: 55, range: 6, cd: 3.2, proj: 'boulder', speed: 260, splash: 16, vs: { none: 0.6, light: 0.9, heavy: 1.1, building: 1.6, air: 0 } },
   hydrabite: { element: 'poison', dmg: 13, range: 1.1, cd: 0.9, proj: 'melee', speed: 0, splash: 0, heads: 3, vs: { none: 1, light: 0.85, heavy: 0.5, building: 0.5, air: 0.5 } },
   hellfire: { element: 'fire', dmg: 26, range: 1.8, cd: 1.4, proj: 'shell', speed: 300, splash: 22, vs: { none: 1.2, light: 0.8, heavy: 0.4, building: 0.6, air: 0 } },
-  talons: { dmg: 14, range: 0.8, cd: 0.8, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 0.8, heavy: 0.3, building: 0.25, air: 0.6 } },
+  talons: { element: 'wind', dmg: 14, range: 0.8, cd: 0.8, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 0.8, heavy: 0.3, building: 0.25, air: 0.6 } },
   // the Bee Queen's sting and her Bees': poison that eats living things through armor, but barely scratches machines
   sting: { element: 'poison', dmg: 22, range: 1.1, cd: 1.3, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 1.1, heavy: 0.35, building: 0.25, air: 0.4 } },
   beesting: { element: 'poison', dmg: 4, range: 0.6, cd: 0.8, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.9, heavy: 0.2, building: 0.1, air: 0.3 } },
   // the Titan Chicken's beak: a stomping peck that knocks over the infantry around it
   peck: { dmg: 34, range: 1.1, cd: 1.4, proj: 'melee', speed: 0, splash: 24, vs: { none: 1, light: 0.7, heavy: 0.3, building: 0.5, air: 0 } },
   hoof: { dmg: 24, range: 0.8, cd: 1.0, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.9, heavy: 0.45, building: 0.4, air: 1 } },
-  griffclaw: { dmg: 32, range: 0.8, cd: 1.2, proj: 'melee', speed: 0, splash: 0, vs: { none: 0.8, light: 1, heavy: 1, building: 0.5, air: 1.2 } },
+  griffclaw: { element: 'wind', dmg: 32, range: 0.8, cd: 1.2, proj: 'melee', speed: 0, splash: 0, vs: { none: 0.8, light: 1, heavy: 1, building: 0.5, air: 1.2 } },
   gaze: { dmg: 45, range: 5, cd: 3, proj: 'bullet', speed: 0, splash: 0, petrify: 2.5, vs: { none: 0.6, light: 0.9, heavy: 1.5, building: 0.3, air: 0.8 } },
   lionclaw: { dmg: 26, range: 0.8, cd: 1.1, proj: 'melee', speed: 0, splash: 0, vs: { none: 1.1, light: 0.9, heavy: 0.45, building: 0.4, air: 0 } },
   sphinxclaw: { dmg: 22, range: 0.8, cd: 1.1, proj: 'melee', speed: 0, splash: 0, vs: { none: 1, light: 0.9, heavy: 0.5, building: 0.5, air: 0 } },

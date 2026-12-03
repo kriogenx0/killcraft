@@ -4,7 +4,7 @@
 // play off each other: water puts out fire and poison and washes off sludge, but leaves its target
 // wet, and lightning hits wet things far harder.
 
-export type Element = 'fire' | 'electric' | 'poison' | 'sludge' | 'water';
+export type Element = 'fire' | 'electric' | 'poison' | 'sludge' | 'water' | 'ice' | 'earth' | 'wind';
 export type SpellType = 'bloodlust' | 'slow' | 'freeze' | 'douse' | 'shield' | 'chain' | 'wave';
 
 export interface SpellDef {
@@ -109,15 +109,30 @@ export const WATER_VS_FIRE = 1.8;
 /** Water: how long a target stays wet, and how much harder lightning hits it. */
 export const WET_TIME = 8;
 export const WET_SHOCK = 1.6;
+/**
+ * Ice (Alex 2026-12-03, more elements): chills its target to half speed for ICE_CHILL seconds, and a
+ * wet target freezes solid for ICE_LOCK seconds (no more often than ICE_LOCK_REST).
+ */
+export const ICE_CHILL = 2;
+export const ICE_LOCK = 1.5;
+export const ICE_LOCK_REST = 6;
+/** Earth: the ground heaves under its target, staggering it (half speed) this long, and shakes off the wet. */
+export const EARTH_STAGGER = 1;
+/** Wind: blows its target back this many tiles (vehicles a third as far; giants, ships and buildings not at all). */
+export const WIND_PUSH = 0.6;
+
 /** Damage over time is dealt in ticks this many seconds apart. */
 export const DOT_TICK = 0.5;
 
-export const ELEMENT_NAME: Record<Element, string> = { fire: 'Fire', electric: 'Lightning', poison: 'Poison', sludge: 'Sludge', water: 'Water' };
+export const ELEMENT_NAME: Record<Element, string> = { fire: 'Fire', electric: 'Lightning', poison: 'Poison', sludge: 'Sludge', water: 'Water', ice: 'Ice', earth: 'Earth', wind: 'Wind' };
 /** What each element does, for the unit card. */
 export const ELEMENT_DESC: Record<Element, string> = {
   fire: 'sets its target slowly burning; a burning soldier can set the troops packed around it alight',
   electric: `hits wet targets ${Math.round((WET_SHOCK - 1) * 100)}% harder`,
   poison: 'poisons living things, straight through armor',
   sludge: 'coats its target in sludge: it moves and reloads slower, and burns hotter',
+  ice: `chills its target to half speed for ${ICE_CHILL}s; a wet target freezes solid for ${ICE_LOCK}s`,
+  earth: `staggers its target to half speed for ${EARTH_STAGGER}s and shakes the water off it`,
+  wind: 'blows its target back, breaking up a charge or a formation (vehicles less, giants not at all)',
   water: `hits fire-wielders ${Math.round((WATER_VS_FIRE - 1) * 100)}% harder; puts out fire and poison and washes off sludge, but leaves its target wet (lightning hits it harder)`,
 };

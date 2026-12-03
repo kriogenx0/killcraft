@@ -244,6 +244,8 @@ export interface Ent extends Target {
   swarmT?: number;
   /** a Warlock can't raise another Skeleton before this game time (game/summon.ts) */
   raiseT?: number;
+  /** an Ice hit can't freeze this unit solid again before this game time */
+  iceT?: number;
   /** a Hornet: the id of the Sky Battleship it flies from (game/carrier.ts) */
   wing?: number;
   /** a Sky Battleship: Hornets aboard (unset: a full hangar), seconds spent rebuilding the next lost one, and when the next may take off */

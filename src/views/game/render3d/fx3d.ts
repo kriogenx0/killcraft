@@ -294,7 +294,7 @@ function updateProjectiles(): void {
     if (len) beam(x - Math.cos(p.a) * len, y, z - Math.sin(p.a) * len, x, y, z, w, oc ? bc.set(oc) : bc.setRGB(r, gr, b));
     if (p.kind === 'boulder') me.rotation.x = p.tr * 0.05;
     // a meteor is a burning star: bigger, and it tumbles as it falls
-    if (p.kind === 'orb') { me.scale.setScalar(p.weapon === 'meteor' ? 2.4 : 1); me.rotation.x = p.tr * 0.08; }
+    if (p.kind === 'orb') { me.scale.setScalar(p.weapon === 'meteor' || p.weapon === 'frostcomet' ? 2.4 : 1); me.rotation.x = p.tr * 0.08; }
   }
   for (const [kind, pool] of Object.entries(projPools)) for (let i = used[kind] ?? 0; i < pool.length; i++) pool[i].visible = false;
 }

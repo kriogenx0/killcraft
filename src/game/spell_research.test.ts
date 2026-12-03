@@ -6,7 +6,7 @@ import { ais } from './ai.ts';
 import { initWorld, update } from './world.ts';
 import { addBuilding, addUnit } from './entity.ts';
 import { dealDamage } from './combat.ts';
-import { applyElement, burning, frozen, knowsSpell, shielded } from './spells.ts';
+import { applyElement, burning, knowsSpell, shielded } from './spells.ts';
 import { available, enqueue, lockedResearch } from './production.ts';
 import { reachAge } from './age.testkit.ts';
 import { ADVANCED_SPELLS, TECH } from '../data/era.ts';
@@ -48,13 +48,14 @@ describe('advanced spells need research', () => {
     run(1);
     expect(burning(hit)).toBe(false); // doused
     expect(shielded(hit)).toBe(false);
-    expect(frozen(tank)).toBe(false);
+    expect(arch.spellCd?.freeze).toBeUndefined();
     // once learned, the Wizard shields the friend under fire
     G.spells[0] = ['shield'];
     dealDamage(hit, 5, null);
     run(1);
     expect(shielded(hit)).toBe(true);
-    expect(frozen(tank)).toBe(false);
+    expect(arch.spellCd?.freeze).toBeUndefined();
+    void tank;
   });
 
   it('the Arcane Temple researches Shield; Freeze waits on the Industrial age and the Temple upgraded', () => {
