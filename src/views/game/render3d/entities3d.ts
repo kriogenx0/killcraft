@@ -227,10 +227,15 @@ const STRIDE: Partial<Record<UnitType, number>> = {
 };
 /** Ground covered per unit of Ent.walk (game/move.ts adds a unit per 24 px), in tiles. */
 const WALK_TILES = 24 / TS;
+/**
+ * How fast legs turn over against the measured strides above. Alex 2026-12-03 found steps still too
+ * quick, so every unit's legs move at 60% of the foot-matched pace (ground speed is unchanged).
+ */
+const CADENCE = 0.6;
 
 function animateUnit(m: Model, e: Ent, dt: number): void {
   const look = UNIT[e.type as UnitType]?.look ?? e.type; // hidden units move like their regular unit
-  const P = m.parts, w = e.walk * Math.PI * 2 * WALK_TILES / (STRIDE[look as UnitType] ?? WALK_TILES), swing = e.moving ? Math.sin(w) * 0.6 : 0;
+  const P = m.parts, w = e.walk * Math.PI * 2 * CADENCE * WALK_TILES / (STRIDE[look as UnitType] ?? WALK_TILES), swing = e.moving ? Math.sin(w) * 0.6 : 0;
   const atk = e.atkT > 0 ? 1 - e.atkT / 0.25 : 0;
   if (P.legL && P.legR) { P.legL.rotation.z = swing; P.legR.rotation.z = -swing; }
   if (UNIT[e.type as UnitType]?.cls === 'infantry' && look !== 'knight') m.root.position.y = e.moving ? Math.abs(Math.sin(w)) * 0.025 : 0;

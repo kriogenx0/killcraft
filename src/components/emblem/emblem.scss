@@ -62,7 +62,7 @@
   }
 }
 
-// on the New game screen: two even rows of six
+// on the New game screen: even rows of six
 .setup-row--emblem .emblem-choices {
   display: grid;
   grid-template-columns: repeat(6, 38px);
