@@ -36,8 +36,8 @@ describe('vehicle spacing', () => {
     field();
     const t = addUnit('tank', 0, 10 * TS, 10 * TS);
     t.face = 0;
-    expect(bodyRadius(t, 1, 0)).toBeGreaterThan(unitDef(t).radius * 1.3);
-    expect(bodyRadius(t, 0, 1)).toBe(unitDef(t).radius);
+    expect(bodyRadius(t, 1, 0)).toBeGreaterThan(bodyRadius(t, 0, 1) * 1.3);
+    expect(bodyRadius(t, 0, 1)).toBeLessThanOrEqual(unitDef(t).radius);
   });
 
   it('two tanks sent to the same spot, or driving at each other, never overlap', () => {

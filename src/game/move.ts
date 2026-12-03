@@ -121,10 +121,18 @@ function nearby(x: number, y: number): Ent[] {
  */
 export function bodyRadius(u: Ent, dx = 0, dy = 0): number {
   const d = unitDef(u), l = Math.hypot(dx, dy);
-  if (d.cls !== 'vehicle' || !l) return d.radius;
-  return d.radius * (1 + (VEHICLE_BODY - 1) * Math.abs((Math.cos(u.face) * dx + Math.sin(u.face) * dy) / l));
+  if (d.cls !== 'vehicle' || !l) return d.radius * BODY;
+  return d.radius * BODY * (1 + (VEHICLE_BODY - 1) * Math.abs((Math.cos(u.face) * dx + Math.sin(u.face) * dy) / l));
 }
 const VEHICLE_BODY = 1.35;
+/**
+ * Bodies take up this share of a unit's `radius` when units jostle (Alex, 2026-12-03: "maybe they
+ * should take up a little less space"): a little less room each, so packed troops pass each other
+ * more easily. Reach and splash still go by the full radius.
+ */
+const BODY = 0.9;
+/** The room (px) kept between two bodies on top of their radii. */
+export const BODY_GAP = 4;
 
 const lookahead = (u: Ent): number => Math.max(40, unitDef(u).radius * 4);
 
@@ -154,7 +162,7 @@ function avoid(u: Ent, ux: number, uy: number, look: number, dt: number): [numbe
   for (const e of nearby(u.x, u.y)) {
     if (e === u || passThrough(u, e) || isShip(e) !== isShip(u)) continue;
     const rx = e.x - u.x, ry = e.y - u.y, along = rx * ux + ry * uy, lat = rx * px + ry * py;
-    const re = bodyRadius(e, ux, uy), clear = ru + re + 4;
+    const re = bodyRadius(e, ux, uy), clear = ru + re + BODY_GAP;
     if (Math.abs(lat) >= clear + 4 || along <= -clear || along > look) continue;
     if (along <= 0) {
       // alongside: ease away so we don't rub shoulders
@@ -520,7 +528,7 @@ export const shoved = { px: 0 };
 /** Soft collision: overlapping units push apart; idle units yield to moving ones. */
 export function separate(): void {
   const us = G.ents.filter((e) => !e.dead && e.kind === 'unit').sort((a, b) => a.x - b.x);
-  const rad = us.map((u) => unitDef(u).radius * (u.kind === 'unit' && unitDef(u).cls === 'vehicle' ? VEHICLE_BODY : 1) + 2), air = us.map(isAir), maxRad = Math.max(17, ...rad);
+  const rad = us.map((u) => unitDef(u).radius * BODY * (u.kind === 'unit' && unitDef(u).cls === 'vehicle' ? VEHICLE_BODY : 1) + 2), air = us.map(isAir), maxRad = Math.max(17, ...rad);
   // ships only bump into ships: soldiers wading in the shallows go round them as they come
   const layer = us.map((u, i) => (air[i] ? 1 : isShip(u) ? 2 : 0));
   for (let i = 0; i < us.length; i++) {
@@ -534,11 +542,18 @@ export function separate(): void {
       // rad is the most room each could take; the room between them depends on which way each faces
       if (Math.abs(dx) >= rad[i] + rad[j] || Math.abs(dy) >= rad[i] + rad[j] || ((a.moving || b.moving) && passThrough(a, b))) continue;
       let d = Math.hypot(dx, dy);
-      const min = air[i] ? rad[i] + rad[j] : bodyRadius(a, dx, dy) + bodyRadius(b, dx, dy) + 4;
+      const min = air[i] ? rad[i] + rad[j] : bodyRadius(a, dx, dy) + bodyRadius(b, dx, dy) + BODY_GAP;
       if (d >= min) continue;
       if (d < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d = Math.hypot(dx, dy); }
-      // one hurrying to its place in a formation block slips through the ranks (avoid bends it round them)
-      if (sameFormation(a, b) && hurrying(a) !== hurrying(b)) continue;
+      // one hurrying to its place in a formation block gets through the ranks: the one in its way
+      // steps aside off its line (not shoved along ahead of it, and not walked through either)
+      if (sameFormation(a, b) && hurrying(a) !== hurrying(b)) {
+        const [h, o, oAir] = hurrying(a) ? [a, b, air[j]] : [b, a, air[i]];
+        const hx = Math.cos(h.face), hy = Math.sin(h.face), rx = o.x - h.x, ry = o.y - h.y;
+        const s = rx * -hy + ry * hx >= 0 ? 1 : -1, p = Math.min(min - d, 3);
+        nudge(o, -hy * s * p, hx * s * p, oAir);
+        continue;
+      }
       const weight = (u: Ent) => (anchored(u) ? 0.05 : u.moving ? 0.3 : 1);
       // a Queen's Bees buzz round her and everything else: they get out of the way, never shove anyone
       const bee = !!a.bee !== !!b.bee;

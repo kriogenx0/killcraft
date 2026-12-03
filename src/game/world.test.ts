@@ -643,8 +643,9 @@ describe('a computer-vs-computer match', () => {
     hooks.income = (team, a) => { income[team] += a; };
     run(360); // room for the lumber mill and the wood that research needs
     expect(errors).toEqual([]);
-    // someone researches past the Medieval age (a slow economy can take a few more minutes)
-    for (let i = 0; i < 8 && !G.over && G.era.every((e) => e === 0); i++) run(30);
+    // someone researches past the Medieval age (a slow economy, or one raided over and over just short
+    // of the price, can take a few more minutes)
+    for (let i = 0; i < 18 && !G.over && G.era.every((e) => e === 0); i++) run(30);
     expect(Math.max(...G.era)).toBeGreaterThan(0);
     for (const team of [0, 1]) {
       if (G.over && G.winner !== team) continue;

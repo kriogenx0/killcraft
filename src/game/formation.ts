@@ -13,6 +13,7 @@ import { G, blkAt, hostile, isAir, tileOf, unitDef, valid, type Ent, type Tile }
 import { canAttack } from './combat.ts';
 import { MW, MH, TS, walkable } from './const.ts';
 import { findPath, los, nearestFree, pathFor } from './path.ts';
+import { BODY_GAP, bodyRadius } from './move.ts';
 
 interface Place { back: number; lat: number }
 interface Form {
@@ -123,6 +124,7 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
     r.hull ||= unitDef(u).cls === 'vehicle';
     rows.set(k, r);
   }
+  roomFor(ground, at, [...rows.values()]);
   const half = Math.ceil(Math.max(1, ...[...at.values()].map((p) => Math.abs(p.lat))));
   // the block forms up where nobody has to turn back for their place (Alex, 2026-11-30: "units go
   // too far back when in formation"): it starts on along the route far enough that the place of
@@ -138,6 +140,36 @@ export function startForm(fid: number, us: Ent[], slots: [number, number][], gx:
   const f = forms.get(fid) as Form;
   layout(f, ground);
   if (f.narrowed) f.formed = true;
+}
+
+/**
+ * Room in the block for everyone's body (Alex, 2026-12-03: "still having issues with units walking
+ * into each other"). Places come from tile spots a tile apart, but a Cyclops, a Minotaur or a tank
+ * is wider than that: side by side they stood in each other's places and shoved each other the
+ * whole march. Each row is spread out so neighbours are at least their bodies apart (kept centred
+ * where it was), and each row stands far enough behind the one in front for the biggest in both.
+ */
+function roomFor(us: Ent[], at: Map<number, Place>, rows: { back: number; ids: number[] }[]): void {
+  const body = new Map(us.map((u) => [u.id, bodyRadius(u)]));
+  const r = (id: number) => body.get(id) ?? 0;
+  const gap = (a: number, b: number) => (a + b + BODY_GAP) / TS;
+  for (const row of rows) {
+    const ids = [...row.ids].sort((a, b) => lat(a) - lat(b));
+    function lat(id: number) { return (at.get(id) as Place).lat; }
+    const was = ids.map(lat), now = [...was];
+    for (let k = 1; k < ids.length; k++) now[k] = Math.max(now[k], now[k - 1] + gap(r(ids[k - 1]), r(ids[k])));
+    const shift = (was.reduce((s, v) => s + v, 0) - now.reduce((s, v) => s + v, 0)) / ids.length;
+    ids.forEach((id, k) => { (at.get(id) as Place).lat = now[k] + shift; });
+  }
+  const sorted = [...rows].sort((a, b) => a.back - b.back);
+  let push = 0;
+  sorted.forEach((row, i) => {
+    row.back += push;
+    if (i + 1 >= sorted.length) return;
+    const next = sorted[i + 1], need = gap(Math.max(...row.ids.map(r)), Math.max(...next.ids.map(r)));
+    push += Math.max(0, row.back + need - (next.back + push));
+  });
+  for (const row of rows) for (const id of row.ids) (at.get(id) as Place).back = row.back;
 }
 
 /**
