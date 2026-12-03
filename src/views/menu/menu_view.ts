@@ -5,7 +5,9 @@ import { net } from '../../net/client.ts';
 import { desktop, isDesktop } from '../../desktop/desktop.ts';
 import type { LobbySummary, ServerMsg } from '../../net/protocol.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
-import { liveText, mountLobby } from '../lobby/lobby_view.ts';
+import { DEFAULT_NAME, liveText, mountLobby, storeName, storedName } from '../lobby/lobby_view.ts';
+import { dpgLaunch, installDpg } from '../../net/dpg.ts';
+import { cleanName } from '../../net/protocol.ts';
 import { mountSetup } from '../setup/setup_view.ts';
 import { mountCampaign } from '../campaign/campaign_view.ts';
 import { afterPaint } from '../../util/paint.ts';
@@ -65,6 +67,8 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   const onlineBtn = must<HTMLButtonElement>(root, '.game-start-online');
   const status = must<HTMLElement>(root, '.game-start-status');
   const q = new URLSearchParams(location.search);
+  // framed by Dance Party Games (also after a refresh mid-game): tell it which room or match the player is in
+  installDpg();
   if (matchMedia('(any-pointer: coarse)').matches) document.documentElement.classList.add('touch-ui');
 
   // ---- the game, loaded on demand ----
@@ -258,6 +262,19 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   // the menu opens again after leaving a game (Back): check again then
   new MutationObserver(() => { if (startModal.classList.contains('ui-modal--open')) void offerContinue(); }).observe(startModal, { attributes: true, attributeFilter: ['class'] });
   void offerContinue();
+
+  // opened from Dance Party Games: take its name (unless this device already has one), keep the hub told
+  // where the player is, and join or watch the game the player picked there
+  const dpg = dpgLaunch();
+  if (dpg) {
+    const mine = storedName().trim();
+    if (dpg.name && (!mine || mine === DEFAULT_NAME)) storeName(cleanName(dpg.name));
+    if (dpg.room && dpg.mode !== 'play') {
+      history.replaceState(null, '', '/');
+      openLobby(dpg.mode === 'join' ? { join: dpg.room } : { watch: dpg.room, named: !!dpg.name });
+      return Promise.resolve();
+    }
+  }
 
   if (TEST_STARTS.some((k) => q.has(k))) return mountGame('test').then(() => {}, (err) => { console.error(err); });
   if (q.has('campaign')) { history.replaceState(null, '', '/'); openCampaign(); return Promise.resolve(); }

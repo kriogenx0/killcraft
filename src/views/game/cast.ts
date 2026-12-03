@@ -7,6 +7,7 @@ import { ais } from '../../game/ai.ts';
 import { outReasons } from '../../game/world.ts';
 import { summarize } from '../../game/stats.ts';
 import { net } from '../../net/client.ts';
+import { dpgCasting } from '../../net/dpg.ts';
 import { cleanName, computerName, type ServerMsg, type SharedGame } from '../../net/protocol.ts';
 import { encodeOre, watchSnapshot, weaponIndex, type FxEvent } from '../../net/snapshot.ts';
 import { storedName } from '../lobby/lobby_view.ts';
@@ -59,7 +60,7 @@ function shared(): SharedGame | null {
 
 function announce(): void {
   const s = shared();
-  if (s && net.connected) net.send({ k: 'share', ...s });
+  if (s && net.connected) { net.send({ k: 'share', ...s }); dpgCasting(s.game); }
 }
 
 function connect(): void {
@@ -77,6 +78,7 @@ function later(): void {
 }
 
 function stop(): void {
+  if (game) dpgCasting(null);
   game = null;
   watchers = 0;
   watched.length = 0;

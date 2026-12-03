@@ -17,7 +17,7 @@ type SpectateMsg = Extract<ServerMsg, { k: 'spectate' }>;
 
 const NAME_KEY = 'killcraft.name';
 /** the name everyone has until they type one (protocol cleanName) */
-const DEFAULT_NAME = 'Commander';
+export const DEFAULT_NAME = 'Commander';
 /** the game this tab is hosting, so a refresh lists it again under the same id and its invite link keeps working */
 const HOSTING_KEY = 'killcraft.hosting';
 
@@ -119,7 +119,7 @@ export function storedName(): string {
   try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; }
 }
 
-function storeName(name: string): void {
+export function storeName(name: string): void {
   try { localStorage.setItem(NAME_KEY, name); } catch { /* private mode: the name just isn't remembered */ }
 }
 
