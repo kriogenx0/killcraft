@@ -176,14 +176,15 @@ stainMesh.setColorAt(0, new THREE.Color());
 
 const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), col = new THREE.Color();
-const FRESH = new THREE.Color(0.5, 0.0, 0.0), OILC = new THREE.Color(0.06, 0.06, 0.07);
+const FRESH = new THREE.Color(0.42, 0.0, 0.0), OILC = new THREE.Color(0.06, 0.06, 0.07);
 /** stain colours for the 2x multiply: fresh blood reddens, dried goes brown, oil blackens */
-const S_FRESH = new THREE.Color(1.0, 0.04, 0.03), S_DRIED = new THREE.Color(0.42, 0.08, 0.05), S_OIL = new THREE.Color(0.05, 0.05, 0.06), GREY = new THREE.Color(0.5, 0.5, 0.5);
+// Alex 2026-12-03 "blood is too bright": all blood colours ~15% darker (oil unchanged)
+const S_FRESH = new THREE.Color(0.84, 0.03, 0.025), S_DRIED = new THREE.Color(0.36, 0.065, 0.04), S_OIL = new THREE.Color(0.05, 0.05, 0.06), GREY = new THREE.Color(0.5, 0.5, 0.5);
 /**
  * on snow (Alex 2026-12-01: "Blood in snow should be darker wine red"): the 2x multiply over white
  * would glare bright red, so these are about half the wine red wanted, fresh and dried
  */
-const W_FRESH = new THREE.Color(0.34, 0.012, 0.07), W_DRIED = new THREE.Color(0.23, 0.02, 0.05), WINE_DROP = new THREE.Color(0.5, 0.0, 0.1);
+const W_FRESH = new THREE.Color(0.29, 0.01, 0.06), W_DRIED = new THREE.Color(0.2, 0.017, 0.043), WINE_DROP = new THREE.Color(0.43, 0.0, 0.085);
 const wcol = new THREE.Color();
 
 /** Lay a stain at (x, z) tiles, radius r; it spreads out over `grow` seconds and lasts `life`. None on water. */
