@@ -57,6 +57,7 @@ import { updateSheep3d } from './render3d/sheep3d.ts';
 import { resetEntities3d, syncEntities } from './render3d/entities3d.ts';
 import { initFx3d, updateFx3d } from './render3d/fx3d.ts';
 import { initBlood3d, updateBlood3d } from './render3d/blood3d.ts';
+import { initShake, shakeOn, toggleShake } from './render3d/shake.ts';
 import { initBurning, updateBurning } from './render3d/burn3d.ts';
 import { initShells3d, updateShells3d } from './render3d/shells3d.ts';
 import { animatePortals3d, initPortals3d } from './render3d/portals3d.ts';
@@ -258,6 +259,7 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   hooks.alert = (team, x, y, id, what) => { if (team === V.team) { V.pings.push({ x, y, t: 0 }); if (!G.demo) pushAlert(x, y, id, what); } };
   hooks.error = (err) => { console.error(err); root.dataset.errors = String(++errors); };
   initSound(); // after the hooks above: it listens alongside them
+  initShake();
 
   /** Build everything drawn for the current map: terrain art, fog, and the 3D layers. */
   const setupWorldView = (daynight = isDayNightMode(q.get('daynight')) ? q.get('daynight') as 'cycle' | 'day' : savedDayNight()) => {
@@ -714,6 +716,11 @@ export function mountGameView(root: HTMLElement, deps: GameDeps, boot: GameBoot 
   const showBlood = () => { bloodBtn.textContent = V.blood ? 'Blood: On' : 'Blood: Off'; bloodBtn.setAttribute('aria-pressed', String(V.blood)); };
   showBlood();
   bloodBtn.addEventListener('click', () => { toggleBlood(); showBlood(); });
+  // heavy blasts shake the view, unless this device turned it off
+  const shakeBtn = must<HTMLButtonElement>(root, '.game-paused-shake');
+  const showShake = () => { shakeBtn.textContent = shakeOn() ? 'Screen shake: On' : 'Screen shake: Off'; shakeBtn.setAttribute('aria-pressed', String(shakeOn())); };
+  showShake();
+  shakeBtn.addEventListener('click', () => { toggleShake(); showShake(); });
   // a live readout of frame rate, game speed and what each frame costs, remembered on this device
   // (to screenshot when a game runs slowly, so the numbers can be sent along)
   const perfBtn = must<HTMLButtonElement>(root, '.game-paused-perf');

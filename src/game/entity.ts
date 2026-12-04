@@ -87,6 +87,7 @@ export function kill(e: Ent): void {
   }
   G.decals.push({ kind: 'rubble', x: e.x, y: e.y, max: 120, ...base });
   const n = e.w * e.h;
+  hooks.shake(e.x, e.y, Math.min(0.8, 0.15 + n * 0.06)); // a big building coming down shakes the ground
   for (let i = 0; i < n; i++) explosion(e.tx * TS + (Math.random() * e.w) * TS, e.ty * TS + Math.random() * e.h * TS, 18 + Math.random() * 10);
 }
 

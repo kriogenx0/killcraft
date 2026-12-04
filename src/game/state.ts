@@ -591,6 +591,8 @@ export const hooks = {
   bounty: (_team: number, _amount: number): void => {},
   /** something worth hearing happened at a spot (px): a blast of `size` px, a rock landing, a spell, a meteor coming down */
   sfx: (_kind: 'explosion' | 'impact' | 'spell' | 'meteor', _x: number, _y: number, _size?: number): void => {},
+  /** a heavy blast at a spot (px) that shakes the ground: `power` about 0.3 for a Titan's club, 1 for a Big Bertha shell */
+  shake: (_x: number, _y: number, _power: number): void => {},
   error: (err: unknown): void => { console.error(err); },
 };
 

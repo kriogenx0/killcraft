@@ -11,6 +11,7 @@ import { V } from '../view_state.ts';
 import { MOODS, skyEnvironment, sunDirection, type Climate, type Mood } from './mood.ts';
 import { darkness, lightAt } from './daynight.ts';
 import { groundY, surfaceY, WATER_LEVEL } from './heights.ts';
+import { shakeOffset } from './shake.ts';
 
 export const S = {
   renderer: null as unknown as THREE.WebGLRenderer,
@@ -122,6 +123,7 @@ export function resizeScene(w: number, h: number): void {
 }
 
 let camY = 0;
+const jolt = new THREE.Vector3();
 
 /** Place the camera from the rig, and keep the sun's shadow box around what's on screen. */
 export function updateCamera(): void {
@@ -131,6 +133,9 @@ export function updateCamera(): void {
   const ty = camY;
   S.camera.position.y += ty;
   S.camera.lookAt(tx, ty, tz);
+  // heavy blasts jolt the view (shake.ts); the shadow box below stays put
+  const [sx, sy, sz] = shakeOffset();
+  if (sx || sy || sz) S.camera.position.add(jolt.set(sx, sy, sz));
   const span = c.dist * 1.1 + 8, sun = S.sun, sc = sun.shadow.camera;
   sun.position.set(tx + sunDir.x * 40, ty + sunDir.y * 40, tz + sunDir.z * 40);
   sun.target.position.set(tx, ty, tz);

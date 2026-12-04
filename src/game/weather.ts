@@ -219,6 +219,7 @@ export function dropStone(x: number, y: number, s?: { vx: number; vy: number }):
 export function stoneLands(x: number, y: number): void {
   explosion(x, y, METEOR_SPLASH);
   burst('debris', x, y, 10, 60, 180);
+  hooks.shake(x, y, 0.6);
   if (G.visualOnly) return; // the server decides damage
   sparkTrees(x, y, METEOR_SPLASH, STONE_CATCH); // and now and then sets the woods alight
   for (const e of G.ents) {

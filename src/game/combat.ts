@@ -99,8 +99,12 @@ export function dealDamage(t: Ent, dmg: number, src: Ent | null, dot = false, qu
   else if (r === 'pursue' && !o && t.stance === 'engage' && canAttack(t, src)) setOrder(t, { t: 'attack', tgt: src.id, auto: true, ox: t.x, oy: t.y });
 }
 
+/** Heavy blasts that shake the ground where they land (Alex 2026-12-04: catapults and artillery), by how hard. */
+const QUAKE: Partial<Record<WeaponType, number>> = { catapult: 0.55, howitzer: 0.7, bertha: 1, meteor: 0.6, frostcomet: 0.5, cruisemissile: 0.7, jetbomb: 0.55, quake: 0.3 };
+
 function hit(wt: WeaponType, t: Ent, src: Ent | null, x: number, y: number): void {
   const w = WEAPON[wt], blast = w.proj === 'boulder' || wt === 'quake' ? impact : explosion;
+  if (QUAKE[wt]) hooks.shake(x, y, QUAKE[wt]);
   if (w.proj === 'melee' && armorOf(t) !== 'none') burst('spark', (x + (src?.x ?? x)) / 2, (y + (src?.y ?? y)) / 2 - 8, 4, 60, 160); // steel on steel
   // a bullet striking: a small flash where it lands, so every hit reads at a glance
   if (w.proj === 'bullet') part('flash', x + (Math.random() - 0.5) * 6, y - 6, { max: 0.09, size: wt === 'starbeam' ? 16 : 6, z: altOf(t), col: BEAM_COL[wt] ?? '#fff2c0' });
@@ -471,6 +475,7 @@ function shellLands(wt: WeaponType, x: number, y: number, src: Ent | null, team:
   const w = WEAPON[wt];
   explosion(x, y, w.splash);
   burst('debris', x, y, 10, 60, 180);
+  if (QUAKE[wt]) hooks.shake(x, y, QUAKE[wt]);
   if (G.visualOnly) return; // the server decides damage
   if (w.element === 'fire') sparkTrees(x, y, w.splash, catchChance(w.cd));
   for (const e of G.ents) {
