@@ -11,6 +11,7 @@ import { V } from '../view_state.ts';
 import { MOODS, skyEnvironment, sunDirection, type Climate, type Mood } from './mood.ts';
 import { darkness, lightAt } from './daynight.ts';
 import { groundY, surfaceY, WATER_LEVEL } from './heights.ts';
+import { QualityGovernor } from './quality_governor.ts';
 
 export const S = {
   renderer: null as unknown as THREE.WebGLRenderer,
@@ -281,18 +282,12 @@ const QUALITY: Quality[] = [
   { ratio: 1, ao: false, shadowMap: 1024, shadowEvery: 1 },
   { ratio: 0.75, ao: false, shadowMap: 512, shadowEvery: 2 },
 ];
-/** ms per frame (smoothed) above which quality steps down (under ~38 fps), and below which it may step back up (over ~55 fps) */
-const SLOW_MS = 26, FAST_MS = 18;
-/** seconds frames must stay slow before stepping down */
-const DOWN_AFTER = 1.5;
-let quality = 0, pinned = false, slowFor = 0, fastFor = 0, upAfter = 6, lastUp = -1e9, shadowFrame = 0;
+const governor = new QualityGovernor(QUALITY.length);
+let quality = 0, pinned = false, shadowFrame = 0;
 
 /** Told when quality steps down (from, to), or stays at the lowest level with frames still slow (to === from). */
 const onSlow: ((from: number, to: number, fps: number) => void)[] = [];
 export const onSlowFrames = (f: (from: number, to: number, fps: number) => void): void => { onSlow.push(f); };
-/** seconds at the lowest level with frames still slow before that's reported again */
-const STILL_SLOW = 20;
-let stillSlowFor = 0;
 
 /** The current quality level (0 best), for effects that thin out with it. */
 export const qualityLevel = (): number => quality;
@@ -317,27 +312,14 @@ function setQuality(q: number): void {
   r.shadowMap.needsUpdate = true;
 }
 
-/** Step quality down while frames stay slow, and back up once they've been quick for a while. */
-function adaptQuality(now: number, dt: number): void {
+/** Step quality down while frames stay slow, and back up once they've been quick for a while (see quality_governor.ts). */
+function adaptQuality(now: number, dtMs: number): void {
   if (pinned) return;
-  slowFor = frameMs > SLOW_MS ? slowFor + dt : 0;
-  fastFor = frameMs < FAST_MS ? fastFor + dt : 0;
-  if (frameMs <= SLOW_MS) stillSlowFor = 0;
-  if (slowFor > DOWN_AFTER && quality < QUALITY.length - 1) {
-    // falling back soon after stepping up: that level is too much, so wait longer before trying it again
-    if (now - lastUp < 15000) upAfter = Math.min(120, upAfter * 2);
-    for (const f of onSlow) f(quality, quality + 1, 1000 / frameMs);
-    setQuality(quality + 1);
-    slowFor = fastFor = 0;
-    frameMs = (SLOW_MS + FAST_MS) / 2; // judge the new level on its own frames
-  } else if (quality === QUALITY.length - 1 && frameMs > SLOW_MS && (stillSlowFor += dt) > STILL_SLOW) {
-    // as low as it goes and still slow: worth knowing about
-    stillSlowFor = 0;
-    for (const f of onSlow) f(quality, quality, 1000 / frameMs);
-  } else if (fastFor > upAfter && quality > 0) {
-    setQuality(quality - 1);
-    slowFor = fastFor = 0; lastUp = now;
-  }
+  const e = governor.frame(now, dtMs);
+  if (!e) return;
+  if (e.kind === 'down') for (const f of onSlow) f(e.from, e.to, e.fps);
+  else if (e.kind === 'still-slow') for (const f of onSlow) f(e.level, e.level, e.fps);
+  if (governor.level !== quality) setQuality(governor.level);
 }
 
 /** ?quality=0..3 holds the graphics at one level (0 best) instead of adapting. */
@@ -358,7 +340,7 @@ export function renderScene(): void {
   const now = performance.now(), dt = lastFrame ? Math.min(100, now - lastFrame) : 16;
   if (lastFrame) frameMs = frameMs * 0.95 + dt * 0.05;
   lastFrame = now;
-  adaptQuality(now, dt / 1000);
+  adaptQuality(now, dt);
   const Q = QUALITY[quality];
   if (Q.shadowEvery > 1 && ++shadowFrame % Q.shadowEvery === 0) S.renderer.shadowMap.needsUpdate = true;
   // world matrices once per frame, here, rather than again in every pass (shadows, ambient occlusion)
