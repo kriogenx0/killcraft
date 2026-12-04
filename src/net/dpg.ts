@@ -1,6 +1,6 @@
 // Dance Party Games (danceparty.games): the hub lists every game and everyone online. It frames
 // Killcraft on its play page and tells it what the player came to do through the address
-// (?dpg=play|join|watch, dpg_room, dpg_name). Killcraft tells the hub which room or match the player
+// (?dpg=play|join|watch|host, dpg_room, dpg_name). Killcraft tells the hub which room or match the player
 // is in, so others in the hub's lobby can Join a game room or Watch a match.
 // The hub's side: docs/features/game_integration.md in kriogenx0/danceparty.games.
 import { net } from './client.ts';
@@ -8,7 +8,8 @@ import { net } from './client.ts';
 /** the hub's address; a local hub (http://localhost:<port>) works too, for development */
 export const DPG_ORIGIN = 'https://danceparty.games';
 
-export type DpgMode = 'play' | 'join' | 'watch';
+/** host: the player is challenging someone, so open a new game room to set up and invite them to */
+export type DpgMode = 'play' | 'join' | 'watch' | 'host';
 
 /** What the hub asked for when it opened Killcraft. */
 export interface DpgLaunch {
@@ -26,7 +27,7 @@ const ROOM_ID = /^[\w-]{1,64}$/;
 export function dpgLaunch(search: string = location.search): DpgLaunch | null {
   const q = new URLSearchParams(search);
   const mode = q.get('dpg');
-  if (mode !== 'play' && mode !== 'join' && mode !== 'watch') return null;
+  if (mode !== 'play' && mode !== 'join' && mode !== 'watch' && mode !== 'host') return null;
   const room = q.get('dpg_room');
   const name = q.get('dpg_name')?.trim();
   return { mode, room: room && ROOM_ID.test(room) ? room : null, name: name || null };

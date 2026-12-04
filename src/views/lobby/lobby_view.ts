@@ -464,9 +464,10 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
   return {
     /**
      * Show the lobby. `quick` starts looking for a match right away; `join` joins that game (an invite link);
-     * `watch` watches that match (a refresh while watching); `host` lists the game this tab was hosting before a refresh again, under the same id.
+     * `watch` watches that match (a refresh while watching); `host` lists the game this tab was hosting before a refresh again, under the same id;
+     * `create` opens a new game room to set up (a challenge from Dance Party Games).
      */
-    open(o: { quick?: boolean; join?: string; host?: string; watch?: string; named?: boolean } = {}): void {
+    open(o: { quick?: boolean; join?: string; host?: string; watch?: string; named?: boolean; create?: boolean } = {}): void {
       name.value = storedName();
       emblemBox.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === myEmblem(); });
       setWaiting(null);
@@ -477,6 +478,7 @@ export function mountLobby(root: HTMLElement, opts: LobbyOptions) {
       if (o.watch) watchGame(o.watch, !!o.named);
       else if (o.join) { const game = o.join; void ensure(() => { setStatus("Joining your friend's game…", true); net.send({ k: 'join', game }); }); }
       else if (o.host) { const game = o.host; void ensure(() => net.send({ k: 'create', game })); }
+      else if (o.create) void ensure(() => net.send({ k: 'create' }));
       else void ensure(o.quick ? () => net.send({ k: 'quick' }) : undefined);
     },
   };

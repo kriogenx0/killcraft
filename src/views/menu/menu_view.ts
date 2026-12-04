@@ -5,7 +5,7 @@ import { net } from '../../net/client.ts';
 import { desktop, isDesktop } from '../../desktop/desktop.ts';
 import type { LobbySummary, ServerMsg } from '../../net/protocol.ts';
 import { closeModal, openModal } from '../../components/modal/modal.ts';
-import { DEFAULT_NAME, liveText, mountLobby, storeName, storedName } from '../lobby/lobby_view.ts';
+import { liveText, mountLobby, storeName } from '../lobby/lobby_view.ts';
 import { dpgLaunch, installDpg } from '../../net/dpg.ts';
 import { cleanName } from '../../net/protocol.ts';
 import { mountSetup } from '../setup/setup_view.ts';
@@ -263,12 +263,17 @@ export function mountMenu(root: HTMLElement): Promise<void> {
   new MutationObserver(() => { if (startModal.classList.contains('ui-modal--open')) void offerContinue(); }).observe(startModal, { attributes: true, attributeFilter: ['class'] });
   void offerContinue();
 
-  // opened from Dance Party Games: take its name (unless this device already has one), keep the hub told
-  // where the player is, and join or watch the game the player picked there
+  // opened from Dance Party Games: play under the name the player picked there, keep the hub told
+  // where the player is, and join or watch the game the player picked there, or open a new game room
+  // to set up when they're challenging someone (the hub sends the invite once the room is open)
   const dpg = dpgLaunch();
   if (dpg) {
-    const mine = storedName().trim();
-    if (dpg.name && (!mine || mine === DEFAULT_NAME)) storeName(cleanName(dpg.name));
+    if (dpg.name) storeName(cleanName(dpg.name));
+    if (dpg.mode === 'host') {
+      history.replaceState(null, '', '/');
+      openLobby({ create: true });
+      return Promise.resolve();
+    }
     if (dpg.room && dpg.mode !== 'play') {
       history.replaceState(null, '', '/');
       openLobby(dpg.mode === 'join' ? { join: dpg.room } : { watch: dpg.room, named: !!dpg.name });
