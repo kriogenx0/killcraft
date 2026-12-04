@@ -15,6 +15,7 @@ import { S } from './scene.ts';
 import { M } from './materials.ts';
 import { surface } from './surfaces.ts';
 import { addSnow } from './snowcover3d.ts';
+import { addRipple } from './ripple3d.ts';
 import { addSeason, initFlowers } from './seasons3d.ts';
 import { initFlood3d } from './flood3d.ts';
 import { animateTrees, initTrees, refreshTrees } from './trees3d.ts';
@@ -98,6 +99,7 @@ function groundMaterial(map: THREE.Texture): THREE.Material {
       }`);
     addSeason(shader);
     addSnow(shader, true);
+    addRipple(shader, true); // heavy blasts roll waves through the ground (ripple3d.ts)
   };
   m.customProgramCacheKey = () => 'ground-detail-rock';
   return m;
@@ -228,7 +230,10 @@ export function initWorld3d(): void {
   // fog of war: the minimap's fog image stretched over the map, softly filtered
   fogTex = new THREE.CanvasTexture(fogCanvas());
   fogTex.magFilter = THREE.LinearFilter;
-  const fog = new THREE.Mesh(shapedPlane(0.05, true), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, fog: false }));
+  const fogMat = new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, fog: false });
+  fogMat.onBeforeCompile = (shader) => addRipple(shader, false); // rides the ground's ripples, so crests don't poke through
+  fogMat.customProgramCacheKey = () => 'fog-ripple';
+  const fog = new THREE.Mesh(shapedPlane(0.05, true), fogMat);
   fog.renderOrder = 2;
   layer.add(fog);
   initBuildZone(layer);
