@@ -14,8 +14,8 @@
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
-import { G, hooks, unitDef, type Ent } from '../game/state.ts';
-import { STEP, TS } from '../game/const.ts';
+import { G, hooks, type Ent } from '../game/state.ts';
+import { STEP } from '../game/const.ts';
 import { ais, setAiLevel } from '../game/ai.ts';
 import { AI_LEVEL, START_ARMY, type AiLevel, type Difficulty } from '../data/setup.ts';
 import { alive, initWorld, update } from '../game/world.ts';

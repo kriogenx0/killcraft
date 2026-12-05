@@ -5,7 +5,7 @@
 // troops wander off chasing, whether anyone is left standing about with an order, and whether the
 // front line is still in front once the fight is over.
 // Used by formfight.test.ts and by `node src/sim/formfight.ts [front|side|behind|all] [seed...]` (FF_DEBUG=1 each second).
-import { G, isAir, type Ent } from '../game/state.ts';
+import { isAir, type Ent } from '../game/state.ts';
 import { STEP, TS } from '../game/const.ts';
 import { update } from '../game/world.ts';
 import { addUnit } from '../game/entity.ts';
