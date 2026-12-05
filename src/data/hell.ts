@@ -85,12 +85,13 @@ export const LURK_REGEN = 0.01;
 /**
  * Free-for-all (three or more sides, nobody allied; Alex 2026-12-02: the gate should be more
  * aggressive there). A lone leader in a free-for-all can snowball over two or three others, so the
- * gate picks a leader sooner, raids it sooner and more often with bigger packs, and rests less.
+ * gate raids the leader sooner and more often with bigger packs, and rests less.
  * One-against-one and team games keep the settings above.
  */
 export const FFA = {
-  /** a side counts as the leader after training this many fighting units… */
-  leaderTrained: 15,
+  /** a side counts as the leader after training this many fighting units (15 made ~40% of 4-player
+   * games run to 60:00, nightly balance 2026-12-04, so back to the normal 20)… */
+  leaderTrained: 20,
   /** …and with an army worth this many times the next side's (this many to stay the leader) */
   leadMargin: 1.5,
   keepMargin: 1.25,

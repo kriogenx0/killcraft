@@ -201,11 +201,11 @@ describe('the Gate of Hell', () => {
     G.ents = G.ents.filter((e) => !e.dead);
     G.hell.spawnT = Infinity;
     expect(ffaGame()).toBe(true);
-    // fewer troops trained are enough to be hunted
+    // a leader with enough troops trained is hunted
     const mine = army(0, FFA.leaderTrained, 10);
     army(1, FFA.leaderTrained, 6);
     for (const u of G.ents) if (u.kind === 'unit' && u.team >= 0) u.stance = 'passive';
-    expect(FFA.leaderTrained).toBeLessThan(LEADER_TRAINED);
+    expect(FFA.leaderTrained).toBeLessThanOrEqual(LEADER_TRAINED);
     updHell();
     expect(G.hell.prey).toBe(0);
     expect(G.hell.raidT).toBeLessThanOrEqual(G.gameT + FFA.firstRaid);

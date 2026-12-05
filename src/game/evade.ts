@@ -17,6 +17,13 @@ export const EVADE_NEAR = 5;
 const LURK_NEAR = 3;
 /** How far (tiles) a creature keeping to its lair may wander about it. */
 const LURK_ROAM = 3;
+/**
+ * Picking ore to dig, skip tiles this close (tiles) to a creature or demon keeping to its lair: it
+ * jumps anyone within 3.5 tiles of it (creatures GUARD_RADIUS). Ore right by a Chimera's lair cost a
+ * computer 57 Workers in one 1v1 sim and left it broke (nightly balance, 2026-11-30); a wider ring
+ * (LURK_NEAR + LURK_ROAM) kept Workers off whole fields.
+ */
+const LURK_PICK = 4.5;
 /** Back to work only once no threat is within this (tiles) of the gatherer or its job. */
 export const EVADE_CLEAR = 8;
 /** A safe place must be at least this far (tiles) from the threat. */
@@ -64,14 +71,14 @@ export const WORK_GAP = EVADE_NEAR + 1;
 /**
  * For picking where to work: is the tile (tx, ty) one an enemy stands too near for this gatherer?
  * Builds its list of enemies once, so it's cheap to ask of many tiles. Always false for a gatherer
- * not on Evade. Lurkers by their lair count only with `roam` (see threatNear).
+ * not on Evade. Lurkers by their lair count within LURK_PICK, or LURK_NEAR + LURK_ROAM with `roam`.
  */
 export function threatenedSpot(u: Ent, roam = false): (tx: number, ty: number) => boolean {
   if (!evades(u)) return () => false;
   let foes: { x: number; y: number; r: number }[] | null = null;
   return (tx, ty) => {
-    foes ??= G.ents.filter((e) => e.kind === 'unit' && !e.dead && !allied(u.team, e.team) && danger(u, e) && (roam || !(e.wild || e.demon) || huntedBy(u, e)))
-      .map((e) => ({ x: e.x, y: e.y, r: ((e.wild || e.demon) && !huntedBy(u, e) ? Math.min(WORK_GAP, LURK_NEAR + LURK_ROAM) : huntedBy(u, e) ? WORK_GAP + 3 : WORK_GAP) * TS }));
+    foes ??= G.ents.filter((e) => e.kind === 'unit' && !e.dead && !allied(u.team, e.team) && danger(u, e))
+      .map((e) => ({ x: e.x, y: e.y, r: ((e.wild || e.demon) && !huntedBy(u, e) ? (roam ? Math.min(WORK_GAP, LURK_NEAR + LURK_ROAM) : LURK_PICK) : huntedBy(u, e) ? WORK_GAP + 3 : WORK_GAP) * TS }));
     const x = (tx + 0.5) * TS, y = (ty + 0.5) * TS;
     return foes.some((f) => Math.hypot(f.x - x, f.y - y) < f.r);
   };

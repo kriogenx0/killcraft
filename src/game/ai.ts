@@ -128,7 +128,7 @@ const HUNT_ARMY = 9;
 const CLAIM_REACH = 12;
 const CLAIMERS = 2;
 
-const PLAN: BldType[] = ['power', 'refinery', 'mill', 'barracks', 'tower', 'power', 'factory', 'derrick', 'works', 'hospital', 'armory', 'barracks', 'mill', 'tower', 'turret', 'power', 'refinery', 'magetower', 'turret', 'factory', 'derrick', 'power', 'airfield', 'pillbox', 'turret', 'flak', 'power', 'atturret', 'pillbox', 'atturret', 'bertha'];
+const PLAN: BldType[] = ['power', 'refinery', 'mill', 'barracks', 'tower', 'power', 'factory', 'derrick', 'works', 'hospital', 'armory', 'barracks', 'mill', 'magetower', 'tower', 'turret', 'power', 'refinery', 'turret', 'factory', 'derrick', 'power', 'airfield', 'pillbox', 'turret', 'flak', 'power', 'atturret', 'pillbox', 'atturret', 'bertha'];
 const MAX_WAVE = 30;
 /** The biggest wave is this share of the most troops the level keeps (Easy 8 -> 6, Normal 25 -> 20). */
 const WAVE_OF_CAP = 0.8;
@@ -1013,20 +1013,24 @@ function works(team: number): void {
 }
 
 /**
- * Advanced spells at the Arcane Temple (Shield, Freeze): once the computer has a caster that knows the
- * spell, or a fat bank, cheapest first, without starving the next age.
+ * Advanced spells at the Arcane Temple (Shield, Freeze, Chain Lightning): once the computer has a caster
+ * that knows the spell, or fields casters and can train one that knows it, or has a fat bank; cheapest
+ * first, without starving the next age. (Before 2026-12-05 it waited for a caster that knew the spell,
+ * and only the Modern Wizard knows Shield and Freeze, so Freeze was never researched in the sims.)
  */
 function arcane(team: number): void {
   if (G.prod[team].arcane.length) return;
   const can = available(team, 'arcane').filter(isTechType);
   if (!can.length) return;
   const casters = G.ents.filter((e) => !e.dead && e.team === team && e.kind === 'unit' && unitDef(e).spells?.length);
+  const trainable = casters.length ? available(team, 'infantry').filter((u) => UNIT[u as UnitType]?.spells?.length) : [];
   const rich = G.credits[team] > 2500;
-  const useful = can.filter((t) => rich || casters.some((e) => unitDef(e).spells!.includes(TECH[t].spell!)));
+  const knows = (t: TechType) => casters.some((e) => unitDef(e).spells!.includes(TECH[t].spell!)) || trainable.some((u) => UNIT[u as UnitType].spells!.includes(TECH[t].spell!));
+  const useful = can.filter((t) => rich || knows(t));
   if (!useful.length) return;
   const t = useful.reduce((a, b) => (costOf(b) < costOf(a) ? b : a));
   const age = available(team, 'tech').filter(isTechType).find((x) => TECH[x].age != null);
-  if (G.credits[team] > costOf(t) + 400 + (age ? costOf(age) * 0.3 : 0) && canAfford(team, t)) { enqueue(team, t); aiNote(team, `researching ${named(t)}`); }
+  if (G.credits[team] > costOf(t) + 250 + (age ? costOf(age) * 0.3 : 0) && canAfford(team, t)) { enqueue(team, t); aiNote(team, `researching ${named(t)}`); }
 }
 
 /** Pick from weighted options, skipping anything the team can't build yet or lacks the wood or oil for. */
@@ -1098,7 +1102,7 @@ function training(team: number): void {
   if (!saving && !groundFull && !forVehicle && hasBuilding(team, 'barracks') && prod.infantry.length < infantryQueue && credits > 150) {
     // about one medic for every six fighters on foot
     const medics = countOf(team, 'medic'), foot = G.ents.filter((e) => !e.dead && e.team === team && isOrganic(e) && e.type !== 'medic').length;
-    const t = pick(team, 'infantry', [['medic', medics * 6 < foot ? 2.5 : 0], ['knight', credits > 700 ? 1.5 : 0], ['swordsman', 2.5], ['guardian', credits > 800 ? 1.5 : 0], ['crossbowman', 2], ['flamer', 1.5], ['grenadier', 1.5], ['rocket', 2], ['rifleman', 3], ['gunner', 1.5], ['wraith', credits > 700 ? 1.5 : 0], ['hexblade', 1.5], ['mage', 1.5], ['archmage', credits > 900 ? 1.2 : 0], ['tidecaller', 1.8], ['plaguewitch', 1.2], ['sludgewarlock', credits > 900 ? 1 : 0],
+    const t = pick(team, 'infantry', [['medic', medics * 6 < foot ? 2.5 : 0], ['knight', credits > 700 ? 1.5 : 0], ['swordsman', 2.5], ['guardian', credits > 800 ? 1.5 : 0], ['crossbowman', 2], ['flamer', 1.5], ['grenadier', 1.5], ['rocket', 2], ['rifleman', 3], ['gunner', 1.5], ['wraith', credits > 700 ? 1.5 : 0], ['hexblade', 1.5], ['mage', 1.5], ['archmage', credits > 900 ? 2 : 0], ['tidecaller', 1.8], ['plaguewitch', 1.2], ['sludgewarlock', credits > 900 ? 1 : 0],
       ['centaur', 2], ['minotaur', 1.5], ['cyclops', credits > 900 ? 1.5 : 0], ['hydra', credits > 900 ? 1.5 : 0], ['cerberus', 1.5], ['giant', credits > 4200 ? 1 : 0], ['mystery', credits > 1200 ? 0.6 : 0],
       ['medusa', 1.5], ['nemean', 1.5], ['sphinx', 1], ['chimera', 1.5], ['satyr', countOf(team, 'satyr') * 8 < foot ? 1.5 : 0]]);
     if (t) enqueue(team, t);
