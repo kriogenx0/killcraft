@@ -7,7 +7,7 @@ SERVER_PORT ?= 8081
 export PORT SERVER_PORT
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: all help setup dev up build running test lint clean down
+.PHONY: all help setup dev up build running test lint screenshot clean down
 
 ##@ Help
 
@@ -55,6 +55,9 @@ lint: node_modules ## Lint all code
 
 down: ## Stop the Docker container started by `make up`
 	$(COMPOSE) down --remove-orphans
+
+screenshot: node_modules ## Capture the in-game screenshot danceparty.games shows into public/dpg/
+	node scripts/screenshot.mjs
 
 clean: ## Remove build output
 	rm -rf dist

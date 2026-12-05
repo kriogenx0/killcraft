@@ -39,6 +39,13 @@ The live game runs on Coolify from this repo's `main` branch:
 - **Health check:** `GET /health`
 - **DNS:** killcraft.games is registered at Namecheap with DigitalOcean nameservers; its DigitalOcean zone has an `A` record for `@` at the Coolify server's IP and `www` as a CNAME. kriogenx.com keeps its `killcraft` `A` record for the redirect.
 
+## Screenshot for Dance Party Games
+
+The game serves its own in-game screenshot at `/dpg/screenshot-{1280,640}.{webp,jpg}`, which the
+danceparty.games lobby shows. `make screenshot` (`scripts/screenshot.mjs`) opens a solo game in
+headless Chromium with the URL test options and writes the four files to `public/dpg/`. Run it
+after the game's look changes and commit the files.
+
 ## How to play
 
 - **Terrain:** maps roll over hills, and some have plateaus ringed by cliffs with ramps up, a river with fords, or a sea in one corner. Deep water, cliffs and woods block ground units. Shallow water (at the edges of lakes, rivers and the sea, and at fords) can be waded at half speed, and units pick their way round it when that's quicker. Aircraft ignore all of it. Each map also has its own time of day, from a cool morning to a golden evening.
